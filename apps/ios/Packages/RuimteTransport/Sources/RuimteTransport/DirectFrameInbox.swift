@@ -58,7 +58,10 @@ actor DirectFrameDecoder {
                 }
             }
         }
-        guard let piece = String(data: data, encoding: .utf8) else { return .failure(.unreadable) }
+        guard let piece = String(data: data, encoding: .utf8) else {
+            text = FrameAssembler()
+            return .failure(.unreadable)
+        }
         let limit = policy.authenticated ? DirectFraming.authenticatedFrameChars : DirectFraming.handshakeFrameChars
         switch text.push(piece, maxChars: limit) {
         case .partial: return .partial

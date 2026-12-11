@@ -52,7 +52,13 @@ import Testing
 
     @Test func malformedInputKeepsTheExistingFailuresAndClearsItsLane() async {
         let decoder = DirectFrameDecoder()
+        #expect(await decoder.push(Data("+prefix".utf8), isBinary: false, policy: accepted) == .partial)
+        #expect(await decoder.push(Data([0x01, 7]), isBinary: true, policy: accepted) == .partial)
         #expect(await decoder.push(Data([0xFF]), isBinary: false, policy: accepted) == .failure(.unreadable))
+        #expect(
+            await decoder.push(Data("=ok".utf8), isBinary: false, policy: accepted)
+                == .text("ok", units: 2, deflated: false))
+        #expect(await decoder.push(Data([0x02, 8]), isBinary: true, policy: accepted) == .binary(Data([7, 8])))
         #expect(await decoder.push(Data("+old".utf8), isBinary: false, policy: accepted) == .partial)
         #expect(
             await decoder.push(Data("missing marker".utf8), isBinary: false, policy: accepted) == .failure(.unreadable))
