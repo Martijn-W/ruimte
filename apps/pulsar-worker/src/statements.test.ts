@@ -11,7 +11,7 @@ import {
     type RegisterMachinePayload
 } from '@ruimte/pulsar';
 import type { Env } from './env.ts';
-import { registerMachine, storeMachine } from './machines.ts';
+import { listMachines, registerMachine, storeMachine } from './machines.ts';
 import { issueStatement } from './statements.ts';
 import { errorCode, newPair, signIn as signInAs, signWith, type Pair } from './test/accounts.ts';
 import { fakeRateLimits } from './test/rate-limits.ts';
@@ -139,6 +139,30 @@ describe('a machine id on two accounts', () => {
                 statement.signature
             )
         ).toBe(false);
+    });
+});
+
+describe('machine storage', () => {
+    test('an automatic registration cannot undo a removal already committed when the write starts', async () => {
+        await signIn('owner');
+        const signed = { id: 'studio', name: 'Studio', icon: null, brokerUrl: null, publicKey: newPair().publicKey };
+        sqlite.query('INSERT INTO removed_machine (account_id, machine_id, removed_at) VALUES (?, ?, ?)').run('owner', signed.id, NOW);
+        const result = await storeMachine(env.DB, 'owner', signed, false, NOW);
+
+        expect('response' in result && (await errorCode(result.response))).toBe('removed');
+        expect(sqlite.query('SELECT id FROM machine').all()).toEqual([]);
+        expect('machine' in (await storeMachine(env.DB, 'owner', signed, true, NOW))).toBe(true);
+        expect(sqlite.query('SELECT machine_id FROM removed_machine').all()).toEqual([]);
+    });
+
+    test('a malformed stored icon leaves the machine on the list', async () => {
+        const token = await signIn('owner');
+        const machine = newPair();
+        await registerMachine(post(token, registration(machine, 'studio', 'owner')), env);
+        sqlite.query('UPDATE machine SET icon = ?').run('{');
+        const response = await listMachines(post(token, {}), env);
+
+        expect(await response.json()).toMatchObject({ machines: [{ id: 'studio', icon: null }] });
     });
 });
 
