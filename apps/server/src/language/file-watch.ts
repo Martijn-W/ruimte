@@ -4,6 +4,8 @@ import { settled, supportsRecursive, SYSTEM_WATCH, type DirectoryWatcher, type S
 
 // A save, a checkout and an install all touch many files at once; one batch per burst is enough.
 const SETTLE_MS = 200;
+// A checkout can touch thousands of files. Leave room for other projects' disk work.
+const STAT_CONCURRENCY = 32;
 
 /* A file that appeared, changed or went, with the protocol's numbers: created 1, changed 2, deleted 3. */
 export interface FileChange {
@@ -46,6 +48,8 @@ export class ProjectFileWatcher {
     /* The paths that moved in the burst, and whether the platform called one of its events a rename. */
     private readonly touched = new Map<string, boolean>();
     private readonly settle: Settled;
+    private flushing = false;
+    private queued = false;
     private closed = false;
 
     constructor(options: ProjectFileWatcherOptions) {
@@ -100,18 +104,46 @@ export class ProjectFileWatcher {
     }
 
     private async flush(): Promise<void> {
+        // A slow stat from an earlier save must not undo the deletion that followed it.
+        if (this.flushing) {
+            this.queued = true;
+
+            return;
+        }
+
+        this.flushing = true;
+
+        try {
+            do {
+                this.queued = false;
+                await this.readChanges();
+            } while (this.queued && !this.closed);
+        } finally {
+            this.flushing = false;
+        }
+    }
+
+    private async readChanges(): Promise<void> {
         const touched = [...this.touched];
         this.touched.clear();
         const changes: FileChange[] = [];
-        await Promise.all(
-            touched.map(async ([path, renamed]) => {
-                const found = await this.stat(path);
-                if (found === 'directory') {
-                    return;
-                }
-                changes.push({ path, type: found === null ? 3 : renamed ? 1 : 2 });
-            })
-        );
+
+        for (let i = 0; i < touched.length && !this.closed; i += STAT_CONCURRENCY) {
+            const batch = touched.slice(i, i + STAT_CONCURRENCY);
+
+            await Promise.all(
+                batch.map(async ([path, renamed]) => {
+                    const found = await this.stat(path);
+
+                    if (found === 'directory') {
+                        return;
+                    }
+
+                    changes.push({ path, type: found === null ? 3 : renamed ? 1 : 2 });
+                })
+            );
+        }
+
         if (!this.closed && changes.length > 0) {
             this.options.onChanges(changes.sort((a, b) => a.path.localeCompare(b.path)));
         }
