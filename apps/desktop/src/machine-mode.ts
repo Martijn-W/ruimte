@@ -1,6 +1,7 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { ServiceManager } from '@adecore/service';
+import { writeAtomicSync } from '@adecore/utils/fs';
 import type { DaemonOwner, MachineMode } from '@ruimte/desktop-bridge';
 import { serviceOwnership, type ServiceIdentity } from './service/ownership';
 
@@ -78,7 +79,7 @@ export function machineModeFile(path: string): MachineModeFile {
         },
         write(mode) {
             mkdirSync(dirname(path), { recursive: true });
-            writeFileSync(path, `${JSON.stringify({ mode }, null, 2)}\n`);
+            writeAtomicSync(path, `${JSON.stringify({ mode }, null, 2)}\n`);
         }
     };
 }

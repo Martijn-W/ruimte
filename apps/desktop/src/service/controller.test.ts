@@ -328,6 +328,95 @@ describe('start', () => {
         expect(controller.unsettled()).toBe(false);
     });
 
+    test('"Restart now" can finish while a refresh still waits for the old build to answer', async () => {
+        const { controller, fake, deps } = setup({
+            fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
+            work: { terminals: 1, agents: 0 }
+        });
+        await controller.start();
+        const probe = Promise.withResolvers<ProbedPort>();
+        deps.probe = () => probe.promise;
+        const refresh = controller.refresh();
+        await controller.restartNow();
+        probe.resolve({ kind: 'free' });
+
+        expect((await refresh).pendingRestart).toBeNull();
+        expect(fake.calls).toEqual(['restart']);
+    });
+
+    test('overlapping idle checks restart once', async () => {
+        const { controller, fake, machine } = setup({
+            fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
+            work: { terminals: 1, agents: 0 }
+        });
+        await controller.start();
+        controller.restartWhenIdle();
+        machine.work = { terminals: 0, agents: 0 };
+        await Promise.all([controller.refresh(), controller.refresh()]);
+
+        expect(fake.calls).toEqual(['restart']);
+    });
+
+    test('a stop requested while the machine saves takes precedence over a delayed restart', async () => {
+        const { controller, fake, deps, events } = setup({
+            fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
+            work: { terminals: 1, agents: 0 }
+        });
+        await controller.start();
+        const saved = Promise.withResolvers<void>();
+        deps.settleDaemon = () => saved.promise;
+        const restart = controller.restartNow();
+        controller.quit(true);
+        saved.resolve();
+        await restart;
+
+        expect(fake.calls).toEqual(['stop', 'uninstall']);
+        expect(events).toEqual([]);
+    });
+
+    test('an idle answer arriving after a manual restart or quit never starts another machine', async () => {
+        for (const action of ['restart', 'quit']) {
+            const { controller, fake, deps } = setup({
+                fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
+                work: { terminals: 1, agents: 0 }
+            });
+            await controller.start();
+            controller.restartWhenIdle();
+            const asked = Promise.withResolvers<void>();
+            const work = Promise.withResolvers<MachineWork>();
+            deps.work = () => {
+                asked.resolve();
+                return work.promise;
+            };
+            const refresh = controller.refresh();
+            await asked.promise;
+            if (action === 'restart') {
+                await controller.restartNow();
+            } else {
+                controller.quit(false);
+            }
+            work.resolve({ terminals: 0, agents: 0 });
+            await refresh;
+            expect(fake.calls).toEqual(action === 'restart' ? ['restart'] : []);
+        }
+    });
+
+    test('an automatic restart reports a failed fallback in the state it publishes', async () => {
+        const { controller, machine, reports, deps } = setup({
+            fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
+            work: { terminals: 1, agents: 0 }
+        });
+        await controller.start();
+        controller.restartWhenIdle();
+        machine.work = { terminals: 0, agents: 0 };
+        deps.waitForHealth = async () => {
+            throw new Error('The background service did not come up');
+        };
+        const state = await controller.refresh();
+        expect(state.failure).toBe('The background service did not come up');
+        expect(reports.at(-1)).toEqual({ kind: 'daemon-start-failed', reason: 'The background service did not come up' });
+    });
+
     test('"When idle" keeps waiting while the machine cannot say what runs', async () => {
         const { controller, fake } = setup({
             fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
@@ -644,6 +733,19 @@ describe('the dev app', () => {
 });
 
 describe('the setting', () => {
+    test('a failed settings write reports the failure and leaves the running service alone', async () => {
+        const setting = memorySetting(false);
+        const { controller, fake } = setup({ setting, fake: fakeManager({ installed: true, running: EXPECTED }) });
+        await controller.start();
+        setting.write = () => {
+            throw Object.assign(new Error('Disk full'), { code: 'ENOSPC' });
+        };
+
+        expect(controller.setKeepRunning(true)).toMatchObject({ keepRunning: false, failure: 'Disk full' });
+        expect(controller.survivesQuit(false)).toBe(false);
+        expect(fake.calls).toEqual(['uninstall']);
+    });
+
     test('off while the service runs removes the definition now and stops the daemon at quit', async () => {
         const { controller, fake } = setup({ fake: fakeManager({ installed: true, running: EXPECTED }) });
         await controller.start();

@@ -139,6 +139,7 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
     let owner: DaemonOwner | null = null;
     let failure: string | null = null;
     let pendingRestart: PendingRestart | null = null;
+    let refreshing: Promise<ShellServiceState> | null = null;
     // launchd and systemd read a definition only when they start the job, so a new PATH waits for a restart.
     let staleDefinition = false;
     let quitting = false;
@@ -229,6 +230,9 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
         }
         // Settled, so a service still booting when it was stopped is waited out, not taken for a stranger that cannot prove itself.
         const port = await deps.settle();
+        if (quitting) {
+            return;
+        }
         switch (port.kind) {
             case 'free':
                 await spawn();
@@ -243,7 +247,7 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
     };
 
     const runService = async (service: ServiceManager, what: 'start' | 'restart', step: () => void | Promise<void>): Promise<void> => {
-        if (foreign()) {
+        if (quitting || foreign()) {
             return;
         }
         try {
@@ -252,12 +256,17 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             }
             if (what === 'restart') {
                 await deps.settleDaemon?.();
+                if (quitting) {
+                    return;
+                }
             }
             await step();
             await deps.waitForHealth((health) => sameBuild(health, deps.expected));
             owner = 'service';
         } catch (e) {
-            await fallBack(service, what, e);
+            if (!quitting) {
+                await fallBack(service, what, e);
+            }
         } finally {
             uninstallWhenOff();
         }
@@ -266,9 +275,37 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
     /* Restarts the service onto the definition on disk, unless that would end what runs on it. */
     const applyDefinition = async (service: ServiceManager): Promise<void> => {
         staleDefinition = decideRestart(await deps.work()) === 'ask';
-        if (!staleDefinition) {
+        if (!staleDefinition && !quitting) {
             await runService(service, 'restart', () => service.restart());
         }
+    };
+
+    const refresh = async (): Promise<ShellServiceState> => {
+        if (staleDefinition && manager && owner === 'service') {
+            await applyDefinition(manager);
+        }
+        const pending = pendingRestart;
+        if (pending === null || quitting) {
+            return state();
+        }
+        const port = await deps.probe();
+        // A person can restart or quit while either answer is on its way.
+        if (pending !== pendingRestart || quitting) {
+            return state();
+        }
+        if (port.kind === 'ready' && sameBuild(port.build, deps.expected)) {
+            pendingRestart = null;
+            return state();
+        }
+        if (manager && pending.answered) {
+            const work = await deps.work();
+            if (pending === pendingRestart && !quitting && decideRestart(work) === 'restart') {
+                pendingRestart = null;
+                failure = null;
+                await runService(manager, 'restart', () => manager.restart());
+            }
+        }
+        return state();
     };
 
     /*
@@ -344,6 +381,8 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
     return {
         state,
         async start() {
+            quitting = false;
+            pendingRestart = null;
             failure = null;
             staleDefinition = false;
             const service = manager !== null && managed() ? manager : null;
@@ -366,8 +405,8 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             if (!manager || foreign()) {
                 return state();
             }
-            deps.setting.write(next);
             try {
+                deps.setting.write(next);
                 if (next) {
                     manager.install(deps.definition());
                 } else {
@@ -442,25 +481,18 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             }
             return state();
         },
-        async refresh() {
-            if (staleDefinition && manager && owner === 'service') {
-                await applyDefinition(manager);
-            }
-            if (pendingRestart === null) {
-                return state();
-            }
-            const port = await deps.probe();
-            if (port.kind === 'ready' && sameBuild(port.build, deps.expected)) {
-                pendingRestart = null;
-                return state();
-            }
-            if (manager && pendingRestart.answered && decideRestart(await deps.work()) === 'restart') {
-                // Cleared before the restart, so a pass that comes while it runs does not restart again.
-                pendingRestart = null;
-                failure = null;
-                await runService(manager, 'restart', () => manager.restart());
-            }
-            return state();
+        refresh() {
+            // A service restart and its fallback can outlast the interval that asks again.
+            refreshing ??= refresh()
+                .catch((e: unknown) => {
+                    failure = messageOf(e);
+                    deps.report?.({ kind: 'daemon-start-failed', reason: failure });
+                    return state();
+                })
+                .finally(() => {
+                    refreshing = null;
+                });
+            return refreshing;
         },
         unsettled() {
             return pendingRestart !== null || (staleDefinition && owner === 'service');

@@ -1,5 +1,6 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { writeAtomicSync } from '@adecore/utils/fs';
 import type { ServiceSupport } from '@ruimte/desktop-bridge';
 
 interface SupportFacts {
@@ -44,7 +45,7 @@ export function keepRunningSetting(path: string, support: ServiceSupport): KeepR
         },
         write(keepRunning) {
             mkdirSync(dirname(path), { recursive: true });
-            writeFileSync(path, `${JSON.stringify({ keepRunning }, null, 2)}\n`);
+            writeAtomicSync(path, `${JSON.stringify({ keepRunning }, null, 2)}\n`);
         }
     };
 }
