@@ -26,11 +26,34 @@ function shiftsAlong(axis: Axis, before: Readonly<Record<string, Rect>>, sizes: 
 
     for (const frame of frames) {
         const behind = placed.filter((entry) => ahead(entry.rect, frame.rect) && beside(entry.rect, frame.rect));
-        const nearest = behind.filter((entry) => !behind.some((between) => ahead(entry.rect, between.rect) && beside(entry.rect, between.rect)));
-        const shift = nearest.length === 0 ? 0 : Math.max(...nearest.map((entry) => entry.passes));
+        let shift = -Infinity;
 
-        shifts[frame.id] = shift;
-        placed.push({ rect: frame.rect, passes: shift + frame.grows });
+        for (const entry of behind) {
+            // Frames are sorted by start. In a long row the last neighbor blocks all earlier ones.
+            let blocked = false;
+
+            for (let i = behind.length - 1; i >= 0; i--) {
+                const between = behind[i]!.rect;
+
+                if (!ahead(entry.rect, between)) {
+                    break;
+                }
+
+                if (beside(entry.rect, between)) {
+                    blocked = true;
+
+                    break;
+                }
+            }
+
+            if (!blocked) {
+                shift = Math.max(shift, entry.passes);
+            }
+        }
+
+        const applied = shift === -Infinity ? 0 : shift;
+        shifts[frame.id] = applied;
+        placed.push({ rect: frame.rect, passes: applied + frame.grows });
     }
 
     return shifts;

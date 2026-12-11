@@ -35,6 +35,17 @@ describe('a selection resized by one handle', () => {
         expect(atOneSize(row, 'a', rect(0, 0, 300, 100))).toEqual({ a: rect(0, 0, 300, 100), b: rect(340, 0, 300, 100), c: rect(680, 0, 300, 100) });
     });
 
+    test('a tall frame follows the nearest neighbors in both rows even when the last one is in the other row', () => {
+        const frames = { first: rect(0, 0), second: rect(240, 0), bottom: rect(360, 140), tall: rect(600, 0, 200, 240) };
+        const sizes = { first: { w: 300, h: 100 }, second: { w: 50, h: 100 }, bottom: { w: 180, h: 100 } };
+
+        const resized = resizedSelection(frames, sizes, 'first', rect(0, 0, 300, 100));
+
+        // The top row shrinks by 50 overall, the bottom one by 20. The first frame alone grew by 100.
+        expect(resized.tall?.x).toBe(580);
+        expect(resized.second?.x).toBe(340);
+    });
+
     test('the dragged frame lands where its handle put it, whichever frame of the row it is', () => {
         const row = { a: rect(0, 0), b: rect(240, 0), c: rect(480, 0) };
         // The west handle of the middle frame, pulled 100 to the left: its right edge stays at 440.
