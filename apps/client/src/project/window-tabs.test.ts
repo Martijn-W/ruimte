@@ -236,15 +236,14 @@ describe('following the window', () => {
             place,
             shell: () => shell,
             open: (key) => void opened.push(key),
-            switches: async () => ({
+            switches: {
                 busy: () => switching.busy,
                 subscribe: (listener) => {
                     switching.listeners.push(listener);
                     return () => undefined;
                 }
-            })
+            }
         });
-        await Promise.resolve();
         await Promise.resolve();
         const setSwitching = (busy: boolean): void => {
             switching.busy = busy;
@@ -254,6 +253,26 @@ describe('following the window', () => {
         };
         return { place, shell, opened, setSwitching };
     }
+
+    test('a tab released as tabs start stays gone until the current switch finishes', () => {
+        const shell = fakeShell();
+        useSettings.setState({ projectNavigation: 'tabs' });
+
+        stop = startWindowTabs({
+            place: null,
+            shell: () => shell,
+            open: () => undefined,
+            switches: { busy: () => true, subscribe: () => () => undefined }
+        });
+
+        show('a');
+        shell.take('local:c');
+        shell.release('local:c');
+        show('a');
+        show('c');
+
+        expect(useWindowTabs.getState().tabs.keys).toEqual(['local:a']);
+    });
 
     test('adds every project the window opens and keeps them through the Chats project', async () => {
         await start();
@@ -301,7 +320,7 @@ describe('following the window', () => {
             place: memoryPlace(),
             shell: () => null,
             open: () => undefined,
-            switches: async () => ({ busy: () => false, subscribe: () => () => undefined })
+            switches: { busy: () => false, subscribe: () => () => undefined }
         });
         show('a');
         expect(useWindowTabs.getState().tabs).toEqual(NO_TABS);

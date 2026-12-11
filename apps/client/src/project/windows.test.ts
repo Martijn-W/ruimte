@@ -138,7 +138,7 @@ describe('tearing a tab out of the window', () => {
             place: null,
             shell: () => shell,
             open: () => undefined,
-            switches: async () => ({ busy: () => false, subscribe: () => () => undefined })
+            switches: { busy: () => false, subscribe: () => () => undefined }
         });
         for (const project of projects) {
             show(project);

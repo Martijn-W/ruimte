@@ -1,9 +1,14 @@
 import { isApplePlatform } from '@adecore/ui';
+import type { ProjectSummary } from '@ruimte/contracts';
+import { closeListedProjectLocally } from '@/clients/project/list';
 import { desktop, type DesktopBridge, type WindowPoint } from '@/desktop/bridge';
 import { confirmLeavingConflict } from '@/project/leave-conflict';
-import { detachWindowTab, dropWindowTab, restoreWindowTabs, tabAfterClosing, useWindowTabs } from '@/project/window-tabs';
+import { closeProject, isOpenHere, openProject } from '@/project/open';
+import { detachWindowTab, dropWindowTab, isOnlyTab, restoreWindowTabs, tabAfterClosing, useWindowTabs } from '@/project/window-tabs';
 import { endpointKey, splitKey } from '@/state/keys';
 import { useProject } from '@/state/project';
+import { useSettings } from '@/state/settings';
+import { transportFor } from '@/transport';
 import { fireAndForget } from '@/transport-api/transport';
 import { leaveWorkspace, showStart } from '@/workspace/connections';
 import { windowWorkspace } from '@/workspace/window';
@@ -23,6 +28,61 @@ export function openNewWindow(): void {
 
 export function openInNewWindow(endpointId: string, projectId: string, at?: WindowPoint): void {
     desktop()?.openWindow?.(endpointKey(endpointId, projectId), undefined, at);
+}
+
+// The last window stays open on the start screen when its last project closes.
+async function closeShownProject(): Promise<void> {
+    const closeWindow = desktop()?.closeWindowIfOthers;
+
+    if (!closeWindow) {
+        await closeProject();
+
+        return;
+    }
+
+    const workspace = windowWorkspace();
+
+    if (!workspace || !(await confirmLeavingConflict())) {
+        return;
+    }
+
+    await workspace.connection.projects.closeProject();
+
+    if (!(await closeWindow().catch(() => false))) {
+        showStart();
+    }
+}
+
+// The daemon can close a background project without switching the window to it.
+export async function closeProjectOn(endpointId: string, summary: ProjectSummary): Promise<void> {
+    if (isOpenHere(endpointId, summary.projectId)) {
+        const key = endpointKey(endpointId, summary.projectId);
+        const next = tabAfterClosing(key);
+
+        if (next === null) {
+            // The switcher gives each project the whole window.
+            const tabs = useSettings.getState().projectNavigation === 'tabs';
+            await (!tabs || isOnlyTab(key) ? closeShownProject() : closeProject());
+
+            return;
+        }
+
+        // With tabs the window moves to the tab beside it first, and the project closes once it is off screen.
+        const { endpointId: nextEndpointId, id: nextProjectId } = splitKey(next);
+
+        if ((await openProject(nextEndpointId, nextProjectId)) !== 'done' || isOpenHere(endpointId, summary.projectId)) {
+            return;
+        }
+    }
+
+    const transport = transportFor(endpointId);
+
+    if (transport?.status === 'open') {
+        await fireAndForget('project.close', transport.request('project.close', { projectId: summary.projectId }));
+    }
+
+    // This client can close its copy even while the machine is offline.
+    closeListedProjectLocally(endpointId, summary);
 }
 
 /* Cmd-click on macOS, Ctrl-click elsewhere: a project opens in a window of its own, the way a link opens in a new tab. */
@@ -69,7 +129,7 @@ const REAL_MOVE: MoveDeps = {
     },
     showTab: async (key) => {
         const { endpointId, id } = splitKey(key);
-        await (await import('@/project/open')).openProject(endpointId, id);
+        await openProject(endpointId, id);
     }
 };
 

@@ -2,6 +2,7 @@ import { isRecentProject } from '@ruimte/contracts';
 import { WINDOW_STATE_PARAM } from '@ruimte/desktop-bridge';
 import { create } from 'zustand';
 import { desktop, type DesktopBridge } from '@/desktop/bridge';
+import { openProject, projectSwitch } from '@/project/open';
 import { endpointKey, splitKey } from '@/state/keys';
 import { isRealMachine } from '@/state/local-machine';
 import { isScratchProject, useProject } from '@/state/project';
@@ -204,25 +205,21 @@ function shownKey(): string | null {
 
 interface WindowTabsDeps {
     place: TabsPlace | null;
-    switches(): Promise<{ busy(): boolean; subscribe(listener: () => void): () => void }>;
+    switches: { busy(): boolean; subscribe(listener: () => void): () => void };
     shell: () => TabsShell | null;
     open(key: string): void;
 }
 
 const REAL_DEPS: WindowTabsDeps = {
     place: windowPlace(),
-    // Through a call: the switch reaches this module, so its exports are not in yet when this one loads.
-    switches: async () => {
-        const { projectSwitch } = await import('@/project/open');
-        return {
-            busy: () => projectSwitch.state.kind !== 'idle' && projectSwitch.state.kind !== 'failed',
-            subscribe: (listener) => projectSwitch.store.subscribe(listener)
-        };
+    switches: {
+        busy: () => projectSwitch.busy,
+        subscribe: (listener) => projectSwitch.store.subscribe(listener)
     },
     shell: () => desktop(),
     open: (key) => {
         const { endpointId, id } = splitKey(key);
-        void import('@/project/open').then(({ openProject }) => openProject(endpointId, id));
+        void fireAndForget('openProject', openProject(endpointId, id));
     }
 };
 
@@ -402,7 +399,10 @@ export function startWindowTabs(deps: WindowTabsDeps = REAL_DEPS): () => void {
         const restored = settled({ keys, active: null, pinned });
         useWindowTabs.setState({ tabs: restored });
         hold(restored.keys);
+        switching = deps.switches.busy;
+
         offs = [
+            deps.switches.subscribe(follow),
             useProject.subscribe(follow),
             useWindow.subscribe(follow),
             useProjectList.subscribe(follow),
@@ -411,14 +411,8 @@ export function startWindowTabs(deps: WindowTabsDeps = REAL_DEPS): () => void {
             shell?.onReleaseProject?.((key) => release(key, deps.open)) ?? (() => undefined),
             shell?.onTabDragOver?.(dragOver) ?? (() => undefined)
         ];
+
         follow();
-        void deps.switches().then((watch) => {
-            if (offs === null) {
-                return;
-            }
-            switching = watch.busy;
-            offs.push(watch.subscribe(follow));
-        });
     };
     const off = (): void => {
         for (const stop of offs ?? []) {
@@ -426,6 +420,7 @@ export function startWindowTabs(deps: WindowTabsDeps = REAL_DEPS): () => void {
         }
         offs = null;
         leaving.clear();
+        taken = null;
         switching = () => false;
         void fireAndForget('shell.holdTabs', shell?.holdTabs?.([]));
         place = null;

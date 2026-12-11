@@ -78,6 +78,12 @@ export class ProjectSwitch {
         return this.store.getState();
     }
 
+    get busy(): boolean {
+        const { kind } = this.state;
+
+        return kind !== 'idle' && kind !== 'failed';
+    }
+
     /* `make` builds a fresh run, so a retry starts from the same plan rather than from where the failed one stopped. */
     start(target: SwitchTarget, make: () => SwitchRun): Promise<SwitchOutcome> {
         const before = this.entry;

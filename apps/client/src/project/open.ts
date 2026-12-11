@@ -3,20 +3,17 @@ import i18next from 'i18next';
 import { useStore } from 'zustand';
 import { dropClientLocal } from '@/clients/project/client-local';
 import { readLastProject, type LastProjectStorage } from '@/clients/project/last-project';
-import { closeListedProjectLocally, listProjects } from '@/clients/project/list';
+import { listProjects } from '@/clients/project/list';
 import { closingCount } from '@/clients/project/project-sessions';
 import { claimWindow } from '@/clients/project/window-claim';
 import { desktop } from '@/desktop/bridge';
 import { confirmLeavingConflict } from '@/project/leave-conflict';
 import { ProjectSwitch, type SwitchOutcome, type SwitchRun, type SwitchState, type SwitchTarget } from '@/project/project-switch';
 import { showViewOnceThere } from '@/project/show-view-once';
-import { isOnlyTab, tabAfterClosing } from '@/project/window-tabs';
 import { LOCAL_ENDPOINT_ID, useEndpoints } from '@/state/endpoints';
-import { endpointKey, splitKey } from '@/state/keys';
 import { hasLocalMachine, isRealMachine } from '@/state/local-machine';
 import { useProject } from '@/state/project';
 import { useProjectList } from '@/state/project-list';
-import { useSettings } from '@/state/settings';
 import { browserStorage } from '@/state/stored-json';
 import { pageWindowTarget, type WindowTarget } from '@/state/window-target';
 import { transportFor } from '@/transport';
@@ -199,26 +196,6 @@ async function putAway(): Promise<void> {
     showStart();
 }
 
-/*
- * Closes the project the window shows, when nothing else is left in it. A window with nothing to show
- * closes as well while another window is open; the last window goes to the start screen.
- */
-async function closeShownProject(): Promise<void> {
-    const closeWindow = desktop()?.closeWindowIfOthers;
-    if (!closeWindow) {
-        await closeProject();
-        return;
-    }
-    const workspace = windowWorkspace();
-    if (!workspace || !(await confirmLeavingConflict())) {
-        return;
-    }
-    await workspace.connection.projects.closeProject();
-    if (!(await closeWindow().catch(() => false))) {
-        showStart();
-    }
-}
-
 /* Puts the open project away and goes back to the start screen. The machine ends its sessions only once no other client has it open. */
 export async function closeProject(): Promise<void> {
     if (windowWorkspace() && (await confirmLeavingConflict())) {
@@ -229,35 +206,6 @@ export async function closeProject(): Promise<void> {
 export function isOpenHere(endpointId: string, projectId: string): boolean {
     const { current, currentEndpointId } = useProject.getState();
     return windowWorkspace() !== null && current?.projectId === projectId && currentEndpointId === endpointId;
-}
-
-/*
- * Closes any project on any machine, the one on screen included. A project this window is not
- * showing never has to be opened for it: the daemon holds its document and knows who else has it
- * open, so closing one from the menu leaves the canvas where it is.
- */
-export async function closeProjectOn(endpointId: string, summary: ProjectSummary): Promise<void> {
-    if (isOpenHere(endpointId, summary.projectId)) {
-        const key = endpointKey(endpointId, summary.projectId);
-        const next = tabAfterClosing(key);
-        if (next === null) {
-            // With the switcher the project is all the window shows; with tabs only once it is the last tab.
-            const tabs = useSettings.getState().projectNavigation === 'tabs';
-            await (!tabs || isOnlyTab(key) ? closeShownProject() : closeProject());
-            return;
-        }
-        // With tabs the window moves to the tab beside it first, and the project closes once it is off screen.
-        const { endpointId: nextEndpointId, id: nextProjectId } = splitKey(next);
-        if ((await openProject(nextEndpointId, nextProjectId)) !== 'done' || isOpenHere(endpointId, summary.projectId)) {
-            return;
-        }
-    }
-    const transport = transportFor(endpointId);
-    if (transport?.status === 'open') {
-        await fireAndForget('project.close', transport.request('project.close', { projectId: summary.projectId }));
-    }
-    // Closing is this client's, whatever the machine does with it: the row moves here either way.
-    closeListedProjectLocally(endpointId, summary);
 }
 
 /*
