@@ -11,7 +11,7 @@ import { CommandApprovals } from '../sessions/command-approvals.ts';
 import { SessionManager } from '../sessions/manager.ts';
 import { OPEN_BOUNDS } from '../sessions/open-bounds-test-helpers.ts';
 import { TEST_GIT_BASH } from '../sessions/test-helpers.ts';
-import { launchSessionIdOf, LaunchRunner, PROBE_INTERVAL_MS, STOP_GRACE_MS } from './runner.ts';
+import { launchSessionIdOf, LaunchRunner, PROBE_INTERVAL_MS, STOP_GRACE_MS, STOP_WAIT_MS } from './runner.ts';
 import { managerSessions } from './sessions.ts';
 import type { LaunchStore } from './store.ts';
 import { editLaunchOnDisk, launchStoreFor } from './test-helpers.ts';
@@ -295,15 +295,62 @@ describe('LaunchRunner', () => {
         expect(manager.list()).toEqual([]);
     });
 
-    test('closing a project also ends a launch still starting', async () => {
+    test('closing a project cancels a start before its command runs', async () => {
         await store.save('p1', 0, [tests]);
         const starting = runner.start('p1', 'run-tests', { actor: 'person' });
         const closing = runner.end('p1');
-        await starting;
+        await expect(starting).rejects.toMatchObject({ code: 'launch-closed' });
         await closing;
 
+        expect(adapter.spawned).toHaveLength(0);
         expect(runner.list()).toEqual([]);
         expect(manager.list()).toEqual([]);
+    });
+
+    test('closing a project cancels a restart waiting for the old command to exit', async () => {
+        await store.save('p1', 0, [tests]);
+        await runner.start('p1', 'run-tests', { actor: 'person' });
+        const stopping = Promise.withResolvers<void>();
+
+        const unsubscribe = runner.subscribe('observer', (event) => {
+            if (event.event === 'launch.status' && event.payload.state === 'stopping') {
+                stopping.resolve();
+            }
+        });
+
+        const restarting = runner.restart('p1', 'run-tests', { actor: 'person' }).catch((error: unknown) => error);
+        await stopping.promise;
+        unsubscribe();
+
+        expect(timers.waitingFor(STOP_WAIT_MS)).toBe(1);
+        const closing = runner.end('p1');
+
+        expect(await restarting).toMatchObject({ code: 'launch-closed' });
+        expect(timers.waitingFor(STOP_WAIT_MS)).toBe(0);
+        expect(await closing).toBe(1);
+        expect(timers.waiting).toBe(0);
+        expect(adapter.spawned).toHaveLength(1);
+        expect(manager.list()).toEqual([]);
+
+        await runner.opened('p1');
+        await runner.start('p1', 'run-tests', { actor: 'person' });
+
+        expect(adapter.spawned).toHaveLength(2);
+    });
+
+    test('only a new opening can queue a start behind a close', async () => {
+        await store.save('p1', 0, [tests]);
+        await runner.start('p1', 'run-tests', { actor: 'person' });
+        const closing = runner.end('p1');
+        const restarting = runner.restart('p1', 'run-tests', { actor: 'person' });
+        const opening = runner.opened('p1');
+        const fresh = runner.start('p1', 'run-tests', { actor: 'person' });
+
+        await expect(restarting).rejects.toMatchObject({ code: 'launch-closed' });
+        await Promise.all([closing, opening]);
+        expect(await fresh).toEqual({ outcome: 'started' });
+        expect(adapter.spawned).toHaveLength(2);
+        expect(runner.running('p1')).toBe(1);
     });
 
     test('closing during autostart leaves the project shut until it is opened again', async () => {
@@ -353,7 +400,7 @@ describe('LaunchRunner', () => {
         expect(timers.waiting).toBe(0);
     });
 
-    test('a session created after shutdown is removed before the start answers', async () => {
+    test.each(['shutdown', 'project close'])('a session still being created during %s leaves no running command', async (reason) => {
         await store.save('p1', 0, [tests]);
         runner.close();
         const creating = Promise.withResolvers<void>();
@@ -373,12 +420,17 @@ describe('LaunchRunner', () => {
         });
         const pending = runner.start('p1', 'run-tests', { actor: 'person' });
         await creating.promise;
-        runner.close();
+        const closing = reason === 'shutdown' ? runner.close() : runner.end('p1');
         resume.resolve();
 
         await expect(pending).rejects.toMatchObject({ code: 'launch-closed' });
+        await closing;
         expect(manager.list()).toEqual([]);
-        await expect(runner.start('p1', 'run-tests', { actor: 'person' })).rejects.toMatchObject({ code: 'launch-closed' });
+
+        if (reason === 'shutdown') {
+            await expect(runner.start('p1', 'run-tests', { actor: 'person' })).rejects.toMatchObject({ code: 'launch-closed' });
+        }
+
         expect(adapter.spawned).toHaveLength(1);
     });
 });

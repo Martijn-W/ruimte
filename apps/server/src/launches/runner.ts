@@ -124,6 +124,9 @@ export class LaunchRunner {
     private readonly runs = new Map<string, Run>();
     // Per project, since a group starts several launches: a start checks what runs and only sets its run after awaits.
     private readonly starts = new KeyedSerializer();
+    // Closing joins the queue behind a restart, so it must be able to interrupt the restart's wait.
+    private readonly waitingForExit = new Map<string, () => void>();
+    private readonly closing = new Map<string, symbol>();
     // A close and reopen while loading the launches belongs to a different opening.
     private readonly autostarted = new Map<string, symbol>();
     private readonly stopExit: () => void;
@@ -183,7 +186,8 @@ export class LaunchRunner {
      * approval for worktrees. A launch that runs already, wherever it runs, is left alone.
      */
     startIn(resolved: ResolvedLaunch, worktree: string): Promise<WorktreeRun> {
-        return this.starts.run(resolved.projectId, async () => {
+        return this.queueStart(resolved.projectId, async () => {
+            this.requireOpen(resolved.projectId);
             await this.checkCwd(resolved.folder, resolved.cwd);
             const previous = this.runs.get(launchSessionIdOf(resolved.projectId, resolved.launch.id));
             if (previous && previous.state !== 'exited') {
@@ -254,6 +258,10 @@ export class LaunchRunner {
                 // As an agent's start would: nothing is approved on the way, and a held launch stays put.
                 await this.runNow(projectId, resolved.launch.id, { actor: 'agent' }, false);
             } catch (e) {
+                if (this.autostarted.get(projectId) !== opening) {
+                    return;
+                }
+
                 console.error(`Starting ${resolved.launch.name} with its project failed:`, errorText(e));
             }
         }
@@ -267,9 +275,20 @@ export class LaunchRunner {
     /* The last client closed the project: its launches end with its sessions. */
     end(projectId: string): Promise<number> {
         this.autostarted.delete(projectId);
+        const closing = Symbol();
+        this.closing.set(projectId, closing);
+        this.waitingForExit.get(projectId)?.();
 
-        // A start may still be resolving its environment and have no run to remove yet.
-        return this.starts.run(projectId, () => this.endNow(projectId));
+        // A session already being created must finish before it can be removed.
+        return this.starts.run(projectId, async () => {
+            try {
+                return await this.endNow(projectId);
+            } finally {
+                if (this.closing.get(projectId) === closing) {
+                    this.closing.delete(projectId);
+                }
+            }
+        });
     }
 
     private async endNow(projectId: string): Promise<number> {
@@ -291,6 +310,10 @@ export class LaunchRunner {
         this.stopExit();
         this.autostarted.clear();
 
+        for (const cancel of this.waitingForExit.values()) {
+            cancel();
+        }
+
         for (const run of this.runs.values()) {
             this.settle(run);
         }
@@ -298,18 +321,31 @@ export class LaunchRunner {
         this.runs.clear();
     }
 
-    private requireOpen(): void {
+    private requireOpen(projectId: string): void {
         if (this.closed) {
             throw new LaunchError('launch-closed', 'This machine is shutting down');
         }
+
+        if (this.closing.has(projectId)) {
+            throw new LaunchError('launch-closed', 'The project is closing');
+        }
+    }
+
+    private async queueStart<T>(projectId: string, start: () => Promise<T>): Promise<T> {
+        // Only a new opening may queue starts behind the previous close.
+        if (!this.autostarted.has(projectId)) {
+            this.requireOpen(projectId);
+        }
+
+        return this.starts.run(projectId, start);
     }
 
     private run(projectId: string, launchId: string, options: LaunchStartOptions, restart: boolean): Promise<LaunchStartResult> {
-        return this.starts.run(projectId, () => this.runNow(projectId, launchId, options, restart));
+        return this.queueStart(projectId, () => this.runNow(projectId, launchId, options, restart));
     }
 
     private async runNow(projectId: string, launchId: string, options: LaunchStartOptions, restart: boolean): Promise<LaunchStartResult> {
-        this.requireOpen();
+        this.requireOpen(projectId);
         const members = await this.membersOf(projectId, launchId);
         for (const member of members) {
             await this.checkCwd(member.folder, member.cwd);
@@ -351,7 +387,8 @@ export class LaunchRunner {
             }
             starting.push(member);
         }
-        await this.stopAll([...leaving.values()]);
+        await this.stopAll(projectId, [...leaving.values()]);
+
         for (const member of starting) {
             await this.spawn(member);
         }
@@ -359,17 +396,27 @@ export class LaunchRunner {
     }
 
     /* Stops what a start has to replace and waits until it is gone, but not for ever: one that ignores SIGTERM needs a person's Force stop. */
-    private async stopAll(runs: Run[]): Promise<void> {
+    private async stopAll(projectId: string, runs: Run[]): Promise<void> {
+        this.requireOpen(projectId);
+
         if (runs.length === 0) {
             return;
         }
-        let cancel = (): void => undefined;
-        const deadline = new Promise<void>((resolve) => {
-            cancel = this.clock.set(resolve, STOP_WAIT_MS);
-        });
-        await Promise.race([Promise.all(runs.map((run) => this.stopRun(run, false))), deadline]);
-        cancel();
+
+        const deadline = Promise.withResolvers<void>();
+        const cancel = this.clock.set(deadline.resolve, STOP_WAIT_MS);
+        this.waitingForExit.set(projectId, deadline.resolve);
+
+        try {
+            await Promise.race([Promise.all(runs.map((run) => this.stopRun(run, false))), deadline.promise]);
+        } finally {
+            this.waitingForExit.delete(projectId);
+            cancel();
+        }
+
+        this.requireOpen(projectId);
         const still = runs.find((run) => run.state !== 'exited');
+
         if (still) {
             throw new LaunchError('launch-stuck', `${still.name} did not stop within ${STOP_WAIT_MS / 1_000} seconds; Force stop ends it`);
         }
@@ -387,7 +434,7 @@ export class LaunchRunner {
     private async spawn(resolved: ResolvedLaunch, worktree: string | null = null): Promise<Run> {
         const sessionId = launchSessionIdOf(resolved.projectId, resolved.launch.id);
         const env = await this.resolveEnv(resolved.projectId, resolved.launch.id, resolved.env);
-        this.requireOpen();
+        this.requireOpen(resolved.projectId);
         const { promise: exited, resolve: markExited } = Promise.withResolvers<void>();
         const run: Run = {
             projectId: resolved.projectId,
@@ -421,9 +468,9 @@ export class LaunchRunner {
 
         if (this.closed) {
             await bestEffort('remove late launch session', this.sessions.remove(sessionId));
-            throw new LaunchError('launch-closed', 'This machine is shutting down');
         }
 
+        this.requireOpen(resolved.projectId);
         countUsage('launches.run');
         this.emit(run);
         if (run.state === 'starting') {
