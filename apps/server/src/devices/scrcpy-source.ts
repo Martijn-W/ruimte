@@ -93,7 +93,7 @@ export class ScrcpySource implements DeviceSource {
             throw new DeviceError('device-helper-running', 'The Android screen is already streaming');
         }
 
-        const { serverProcess, port } = await this.launch();
+        const { serverProcess, port, remote } = await this.launch();
         const { promise: firstFrame, resolve: settleFirstFrame } = Promise.withResolvers<void>();
         const session: Session = {
             serverProcess,
@@ -153,6 +153,8 @@ export class ScrcpySource implements DeviceSource {
             session.control = this.connected(session, control);
         } catch (error) {
             await this.end(session);
+            await this.removeServer(remote);
+
             throw error;
         }
     }
@@ -271,7 +273,7 @@ export class ScrcpySource implements DeviceSource {
         return session as Session & { control: ScrcpyConnection };
     }
 
-    private async launch(): Promise<Pick<Session, 'serverProcess' | 'port'>> {
+    private async launch(): Promise<{ serverProcess: ScrcpyServerProcess; port: number; remote: string }> {
         const local = await this.serverPath();
         const scid = Math.floor(Math.random() * 0x7fffffff)
             .toString(16)
@@ -307,17 +309,21 @@ export class ScrcpySource implements DeviceSource {
                 'clipboard_autosync=false'
             ]);
 
-            return { serverProcess, port };
+            return { serverProcess, port, remote };
         } catch (error) {
             if (port !== null) {
                 await this.removeForward(port);
             }
 
-            // Only a server that started can remove its own temporary copy.
-            await bestEffort('remove scrcpy server', this.adb(['shell', 'rm', '-f', remote]));
+            await this.removeServer(remote);
 
             throw error;
         }
+    }
+
+    // adb can start successfully while the server exits before removing its own file.
+    private removeServer(remote: string): Promise<void> {
+        return bestEffort('remove scrcpy server', this.adb(['shell', 'rm', '-f', remote]));
     }
 
     private removeForward(port: number): Promise<void> {

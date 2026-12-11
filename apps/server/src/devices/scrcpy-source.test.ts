@@ -147,6 +147,18 @@ describe('ScrcpySource', () => {
         ]);
     });
 
+    test('a server that exits before answering leaves no forward or temporary server file', async () => {
+        const host = new FakeHost();
+        host.spawn = () => ({ exited: Promise.resolve(1), output: () => 'Could not load the server', kill: () => undefined });
+        const source = new ScrcpySource(host, () => Promise.resolve('/native/scrcpy-server'));
+
+        await expect(source.start(() => undefined)).rejects.toThrow('Could not load the server');
+        expect(host.adbCalls.slice(2)).toEqual([
+            ['forward', '--remove', 'tcp:27183'],
+            ['shell', 'rm', '-f', host.adbCalls[0]![2]!]
+        ]);
+    });
+
     test.each([2, 3])('a disconnect while opening socket %i closes every connection and rejects the start', async (attempt) => {
         const host = new FakeHost();
         host.disconnectAt = attempt;
@@ -155,7 +167,10 @@ describe('ScrcpySource', () => {
         await expect(source.start(() => undefined)).rejects.toMatchObject({ code: 'scrcpy-failed' });
         expect(host.killed).toBe(true);
         expect(host.closed).toEqual(attempt === 2 ? [1, 2] : [1, 2, 3]);
-        expect(host.adbCalls.slice(2)).toEqual([['forward', '--remove', 'tcp:27183']]);
+        expect(host.adbCalls.slice(2)).toEqual([
+            ['forward', '--remove', 'tcp:27183'],
+            ['shell', 'rm', '-f', host.adbCalls[0]![2]!]
+        ]);
     });
 
     test('a failed clipboard request cannot take the answer to the next read', async () => {
