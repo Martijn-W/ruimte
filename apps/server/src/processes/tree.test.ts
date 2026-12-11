@@ -125,6 +125,16 @@ describe('the tree of Ruimte', () => {
         expect(tree.groups.map((group) => group.entries.map((entry) => entry.process.pid))).toEqual([[200], [300, 301], [100]]);
     });
 
+    test('a cycle inside the desktop app stops at the process already visited', () => {
+        const processes = [proc(50, 52, 'Electron'), proc(51, 50, 'renderer'), proc(52, 51, 'helper'), proc(100, 50, 'ruimte')];
+        const tree = indexTree({ ...SAMPLE, processes }, ROOTS);
+
+        expect(tree.groups.map((group) => [group.kind, group.entries.map((entry) => entry.process.pid)])).toEqual([
+            ['app', [50, 51, 52]],
+            ['daemon', [100]]
+        ]);
+    });
+
     test('groups a node per session and chat, the app around the daemon, and the daemon with its own tasks', () => {
         const groups = Object.fromEntries(index.groups.map((group) => [group.id, group.entries.map((entry) => [entry.process.pid, entry.depth])]));
         expect(groups).toEqual({
