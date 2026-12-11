@@ -1,5 +1,15 @@
 import { describe, expect, test } from 'bun:test';
-import { canvasGroupItems, emptyCanvasGroupIds, groupsGrownAround, joinGroup, joinGroupUnder, withHeldIds } from './canvas-groups.ts';
+import {
+    canvasGroupItems,
+    containerIds,
+    heldIds,
+    hiddenIds,
+    emptyCanvasGroupIds,
+    groupsGrownAround,
+    joinGroup,
+    joinGroupUnder,
+    withHeldIds
+} from './canvas-groups.ts';
 import { GROUP_HEADER, GROUP_PADDING } from './node-defaults.ts';
 import type { ProjectCanvasView, ProjectNode } from './project.ts';
 
@@ -143,5 +153,46 @@ describe('groups grown around their members', () => {
 
         expect(groupsGrownAround(canvas([geometric, wide]), ['member'], containers)[0]!.w).toBe(100 + 900 + GROUP_PADDING);
         expect(groupsGrownAround(canvas([geometric, wide, bystander]), ['member'], containers)[0]).toEqual(geometric);
+    });
+});
+
+describe('canvas group membership', () => {
+    test('deep groups hold their contents and disappear together when the last note leaves', () => {
+        const depth = 12_000;
+
+        const groups = Array.from({ length: depth }, (_, index) => ({
+            ...frame,
+            id: String(index),
+            collapsed: index === 0,
+            memberIds: [index === depth - 1 ? member.id : String(index + 1)]
+        }));
+
+        const nodes = [...groups, member];
+        const ids = nodes.map((node) => node.id);
+
+        expect([...heldIds(nodes, nodes, ['0'])]).toEqual(ids.slice(1));
+        expect([...hiddenIds(nodes, nodes)]).toEqual(ids.slice(1));
+        expect(emptyCanvasGroupIds(canvas(nodes), new Set([member.id]))).toEqual(ids.slice(0, -1));
+    });
+
+    test('collapsed groups can hide one another without holding the selection itself', () => {
+        const first = { ...frame, collapsed: true, memberIds: ['inner', member.id] };
+        const second = { ...frame, id: 'inner', collapsed: true, memberIds: [first.id] };
+        const nodes = [first, second, member];
+
+        expect([...hiddenIds(nodes, nodes)]).toEqual([second.id, member.id, first.id]);
+        expect([...heldIds(nodes, nodes, [first.id, second.id])]).toEqual([member.id]);
+    });
+
+    test('lists follow canvas order and skip duplicates and missing members', () => {
+        const other = { ...member, id: 'other' };
+        const group = { ...frame, memberIds: [other.id, 'missing', member.id, other.id] };
+        const nodes = [group, member, other];
+
+        expect([...heldIds(nodes, nodes, [group.id])]).toEqual([member.id, other.id]);
+        expect([...containerIds(nodes)]).toEqual([
+            [member.id, group.id],
+            [other.id, group.id]
+        ]);
     });
 });

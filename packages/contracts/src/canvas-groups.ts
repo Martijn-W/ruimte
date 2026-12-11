@@ -1,43 +1,95 @@
 import { GROUP_HEADER, GROUP_PADDING, groupMemberIds, groupRect, spellsOutMembers, withMemberIds, type GroupItem, type NodeRect } from './node-defaults.ts';
 import type { ProjectCanvasView, ProjectNode } from './project.ts';
 
-/* Every id the named groups hold, through the groups inside them. A cycle a hand-edited file holds ends at the first repeat. */
-export function heldIds(nodes: readonly ProjectNode[], items: readonly GroupItem[], groupIds: readonly string[]): Set<string> {
-    const byId = new Map(nodes.map((node) => [node.id, node]));
-    const named = new Set(groupIds);
+// Explicit lists name only a few items on most canvases. Keep canvas order without scanning all items for each group.
+function membersOn(items: readonly GroupItem[]): (group: ProjectNode) => string[] {
+    let positions: Map<string, number> | undefined;
+
+    return (group) => {
+        if (!spellsOutMembers(group)) {
+            return groupMemberIds(group, items);
+        }
+
+        if (positions === undefined) {
+            const indexById = new Map<string, number>();
+            items.forEach((item, index) => indexById.set(item.id, index));
+            positions = indexById;
+        }
+
+        const order = positions;
+        const members = [...new Set(group.memberIds)].filter((id) => order.has(id));
+
+        return members.sort((left, right) => order.get(left)! - order.get(right)!);
+    };
+}
+
+function descendants(nodes: readonly ProjectNode[], items: readonly GroupItem[], roots: Set<string>, excludeAllRoots: boolean): Set<string> {
     const held = new Set<string>();
 
-    const visit = (id: string): void => {
-        const group = byId.get(id);
+    if (roots.size === 0) {
+        return held;
+    }
 
-        if (group?.kind !== 'group') {
-            return;
-        }
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const members = membersOn(items);
+    const stack: string[] = [];
+    const visited = new Map<string, string | null>();
 
-        for (const member of groupMemberIds(group, items)) {
-            if (!held.has(member) && !named.has(member)) {
-                held.add(member);
-                visit(member);
+    for (const root of roots) {
+        stack.push(root);
+
+        while (stack.length > 0) {
+            const id = stack.pop()!;
+
+            if (id !== root) {
+                held.add(id);
+            }
+
+            const group = byId.get(id);
+
+            if (group?.kind !== 'group') {
+                continue;
+            }
+
+            // A collapsed group hides every descendant except itself. A second root can hide that
+            // last id through a cycle. After that no walk through this group can add anything.
+            const previous = visited.get(id);
+
+            if (previous !== undefined && (excludeAllRoots || previous === root || previous === null)) {
+                continue;
+            }
+
+            visited.set(id, previous === undefined ? root : null);
+            const children = members(group);
+
+            for (let i = children.length - 1; i >= 0; i--) {
+                const child = children[i]!;
+
+                if (!excludeAllRoots || !roots.has(child)) {
+                    stack.push(child);
+                }
             }
         }
-    };
-
-    groupIds.forEach(visit);
+    }
 
     return held;
 }
 
-/* What the collapsed groups put out of sight, the groups inside them and what those hold included. */
+export function heldIds(nodes: readonly ProjectNode[], items: readonly GroupItem[], groupIds: readonly string[]): Set<string> {
+    return descendants(nodes, items, new Set(groupIds), true);
+}
+
+/* A collapsed group inside another collapsed group is itself hidden. */
 export function hiddenIds(nodes: readonly ProjectNode[], items: readonly GroupItem[]): Set<string> {
-    const hidden = new Set<string>();
+    const collapsed = new Set<string>();
 
     for (const group of nodes) {
         if (group.kind === 'group' && group.collapsed === true) {
-            heldIds(nodes, items, [group.id]).forEach((id) => hidden.add(id));
+            collapsed.add(group.id);
         }
     }
 
-    return hidden;
+    return descendants(nodes, items, collapsed, false);
 }
 
 /*
@@ -137,6 +189,7 @@ function withFrame<Node extends ProjectNode>(group: Node, frame: NodeRect): Node
  */
 export function containerIds(nodes: readonly ProjectNode[], items: readonly GroupItem[] = nodes): Map<string, string> {
     const containers = new Map<string, ProjectNode>();
+    const members = membersOn(items);
     const area = (group: ProjectNode): number => groupRect(group).w * groupRect(group).h;
 
     for (const group of nodes) {
@@ -144,7 +197,7 @@ export function containerIds(nodes: readonly ProjectNode[], items: readonly Grou
             continue;
         }
 
-        for (const member of groupMemberIds(group, items)) {
+        for (const member of members(group)) {
             const current = containers.get(member);
 
             if (current === undefined || area(group) < area(current)) {
@@ -235,32 +288,43 @@ export function withHeldIds(canvas: Pick<ProjectCanvasView, 'nodes' | 'texts' | 
 export function emptyCanvasGroupIds(canvas: Pick<ProjectCanvasView, 'nodes' | 'texts' | 'lines'>, removed: ReadonlySet<string>): string[] {
     const items = canvasGroupItems(canvas);
 
-    const groups = canvas.nodes.filter((node) => node.kind === 'group').map((group) => ({ id: group.id, members: groupMemberIds(group, items) }));
-    const groupIds = new Set(groups.map((group) => group.id));
-    const occupied = new Set(items.filter((item) => !groupIds.has(item.id) && !removed.has(item.id)).map((item) => item.id));
-    const affected = new Set(removed);
-    let changed = true;
+    const groups = canvas.nodes.filter((node) => node.kind === 'group');
 
-    // Nested frames can contain each other's centers, so only a path to content keeps a frame occupied.
-    while (changed) {
-        changed = false;
+    if (!groups.length || !removed.size) {
+        return [];
+    }
 
-        for (const group of groups) {
-            if (removed.has(group.id)) {
-                continue;
-            }
+    const members = membersOn(items);
+    const parents = new Map<string, string[]>();
 
-            if (!occupied.has(group.id) && group.members.some((id) => occupied.has(id))) {
-                occupied.add(group.id);
-                changed = true;
-            }
+    for (const group of groups) {
+        if (removed.has(group.id)) {
+            continue;
+        }
 
-            if (!affected.has(group.id) && group.members.some((id) => affected.has(id))) {
-                affected.add(group.id);
-                changed = true;
-            }
+        for (const member of members(group)) {
+            const frames = parents.get(member) ?? [];
+            frames.push(group.id);
+            parents.set(member, frames);
         }
     }
+
+    // Only a path to actual content keeps a cycle of frames occupied.
+    const ancestors = (ids: Iterable<string>) => {
+        const reached = new Set(ids);
+
+        for (const id of reached) {
+            for (const parent of parents.get(id) ?? []) {
+                reached.add(parent);
+            }
+        }
+
+        return reached;
+    };
+
+    const groupIds = new Set(groups.map((group) => group.id));
+    const occupied = ancestors(items.filter((item) => !groupIds.has(item.id) && !removed.has(item.id)).map((item) => item.id));
+    const affected = ancestors(removed);
 
     return groups.filter((group) => !removed.has(group.id) && !occupied.has(group.id) && affected.has(group.id)).map((group) => group.id);
 }
