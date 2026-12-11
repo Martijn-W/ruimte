@@ -1,3 +1,4 @@
+import { afterAll, beforeAll } from 'bun:test';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { InstalledClientExtension } from '@ruimte/desktop-bridge';
@@ -11,6 +12,21 @@ const LOAD_PREFIX = /^\/?load:/;
  * address it was asked under. A relative import of such a module stays under its load.
  */
 export function serveExtensionLoads(): void {
+    // The test bundles have no stylesheet. Never ask localhost for a file on disk.
+    let original: typeof fetch;
+    beforeAll(() => {
+        original = globalThis.fetch;
+        globalThis.fetch = ((url, options) => {
+            if (options?.method === 'HEAD' && typeof url === 'string' && url.endsWith('/client/index.css')) {
+                return Promise.resolve(new Response(null, { status: 404 }));
+            }
+            return original(url, options);
+        }) as typeof fetch;
+    });
+    afterAll(() => {
+        globalThis.fetch = original;
+    });
+
     Bun.plugin({
         name: 'extension-loads',
         setup(build) {
