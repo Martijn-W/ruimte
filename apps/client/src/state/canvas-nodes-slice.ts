@@ -12,7 +12,6 @@ import {
     GROUP_HEADER_PX,
     hiddenIn,
     membersOf,
-    movedToGroup,
     nextId,
     remember,
     type CanvasGet,
@@ -200,14 +199,12 @@ export function createCanvasNodesSlice(
             };
 
             const members = membersToGroup.filter((selected) => !carried.has(selected) && inFrame(selected));
-            let placed = {
+            const placed = {
                 nodes: { ...nodes, [id]: withMemberIds({ id, kind: 'group', title: DEFAULT_TITLES.group, ...frame } as CanvasNode, []) },
                 texts,
                 lines
             };
-            for (const member of members) {
-                placed = { ...placed, nodes: movedToGroup(placed, member, id) };
-            }
+            placed.nodes = droppedIntoGroups(placed, members, id);
             set((s) => ({ nodes: droppedIntoGroups(placed, [id]), order: [...s.order, id], selection: [id], ...remember(s) }));
             return id;
         },
