@@ -27,7 +27,7 @@ function setup(options: { smoke?: boolean; localMachine?: boolean } = {}) {
         ...(options.smoke ? { smoke: async () => void events.push('smoke') } : {})
     };
     const run = startApp(deps);
-    return { events, machine, storage, run };
+    return { events, machine, storage, run, deps };
 }
 
 describe('startApp', () => {
@@ -60,6 +60,18 @@ describe('startApp', () => {
         storage.resolve(() => events.push('close storage move'));
         await run;
         expect(events).toEqual(['start machine', 'move storage', 'quit', 'close storage move']);
+    });
+
+    test('a failed restore closes the hidden storage window before reporting the failure', async () => {
+        const { events, machine, storage, run, deps } = setup();
+        deps.restoreWindows = () => {
+            throw new Error('Restore failed');
+        };
+        machine.resolve(true);
+        storage.resolve(() => events.push('close storage move'));
+
+        await expect(run).rejects.toThrow('Restore failed');
+        expect(events).toEqual(['start machine', 'move storage', 'close storage move']);
     });
 
     test('the smoke run opens its window once the machine is ready, and moves nothing', async () => {

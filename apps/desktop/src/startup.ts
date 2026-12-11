@@ -65,11 +65,14 @@ async function startWithoutMachine(deps: StartupDeps): Promise<void> {
 /* False when the machine stopped the start while the storage moved. */
 async function openWindows(deps: StartupDeps, stopped: () => boolean): Promise<boolean> {
     const closeStorageMove = await deps.moveStorage();
-    if (!stopped()) {
-        deps.restoreWindows();
+    try {
+        if (!stopped()) {
+            deps.restoreWindows();
+        }
+    } finally {
+        // Only now: the last window closing quits the app on Linux.
+        closeStorageMove();
     }
-    // Only now: the last window closing quits the app on Linux.
-    closeStorageMove();
     if (stopped()) {
         return false;
     }
