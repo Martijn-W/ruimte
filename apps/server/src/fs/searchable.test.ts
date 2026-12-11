@@ -74,6 +74,27 @@ async function observeFile(content: string | Uint8Array) {
 }
 
 describe('readSearchable', () => {
+    test('short reads fill the same buffer after the binary probe, including the EOF check', async () => {
+        const content = 'a'.repeat(4096);
+        const io = await observeFile(content);
+        const buffers = new Set<Buffer>();
+
+        io.read.mockImplementation((options) => {
+            if (options.buffer) {
+                buffers.add(options.buffer);
+            }
+
+            return io.readAt({ ...options, length: Math.min(options.length ?? 113, 113) });
+        });
+
+        try {
+            expect(await readSearchable(search, 'docs/key.txt')).toBe(content);
+            expect([...buffers].map((buffer) => buffer.byteLength)).toEqual([1024, content.length + 1]);
+        } finally {
+            await io.dispose();
+        }
+    });
+
     test.each([
         { name: 'small', size: 4, nul: 0, probeBytes: 4 },
         { name: 'large', size: 2 * 1024 * 1024, nul: 1023, probeBytes: 1024 }
