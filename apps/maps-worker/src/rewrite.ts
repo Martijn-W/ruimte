@@ -78,10 +78,27 @@ export async function rewriteDocument(document: unknown, secret: string, key: st
         return withoutTomTom(document);
     }
     const out: Record<string, unknown> = { ...document };
-    const address = async (kind: GrantKind, value: unknown): Promise<unknown> =>
-        typeof value === 'string' ? granted(secret, key, origin, kind, value) : withoutTomTom(value);
-    const tiles = async (list: unknown): Promise<unknown> =>
-        Array.isArray(list) ? Promise.all(list.map((entry) => granted(secret, key, origin, 'tile', entry))) : withoutTomTom(list);
+    const grants = new Map<string, Promise<string>>();
+
+    const grantFor = (kind: GrantKind, url: string): Promise<string> => {
+        const name = `${kind}:${url}`;
+        const existing = grants.get(name);
+
+        if (existing !== undefined) {
+            return existing;
+        }
+
+        const grant = granted(secret, key, origin, kind, url);
+        grants.set(name, grant);
+
+        return grant;
+    };
+
+    const address = (kind: GrantKind, value: unknown): unknown => (typeof value === 'string' ? grantFor(kind, value) : withoutTomTom(value));
+
+    const tiles = (list: unknown): unknown =>
+        Array.isArray(list) ? Promise.all(list.map((entry) => (typeof entry === 'string' ? grantFor('tile', entry) : ''))) : withoutTomTom(list);
+
     if ('sprite' in out) {
         out.sprite = await address('sprite', out.sprite);
     }
@@ -92,22 +109,28 @@ export async function rewriteDocument(document: unknown, secret: string, key: st
         out.tiles = await tiles(out.tiles);
     }
     if (isRecord(out.sources)) {
-        const sources: Record<string, unknown> = {};
-        for (const [id, source] of Object.entries(out.sources)) {
-            if (!isRecord(source)) {
-                sources[id] = withoutTomTom(source);
-                continue;
-            }
-            const next: Record<string, unknown> = { ...source };
-            if ('tiles' in next) {
-                next.tiles = await tiles(next.tiles);
-            }
-            if ('url' in next) {
-                next.url = await address('json', next.url);
-            }
-            blankRest(next, ['tiles', 'url']);
-            sources[id] = next;
-        }
+        // The original keys keep their order even when signing finishes out of order.
+        const sources = { ...out.sources };
+
+        await Promise.all(
+            Object.entries(sources).map(async ([id, source]) => {
+                if (!isRecord(source)) {
+                    sources[id] = withoutTomTom(source);
+
+                    return;
+                }
+                const next: Record<string, unknown> = { ...source };
+                if ('tiles' in next) {
+                    next.tiles = await tiles(next.tiles);
+                }
+                if ('url' in next) {
+                    next.url = await address('json', next.url);
+                }
+                blankRest(next, ['tiles', 'url']);
+                sources[id] = next;
+            })
+        );
+
         out.sources = sources;
         blankRest(out, ['sprite', 'glyphs', 'tiles', 'sources']);
     } else {
