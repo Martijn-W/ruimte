@@ -54,7 +54,7 @@ afterEach(async () => {
     useSettings.setState({ canvasRenderDistance: 'standard' });
 });
 
-test('a desktop preview starts painting during a pan even before the last resource loads', async () => {
+test('a desktop preview loads during a pan and stays transparent until the page finishes loading', async () => {
     const state = canvasOfNode(FILE.id)!.getState();
     const request = globalThis.requestAnimationFrame;
     const frames: FrameRequestCallback[] = [];
@@ -73,18 +73,22 @@ test('a desktop preview starts painting during a pan even before the last resour
             state.panBy(2800, 0);
         });
         await until(() => Boolean(node()?.querySelector('webview')));
-        const page = node()!.querySelector<HTMLElement>('webview')!;
+        const page = node()!.querySelector<HTMLElement & { executeJavaScript(): Promise<void> }>('webview')!;
+        page.executeJavaScript = async () => undefined;
         expect(page.getAttribute('src')).toEndWith('/screens/home.html');
         expect(page.style.opacity).toBe('0');
 
         globalThis.requestAnimationFrame = (callback) => frames.push(callback);
         page.dispatchEvent(new Event('did-navigate'));
-
+        expect(frames).toHaveLength(0);
+        await act(async () => {
+            page.dispatchEvent(new Event('did-stop-loading'));
+        });
+        expect(page.style.opacity).toBe('0');
         for (let i = 0; i < 3; i++) {
             frames.shift()!(0);
             await Promise.resolve();
         }
-
         await Promise.resolve();
         expect(page.style.opacity).toBe('');
     } finally {
@@ -106,7 +110,9 @@ test('an HTML file entering the viewport opens while the pan is still in progres
     });
     await until(() => Boolean(node()?.querySelector('iframe')));
 
-    const preview = node()?.querySelector('iframe');
+    const preview = node()!.querySelector('iframe')!;
+    preview.dispatchEvent(new Event('load'));
+    await until(() => preview.style.opacity === '');
     await act(async () => store.getState().panBy(90, 0));
     expect(store.getState().panning).toBe(true);
     await act(async () => store.getState().setPanning(false));

@@ -5,25 +5,23 @@ export async function guestDrawn(): Promise<void> {
     }
 }
 
-/* A visible guest without a frame can stall the entire window. It loads while transparent.
-   A slow subresource must not hold back a document that can already paint. */
-export function prepareGuestPaint(element: HTMLElement, binding: () => boolean = () => false): void {
+/* Even a completed navigation can still have an empty, white surface in the window. */
+export async function revealPage(element: HTMLElement): Promise<void> {
+    await guestDrawn();
+    element.style.opacity = '';
+}
+
+/* A visible guest without a frame can stall the entire window. Only its first load
+   needs this cover. Later navigations keep the previous page until Chromium swaps it. */
+export function prepareGuestPaint(element: HTMLElement): () => void {
     element.style.opacity = '0';
-
-    const show = (): void => {
-        element.style.opacity = '';
+    let waiting = true;
+    return () => {
+        if (waiting) {
+            waiting = false;
+            void revealPage(element);
+        }
     };
-
-    element.addEventListener('did-navigate', () => {
-        if (element.style.opacity === '0' && !binding()) {
-            void guestDrawn().then(show);
-        }
-    });
-    element.addEventListener('did-stop-loading', () => {
-        if (element.style.opacity === '0' && !binding()) {
-            show();
-        }
-    });
 }
 
 /* Only the part of a `<webview>` this file needs, the id the shell knows its page by once it has one. */

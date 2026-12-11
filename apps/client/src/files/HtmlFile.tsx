@@ -4,7 +4,7 @@ import { Eye, FileWarning } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RENDER_DISTANCE_ZOOM } from '@/canvas-model/render-distance';
-import { prepareGuestPaint, registerPreviewGuest } from '@/clients/browser/preview-guests';
+import { prepareGuestPaint, registerPreviewGuest, revealPage } from '@/clients/browser/preview-guests';
 import { isDesktop } from '@/desktop/bridge';
 import { CodeFile } from '@/files/CodeFile';
 import { useFileActions } from '@/files/file-actions';
@@ -121,13 +121,14 @@ export function HtmlFile({ path, name, read }: { path: string; name: string; rea
         element.setAttribute('webpreferences', 'sandbox=yes,contextIsolation=yes');
         element.setAttribute('allowpopups', '');
         element.className = 'file-preview-page';
-        prepareGuestPaint(element);
+        const reveal = prepareGuestPaint(element);
         let firstLoad = true;
         element.addEventListener('did-start-loading', () => {
             setLoading(true);
             setError(null);
         });
         element.addEventListener('did-stop-loading', () => {
+            reveal();
             const restore = firstLoad ? scrollPositions.get(path) : undefined;
             firstLoad = false;
             setLoading(false);
@@ -240,7 +241,9 @@ export function HtmlFile({ path, name, read }: { path: string; name: string; rea
                 ) : (
                     <iframe
                         title={t('file.html.previewTitle', { name })}
-                        className="file-preview-page min-h-0 grow bg-white"
+                        className="file-preview-page min-h-0 grow"
+                        style={{ opacity: 0 }}
+                        onLoad={(event) => void revealPage(event.currentTarget)}
                         sandbox=""
                         srcDoc={staticPreviewDocument(read.text)}
                         onFocus={() => {

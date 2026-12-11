@@ -227,6 +227,16 @@ window.addEventListener('keydown', (event) => {
     }
 });
 
+// DOMContentLoaded can precede a blocking stylesheet, and load can wait for slow images.
+// The initial route binding opens an empty page before the requested one.
+if (location.href !== 'about:blank') {
+    const paint = new PerformanceObserver(() => {
+        paint.disconnect();
+        ipcRenderer.sendToHost('ruimte:paint');
+    });
+    paint.observe({ type: 'paint', buffered: true });
+}
+
 /*
  * The CSS system color Chromium would paint under a page without a ground of its own. Without it such a
  * page shows the app's ground through, instead of the white every browser gives it.

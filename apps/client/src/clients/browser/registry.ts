@@ -273,7 +273,6 @@ class BrowserRegistry {
             this.watchRouteBlocks();
         }
         this.watchChanges();
-        prepareGuestPaint(element, () => this.pendingRoutes.has(key));
         this.listen(key, element);
         this.elements.set(key, element);
         useBrowser.getState().patch(key, { url, loading: true });
@@ -467,19 +466,32 @@ class BrowserRegistry {
     }
 
     private listen(key: string, element: WebviewElement): void {
+        const reveal = prepareGuestPaint(element);
+        let bindingPage = this.pendingRoutes.has(key);
         const patch = (value: Partial<BrowserState>): void => {
             if (this.elements.get(key) === element) {
                 useBrowser.getState().patch(key, value);
             }
         };
-        const sync = (): void => {
+        const sync = (event: Event): void => {
             if (this.pendingRoutes.has(key) || this.elements.get(key) !== element) {
                 return;
             }
             const url = element.getURL();
             const previous = useBrowser.getState().byKey[key]?.url ?? '';
+            // The route can be bound before the blank page sends its final load event.
+            if (bindingPage && url === 'about:blank' && previous !== url) {
+                return;
+            }
+            bindingPage = false;
+            const loaded = event.type === 'did-stop-loading';
+            if (loaded) {
+                // Empty documents and older shells may never report a paint.
+                reveal();
+            }
             patch({
                 url,
+                ...(loaded ? { loading: false } : {}),
                 title: element.getTitle(),
                 canGoBack: element.canGoBack(),
                 canGoForward: element.canGoForward(),
@@ -489,12 +501,7 @@ class BrowserRegistry {
         };
         // Clear the error at load start; `did-navigate` also fires for Chromium's failure page.
         element.addEventListener('did-start-loading', () => patch({ loading: true, error: null }));
-        element.addEventListener('did-stop-loading', () => {
-            if (!this.pendingRoutes.has(key)) {
-                patch({ loading: false });
-                sync();
-            }
-        });
+        element.addEventListener('did-stop-loading', sync);
         element.addEventListener('did-navigate', sync);
         element.addEventListener('did-navigate-in-page', sync);
         element.addEventListener('page-title-updated', sync);
@@ -531,6 +538,8 @@ class BrowserRegistry {
                 }
             } else if (message.channel === 'ruimte:wheel' && isWheelSample(payload)) {
                 this.feedSwipe(key, payload);
+            } else if (message.channel === 'ruimte:paint' && !this.pendingRoutes.has(key)) {
+                reveal();
             } else if (message.channel === 'ruimte:ground' && typeof payload === 'string') {
                 // A page is transparent where it paints nothing, so its own ground goes behind it.
                 element.style.backgroundColor = payload;

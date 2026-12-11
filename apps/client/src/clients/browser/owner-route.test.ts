@@ -9,7 +9,7 @@ import { endpointKey } from '@/state/keys';
 import { readNodeHost } from '@/surface/nodes/node-host';
 import { openLinkBeside } from '../../browser/open-beside';
 import { browserRouteAvailable } from './owner-route';
-import { browserRegistry } from './registry';
+import { browserRegistry, useBrowser } from './registry';
 import '../../../testing/client-actions';
 
 const originalGlobals = new Map(['window', 'document', 'requestAnimationFrame'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -23,7 +23,7 @@ class FakeWebview {
     loads: string[] = [];
     removed = false;
     history = 0;
-    listeners = new Map<string, (() => void)[]>();
+    listeners = new Map<string, ((event: unknown) => void)[]>();
 
     getWebContentsId(): number {
         return 100 + elements.indexOf(this);
@@ -49,13 +49,13 @@ class FakeWebview {
         this.attributes.set(name, value);
     }
 
-    addEventListener(name: string, listener: () => void): void {
+    addEventListener(name: string, listener: (event: unknown) => void): void {
         this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
     }
 
-    emit(name: string): void {
+    emit(name: string, event: unknown = { type: name }): void {
         for (const listener of this.listeners.get(name) ?? []) {
-            listener();
+            listener(event);
         }
     }
 
@@ -136,7 +136,24 @@ afterEach(() => {
     }
 });
 
-test('a browser loads immediately and only its first paint waits', async () => {
+function captureFrames(): Array<() => void> {
+    const frames: Array<() => void> = [];
+    Object.defineProperty(globalThis, 'requestAnimationFrame', {
+        configurable: true,
+        value: (frame: () => void) => frames.push(frame)
+    });
+    return frames;
+}
+
+async function drawGuest(frames: Array<() => void>): Promise<void> {
+    for (let i = 0; i < 3; i++) {
+        frames.shift()!();
+        await Promise.resolve();
+    }
+}
+
+test('a browser with no paint report waits for its first loaded frame', async () => {
+    const frames = captureFrames();
     const id = key('local');
     browserRegistry.ensure(id, 'https://example.org/');
     const element = elements[0]!;
@@ -148,33 +165,42 @@ test('a browser loads immediately and only its first paint waits', async () => {
     expect(element.style.opacity).toBe('0');
 
     element.emit('did-stop-loading');
+    expect(element.style.opacity).toBe('0');
+    await drawGuest(frames);
     expect(element.style.opacity).toBe('');
     browserRegistry.navigate(id, 'https://example.org/next');
     element.emit('did-start-loading');
     expect(element.style.opacity).toBe('');
 });
 
-test('a browser starts drawing while a slow resource is still loading', async () => {
-    const frames: Array<() => void> = [];
-    Object.defineProperty(globalThis, 'requestAnimationFrame', {
-        configurable: true,
-        value: (frame: () => void) => frames.push(frame)
-    });
+test('a browser waits for the stylesheet to paint but can appear before slow images load', async () => {
+    const frames = captureFrames();
     browserRegistry.ensure(key('local'), 'https://example.org/');
     const element = elements[0]!;
-    element.emit('did-navigate');
+    element.emit('ipc-message', { channel: 'ruimte:paint', args: [] });
     expect(frames).toHaveLength(0);
     await element.attach();
     element.emit('did-navigate');
+    element.emit('dom-ready');
+    expect(frames).toHaveLength(0);
+    element.emit('ipc-message', { channel: 'ruimte:paint', args: [] });
     expect(element.style.opacity).toBe('0');
-
-    for (let i = 0; i < 3; i++) {
-        frames.shift()!();
-        await Promise.resolve();
-    }
-
-    await Promise.resolve();
+    await drawGuest(frames);
     expect(element.style.opacity).toBe('');
+    element.emit('did-stop-loading');
+    expect(frames).toHaveLength(0);
+});
+
+test('a late load event for the route binding cannot expose the blank page', async () => {
+    const frames = captureFrames();
+    const id = key('local');
+    browserRegistry.ensure(id, 'https://example.org/');
+    const element = elements[0]!;
+    await element.attach();
+    element.getURL = () => 'about:blank';
+    element.emit('did-stop-loading');
+    expect(frames).toHaveLength(0);
+    expect(useBrowser.getState().byKey[id]).toMatchObject({ loading: true, url: 'https://example.org/' });
 });
 
 test('the real registry binds creation and every drive to the proven local owner', async () => {
