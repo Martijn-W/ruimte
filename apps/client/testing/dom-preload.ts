@@ -9,6 +9,28 @@ import './test-scope';
 GlobalRegistrator.register({ url: 'http://localhost/', width: 1280, height: 800 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// happy-dom 21 fires selectionchange inside Selection.collapse(), reentering CodeMirror mid-update.
+// Deliver one change after the edits. happy-dom also calls dispatchEvent for each propagation phase.
+const dispatch = document.dispatchEvent.bind(document);
+let selectionQueued = false;
+
+document.dispatchEvent = (event) => {
+    if (event.type !== 'selectionchange' || event.eventPhase !== Event.NONE) {
+        return dispatch(event);
+    }
+
+    if (!selectionQueued) {
+        selectionQueued = true;
+
+        queueMicrotask(() => {
+            selectionQueued = false;
+            dispatch(event);
+        });
+    }
+
+    return true;
+};
+
 /* The size every canvas measures. happy-dom never calls a ResizeObserver, and a canvas no window has
    measured yet draws no body, so a canvas gets the size a window would give it, after its first render
    as in a window. Every other element still measures nothing. */
