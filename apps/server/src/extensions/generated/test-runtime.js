@@ -6508,10 +6508,18 @@ function groupFrame(members) {
   if (members.length === 0) {
     return null;
   }
-  const left = Math.min(...members.map((member) => member.x));
-  const top = Math.min(...members.map((member) => member.y));
-  const width = Math.max(...members.map((member) => member.x + member.w)) - left;
-  const height = Math.max(...members.map((member) => member.y + member.h)) - top;
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const member of members) {
+    left = Math.min(left, member.x);
+    top = Math.min(top, member.y);
+    right = Math.max(right, member.x + member.w);
+    bottom = Math.max(bottom, member.y + member.h);
+  }
+  const width = right - left;
+  const height = bottom - top;
   return {
     x: snap(left - GROUP_PADDING),
     y: snap(top - GROUP_PADDING - GROUP_HEADER),
