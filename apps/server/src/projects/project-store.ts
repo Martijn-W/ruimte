@@ -824,11 +824,16 @@ export class ProjectStore {
         /* Only a person's save moves a view between the two files. A payload without a list leaves
            the folder as it is, which is what an older client and every other writer amount to. */
         const ids = [...(shared ?? state.shared)];
+        const sharedAfter = new Set(ids);
+        const sharedBefore = [...state.shared];
+        const previouslyShared = new Set(sharedBefore);
         this.refuseBoundViews(projectId, content);
         await this.refuseBadBindings(projectId, content);
-        this.refuseSharedRemoteNodes(projectId, content, ids);
+        this.refuseSharedRemoteNodes(projectId, content, sharedAfter);
         // The views that changed sides, so their drawing or diagram file can follow them over.
-        const moved = [...new Set([...ids, ...state.shared])].filter((id) => ids.includes(id) !== state.shared.includes(id));
+        const toShared = new Set(ids.filter((id) => !previouslyShared.has(id)));
+        const toPrivate = [...previouslyShared].filter((id) => !sharedAfter.has(id));
+        const moved = [...toShared, ...toPrivate];
         // A client from before flags sends none and would otherwise take every flag away.
         const flags = content.flags ?? this.index.flagsOf(projectId);
         // A client never sends the SQL choices, which only `language.sql.bind` changes, so a save keeps them.
@@ -839,26 +844,31 @@ export class ProjectStore {
             state.entry.folder
         );
         const document: ProjectDocument = { version: PROJECT_VERSION, rev: state.rev + 1, ...portable, shared: ids };
-        /* Bound first: a document that names a node before its binding exists would let a client start it here.
-           A save that names no machine for a node leaves its binding as it was, so a client that never heard of the field cannot drop it. */
-        const sharedBefore = [...state.shared];
         await this.refuseTakenDesignFolders(state.entry.folder, { views: before ?? [], shared: sharedBefore }, { views: document.views, shared: ids });
         const path = this.documentPath(state.entry);
         // A person's save is the one place a view changes sides, so its image follows it before the files say it moved.
         const iconsBefore: ViewIconSides = { views: before ?? [], shared: sharedBefore };
         const iconsAfter: ViewIconSides = { views: document.views, shared: ids };
-        const placed = await placeViewIcons(path, iconsBefore, iconsAfter, new Set(ids.filter((id) => !sharedBefore.includes(id))));
+        const placed = await placeViewIcons(path, iconsBefore, iconsAfter, toShared);
         const boundBefore = { ...this.remote.nodesOf(projectId) };
-        await this.remote.bind(projectId, machinesOf(content), idsOf(content));
-        const written = await this.writeFiles(path, portable, ids, document.rev, moved, state.overlayFields).catch(async (error: unknown) => {
-            await this.remote.restore(projectId, boundBefore);
+        const alive = idsOf(content);
+        let written: { text: string; private: string };
+
+        try {
+            // A document that names a node before its binding exists would let a client start it here.
+            await this.remote.bind(projectId, machinesOf(content), alive);
+            written = await this.writeFiles(path, portable, ids, document.rev, moved, state.overlayFields);
+        } catch (error) {
             await this.unplaceAfterFailedWrite(projectId, path, placed);
+            await this.remote.restore(projectId, boundBefore);
+
             throw error;
-        });
+        }
+
         remember(state, written, document.rev, ids, document.views);
         await this.letGoViewIcons(projectId, path, iconsBefore, iconsAfter);
         await this.followDesigns(projectId, state.entry.folder, { views: before ?? [], shared: sharedBefore }, { views: document.views, shared: ids });
-        await this.remote.prune(projectId, idsOf(content));
+        await this.remote.prune(projectId, alive);
         /* Not the sender: its screen is already ahead of this document, and taking it in would undo a
            drag that went on while the save was out. */
         await this.afterWrite(
@@ -992,13 +1002,14 @@ export class ProjectStore {
         const binding = mutation.bindMachines ?? new Map<string, string>();
         const nowBound = { ...bound, ...Object.fromEntries(binding) };
         if (binding.size > 0) {
-            this.refuseSharedRemoteNodes(projectId, mutation.content, shared, nowBound);
+            this.refuseSharedRemoteNodes(projectId, mutation.content, new Set(shared), nowBound);
             // A write that fails leaves a binding for an id no document places; the next write prunes it.
             await this.remote.bind(projectId, binding, idsOf(mutation.content));
         }
         mutation.content = withBoundMachines(mutation.content, nowBound);
         const overlayFields = mutation.overlayFields === undefined ? held : [...mutation.overlayFields];
-        const parsed = ProjectDocumentSchema.safeParse({ version: PROJECT_VERSION, rev: rev + 1, ...toPortable(mutation.content, entry.folder), shared });
+        const portable = toPortable(mutation.content, entry.folder);
+        const parsed = ProjectDocumentSchema.safeParse({ version: PROJECT_VERSION, rev: rev + 1, ...portable, shared });
         if (!parsed.success) {
             throw new ProjectError('project-invalid', `The change would not make a valid canvas: ${parsed.error.issues[0]?.message ?? 'unknown'}`);
         }
@@ -1013,12 +1024,10 @@ export class ProjectStore {
         const iconsAfter: ViewIconSides = { views: document.views, shared };
         const placed = await placeViewIcons(path, iconsBefore, iconsAfter, iconsToShared);
         const state = this.open.get(projectId);
-        const written = await this.writeFiles(path, toPortable(mutation.content, entry.folder), shared, document.rev, [], overlayFields).catch(
-            async (error: unknown) => {
-                await this.unplaceAfterFailedWrite(projectId, path, placed);
-                throw error;
-            }
-        );
+        const written = await this.writeFiles(path, portable, shared, document.rev, [], overlayFields).catch(async (error: unknown) => {
+            await this.unplaceAfterFailedWrite(projectId, path, placed);
+            throw error;
+        });
         await this.letGoViewIcons(projectId, path, iconsBefore, iconsAfter);
         await this.followDesigns(projectId, entry.folder, { views: before, shared }, { views: document.views, shared });
         await this.remote.prune(projectId, idsOf(mutation.content));
@@ -1843,16 +1852,25 @@ export class ProjectStore {
     private refuseSharedRemoteNodes(
         projectId: string,
         content: ProjectContent,
-        shared: readonly string[],
+        shared: ReadonlySet<string>,
         binding: Readonly<Record<string, string>> = {}
     ): void {
+        if (shared.size === 0) {
+            return;
+        }
+
         const bound = { ...this.remote.nodesOf(projectId), ...binding, ...Object.fromEntries(machinesOf(content)) };
+
         for (const view of content.views) {
-            if (shared.includes(view.id) && isCanvasView(view) && view.hidden === true) {
+            if (!shared.has(view.id)) {
+                continue;
+            }
+
+            if (isCanvasView(view) && view.hidden === true) {
                 throw new ProjectError('hidden-view-shared', `${view.name} is kept for another machine and stays on this one`);
             }
-            const held = isCanvasView(view) ? [view.id, ...view.nodes.map((node) => node.id)] : [view.id];
-            if (shared.includes(view.id) && held.some((id) => Object.hasOwn(bound, id))) {
+
+            if (Object.hasOwn(bound, view.id) || (isCanvasView(view) && view.nodes.some((node) => Object.hasOwn(bound, node.id)))) {
                 throw new ProjectError('remote-node-shared', `${view.name} holds a node that runs on another machine, which stays on a canvas only you have`);
             }
         }
