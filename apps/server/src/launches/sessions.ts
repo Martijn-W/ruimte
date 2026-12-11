@@ -26,6 +26,12 @@ export function managerSessions(manager: SessionManager, foregroundGroup: (pid: 
                 return;
             }
             const group = await foregroundGroup(session.pid);
+
+            // A restart reuses the session id, so only signal the session whose group we looked up.
+            if (session.exited || manager.get(sessionId) !== session) {
+                return;
+            }
+
             if (group !== null) {
                 try {
                     process.kill(-group, signal);

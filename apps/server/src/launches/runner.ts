@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
 import { KeyedSerializer } from '@adecore/utils/async';
 import type { LaunchConfigKind, LaunchHeld, LaunchStartResult, LaunchState, LaunchStatus } from '@ruimte/contracts';
+import { bestEffort } from '../best-effort.ts';
 import { ClientSinks } from '../client-sinks.ts';
 import { errorText } from '../error-text.ts';
 import { countUsage } from '../stats/usage-stats.ts';
@@ -123,9 +124,10 @@ export class LaunchRunner {
     private readonly runs = new Map<string, Run>();
     // Per project, since a group starts several launches: a start checks what runs and only sets its run after awaits.
     private readonly starts = new KeyedSerializer();
-    // The projects whose autostart already ran since they were opened, so a second client opening one starts nothing.
-    private readonly autostarted = new Set<string>();
+    // A close and reopen while loading the launches belongs to a different opening.
+    private readonly autostarted = new Map<string, symbol>();
     private readonly stopExit: () => void;
+    private closed = false;
 
     constructor(options: {
         store: LaunchStore;
@@ -217,22 +219,40 @@ export class LaunchRunner {
     }
 
     /* A client put the project on screen: the approved launches that start with it do, once per opening. */
-    async opened(projectId: string): Promise<void> {
+    opened(projectId: string): Promise<void> {
         if (this.autostarted.has(projectId)) {
+            return Promise.resolve();
+        }
+
+        const opening = Symbol();
+        this.autostarted.set(projectId, opening);
+
+        return this.starts.run(projectId, () => this.autostart(projectId, opening));
+    }
+
+    private async autostart(projectId: string, opening: symbol): Promise<void> {
+        if (this.autostarted.get(projectId) !== opening) {
             return;
         }
-        this.autostarted.add(projectId);
+
         let launches: ResolvedLaunch[];
+
         try {
             launches = await this.store.resolveAll(projectId);
         } catch (e) {
             console.error(`Reading the launches of ${projectId} failed:`, errorText(e));
+
             return;
         }
+
         for (const resolved of launches.filter((candidate) => candidate.launch.autostart === true)) {
+            if (this.autostarted.get(projectId) !== opening) {
+                return;
+            }
+
             try {
                 // As an agent's start would: nothing is approved on the way, and a held launch stays put.
-                await this.start(projectId, resolved.launch.id, { actor: 'agent' });
+                await this.runNow(projectId, resolved.launch.id, { actor: 'agent' }, false);
             } catch (e) {
                 console.error(`Starting ${resolved.launch.name} with its project failed:`, errorText(e));
             }
@@ -245,8 +265,14 @@ export class LaunchRunner {
     }
 
     /* The last client closed the project: its launches end with its sessions. */
-    async end(projectId: string): Promise<number> {
+    end(projectId: string): Promise<number> {
         this.autostarted.delete(projectId);
+
+        // A start may still be resolving its environment and have no run to remove yet.
+        return this.starts.run(projectId, () => this.endNow(projectId));
+    }
+
+    private async endNow(projectId: string): Promise<number> {
         const runs = [...this.runs.values()].filter((run) => run.projectId === projectId);
         const ended = runs.filter((run) => run.state !== 'exited').length;
         for (const run of runs) {
@@ -261,9 +287,20 @@ export class LaunchRunner {
     }
 
     close(): void {
+        this.closed = true;
         this.stopExit();
+        this.autostarted.clear();
+
         for (const run of this.runs.values()) {
             this.settle(run);
+        }
+
+        this.runs.clear();
+    }
+
+    private requireOpen(): void {
+        if (this.closed) {
+            throw new LaunchError('launch-closed', 'This machine is shutting down');
         }
     }
 
@@ -272,6 +309,7 @@ export class LaunchRunner {
     }
 
     private async runNow(projectId: string, launchId: string, options: LaunchStartOptions, restart: boolean): Promise<LaunchStartResult> {
+        this.requireOpen();
         const members = await this.membersOf(projectId, launchId);
         for (const member of members) {
             await this.checkCwd(member.folder, member.cwd);
@@ -349,10 +387,8 @@ export class LaunchRunner {
     private async spawn(resolved: ResolvedLaunch, worktree: string | null = null): Promise<Run> {
         const sessionId = launchSessionIdOf(resolved.projectId, resolved.launch.id);
         const env = await this.resolveEnv(resolved.projectId, resolved.launch.id, resolved.env);
-        let markExited = (): void => undefined;
-        const exited = new Promise<void>((resolve) => {
-            markExited = resolve;
-        });
+        this.requireOpen();
+        const { promise: exited, resolve: markExited } = Promise.withResolvers<void>();
         const run: Run = {
             projectId: resolved.projectId,
             launchId: resolved.launch.id,
@@ -382,6 +418,12 @@ export class LaunchRunner {
             markExited();
             throw e;
         }
+
+        if (this.closed) {
+            await bestEffort('remove late launch session', this.sessions.remove(sessionId));
+            throw new LaunchError('launch-closed', 'This machine is shutting down');
+        }
+
         countUsage('launches.run');
         this.emit(run);
         if (run.state === 'starting') {

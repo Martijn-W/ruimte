@@ -294,6 +294,93 @@ describe('LaunchRunner', () => {
         expect(runner.list()).toEqual([]);
         expect(manager.list()).toEqual([]);
     });
+
+    test('closing a project also ends a launch still starting', async () => {
+        await store.save('p1', 0, [tests]);
+        const starting = runner.start('p1', 'run-tests', { actor: 'person' });
+        const closing = runner.end('p1');
+        await starting;
+        await closing;
+
+        expect(runner.list()).toEqual([]);
+        expect(manager.list()).toEqual([]);
+    });
+
+    test('closing during autostart leaves the project shut until it is opened again', async () => {
+        await store.save('p1', 0, [{ ...tests, autostart: true }]);
+        await Promise.all([runner.opened('p1'), runner.end('p1')]);
+
+        expect(adapter.spawned).toHaveLength(0);
+        expect(manager.list()).toEqual([]);
+
+        await runner.opened('p1');
+        expect(adapter.spawned).toHaveLength(1);
+    });
+
+    test('a stop waiting for the foreground group cannot signal a replacement session', async () => {
+        await store.save('p1', 0, [tests]);
+        await runner.start('p1', 'run-tests', { actor: 'person' });
+        const group = Promise.withResolvers<number | null>();
+        const sessions = managerSessions(manager, () => group.promise);
+        const stopping = sessions.signal(launchSessionIdOf('p1', 'run-tests'), 'SIGTERM');
+        const ended = runner.ended('p1', 'run-tests');
+        ptyOf('run-tests').exit(0);
+        await ended;
+        await runner.start('p1', 'run-tests', { actor: 'person' });
+        group.resolve(null);
+        await stopping;
+
+        expect(adapter.spawned).toHaveLength(2);
+        expect(ptyOf('run-tests').signals).toEqual([]);
+    });
+
+    test('closing the runner while the port check is in flight leaves no retry timer', async () => {
+        await store.save('p1', 0, [server]);
+        runner.close();
+        const probe = Promise.withResolvers<boolean>();
+        runner = new LaunchRunner({
+            store,
+            sessions: managerSessions(manager, () => Promise.resolve(null)),
+            checkCwd: (inside, cwd) => checkCwd(inside, cwd, () => Promise.resolve([])),
+            clock: { now: () => timers.now, set: (run, ms) => timers.set(run, ms) },
+            probe: () => probe.promise
+        });
+        await runner.start('p1', 'run-server', { actor: 'person' });
+        runner.close();
+        probe.resolve(false);
+        await flush();
+
+        expect(timers.waiting).toBe(0);
+    });
+
+    test('a session created after shutdown is removed before the start answers', async () => {
+        await store.save('p1', 0, [tests]);
+        runner.close();
+        const creating = Promise.withResolvers<void>();
+        const resume = Promise.withResolvers<void>();
+        const sessions = managerSessions(manager, () => Promise.resolve(null));
+        runner = new LaunchRunner({
+            store,
+            sessions: {
+                ...sessions,
+                create: async (options) => {
+                    creating.resolve();
+                    await resume.promise;
+                    await sessions.create(options);
+                }
+            },
+            checkCwd: (inside, cwd) => checkCwd(inside, cwd, () => Promise.resolve([]))
+        });
+        const pending = runner.start('p1', 'run-tests', { actor: 'person' });
+        await creating.promise;
+        runner.close();
+        resume.resolve();
+
+        await expect(pending).rejects.toMatchObject({ code: 'launch-closed' });
+        expect(manager.list()).toEqual([]);
+        await expect(runner.start('p1', 'run-tests', { actor: 'person' })).rejects.toMatchObject({ code: 'launch-closed' });
+        expect(adapter.spawned).toHaveLength(1);
+    });
 });
 
 describe('a run in a worktree', () => {
