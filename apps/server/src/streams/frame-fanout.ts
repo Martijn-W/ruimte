@@ -55,7 +55,11 @@ export class FrameFanout {
                 subscription.release = release;
             }
         } catch (error) {
-            this.forget(streamKey, clientId);
+            // A replacement may already own the same key while this subscribe settles.
+            if (!subscription.cancelled) {
+                this.forget(streamKey, clientId);
+            }
+
             throw error;
         }
     }

@@ -7,6 +7,34 @@ function frame(sequence: number): LiveStreamFrame {
 }
 
 describe('LiveStreamHub', () => {
+    test('a viewer whose cached picture failed is gone when the next frame arrives', async () => {
+        const hub = new LiveStreamHub();
+        let publish: (next: LiveStreamFrame) => void = () => undefined;
+
+        hub.register('browser:one', {
+            async start(next) {
+                publish = next;
+                next(frame(1));
+            },
+            async stop() {}
+        });
+
+        const heard: number[] = [];
+        const off = await hub.subscribe('browser:one', (next) => heard.push(next.sequence));
+
+        const failed = hub.subscribe('browser:one', () => {
+            throw new Error('Viewer closed');
+        });
+
+        await expect(failed).rejects.toThrow('Viewer closed');
+
+        publish(frame(2));
+
+        expect(heard).toEqual([1, 2]);
+
+        off();
+    });
+
     test('asks a running video for a key frame when another viewer joins', async () => {
         let requests = 0;
         const hub = new LiveStreamHub();
