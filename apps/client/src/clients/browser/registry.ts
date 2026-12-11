@@ -18,7 +18,7 @@ import { dropEndpoint, endpointKey, isOfEndpoint, splitKey } from '@/state/keys'
 import { useSettings } from '@/state/settings';
 import { fireAndForget } from '@/transport-api/transport';
 import { localBrowserRouteAvailable } from './owner-route';
-import { webContentsIdOf } from './preview-guests';
+import { prepareGuestPaint, webContentsIdOf } from './preview-guests';
 
 /* A main-frame load that did not arrive, in Chromium's own terms. What to say about it is
    `classifyLoadError`; the registry only reports what happened. */
@@ -273,6 +273,7 @@ class BrowserRegistry {
             this.watchRouteBlocks();
         }
         this.watchChanges();
+        prepareGuestPaint(element, () => this.pendingRoutes.has(key));
         this.listen(key, element);
         this.elements.set(key, element);
         useBrowser.getState().patch(key, { url, loading: true });
@@ -310,6 +311,7 @@ class BrowserRegistry {
                     }
                     this.pendingRoutes.delete(key);
                     if (pending.url === 'about:blank') {
+                        element.style.opacity = '';
                         useBrowser.getState().patch(key, { loading: false });
                     } else {
                         this.navigate(key, pending.url);

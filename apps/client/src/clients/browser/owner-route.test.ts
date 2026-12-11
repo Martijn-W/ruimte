@@ -12,30 +12,55 @@ import { browserRouteAvailable } from './owner-route';
 import { browserRegistry } from './registry';
 import '../../../testing/client-actions';
 
-const originalGlobals = new Map(['window', 'document'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+const originalGlobals = new Map(['window', 'document', 'requestAnimationFrame'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
 const originalEndpoints = useEndpoints.getState();
 const elements: FakeWebview[] = [];
 const keys = new Set<string>();
+
 class FakeWebview {
-    style = {};
+    style = { opacity: '' };
     attributes = new Map<string, string>();
     loads: string[] = [];
     removed = false;
     history = 0;
+    listeners = new Map<string, (() => void)[]>();
+
     getWebContentsId(): number {
         return 100 + elements.indexOf(this);
     }
+
+    getURL(): string {
+        return this.loads.at(-1) ?? 'about:blank';
+    }
+
+    getTitle(): string {
+        return '';
+    }
+
+    canGoBack(): boolean {
+        return false;
+    }
+
+    canGoForward(): boolean {
+        return false;
+    }
+
     setAttribute(name: string, value: string): void {
         this.attributes.set(name, value);
     }
-    listeners = new Map<string, (() => void)[]>();
+
     addEventListener(name: string, listener: () => void): void {
         this.listeners.set(name, [...(this.listeners.get(name) ?? []), listener]);
     }
-    async attach(): Promise<void> {
-        for (const listener of this.listeners.get('dom-ready') ?? []) {
+
+    emit(name: string): void {
+        for (const listener of this.listeners.get(name) ?? []) {
             listener();
         }
+    }
+
+    async attach(): Promise<void> {
+        this.emit('dom-ready');
         await Promise.resolve();
         await Promise.resolve();
     }
@@ -109,6 +134,47 @@ afterEach(() => {
             Reflect.deleteProperty(globalThis, name);
         }
     }
+});
+
+test('a browser loads immediately and only its first paint waits', async () => {
+    const id = key('local');
+    browserRegistry.ensure(id, 'https://example.org/');
+    const element = elements[0]!;
+    element.emit('did-stop-loading');
+    expect(element.style.opacity).toBe('0');
+
+    await element.attach();
+    expect(element.loads).toEqual(['https://example.org/']);
+    expect(element.style.opacity).toBe('0');
+
+    element.emit('did-stop-loading');
+    expect(element.style.opacity).toBe('');
+    browserRegistry.navigate(id, 'https://example.org/next');
+    element.emit('did-start-loading');
+    expect(element.style.opacity).toBe('');
+});
+
+test('a browser starts drawing while a slow resource is still loading', async () => {
+    const frames: Array<() => void> = [];
+    Object.defineProperty(globalThis, 'requestAnimationFrame', {
+        configurable: true,
+        value: (frame: () => void) => frames.push(frame)
+    });
+    browserRegistry.ensure(key('local'), 'https://example.org/');
+    const element = elements[0]!;
+    element.emit('did-navigate');
+    expect(frames).toHaveLength(0);
+    await element.attach();
+    element.emit('did-navigate');
+    expect(element.style.opacity).toBe('0');
+
+    for (let i = 0; i < 3; i++) {
+        frames.shift()!();
+        await Promise.resolve();
+    }
+
+    await Promise.resolve();
+    expect(element.style.opacity).toBe('');
 });
 
 test('the real registry binds creation and every drive to the proven local owner', async () => {

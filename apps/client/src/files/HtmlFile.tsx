@@ -4,7 +4,7 @@ import { Eye, FileWarning } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { RENDER_DISTANCE_ZOOM } from '@/canvas-model/render-distance';
-import { registerPreviewGuest } from '@/clients/browser/preview-guests';
+import { prepareGuestPaint, registerPreviewGuest } from '@/clients/browser/preview-guests';
 import { isDesktop } from '@/desktop/bridge';
 import { CodeFile } from '@/files/CodeFile';
 import { useFileActions } from '@/files/file-actions';
@@ -13,6 +13,7 @@ import { FileToolbar } from '@/files/FileToolbar';
 import { htmlPreviewDocument } from '@/files/html-preview';
 import { photographPreview } from '@/files/html-snapshots';
 import { changeTouchesPage, coalesced, PREVIEW_RELOAD_MS } from '@/files/preview-reload';
+import { startCanvasPreview } from '@/files/preview-starts';
 import { isPageReady, trackPageReady, usePreviewFind, type FindablePage, type FoundInPage } from '@/files/use-preview-find';
 import { useSourceToggle } from '@/files/use-source-toggle';
 import { FindBar } from '@/find/FindBar';
@@ -45,7 +46,6 @@ function scrollScript(restore: { x: number; y: number } | undefined): string {
 }
 
 interface PreviewWebview extends FindablePage {
-    src: string;
     reload(): void;
     executeJavaScript(code: string): Promise<unknown>;
 }
@@ -120,14 +120,16 @@ export function HtmlFile({ path, name, read }: { path: string; name: string; rea
         element.setAttribute('partition', PREVIEW_PARTITION);
         element.setAttribute('webpreferences', 'sandbox=yes,contextIsolation=yes');
         element.setAttribute('allowpopups', '');
-        element.className = 'file-preview-page file-preview-webview';
+        element.className = 'file-preview-page';
+        prepareGuestPaint(element);
+        let firstLoad = true;
         element.addEventListener('did-start-loading', () => {
             setLoading(true);
             setError(null);
         });
         element.addEventListener('did-stop-loading', () => {
-            const restore = element.dataset.loaded === undefined ? scrollPositions.get(path) : undefined;
-            element.dataset.loaded = '';
+            const restore = firstLoad ? scrollPositions.get(path) : undefined;
+            firstLoad = false;
             setLoading(false);
             void fireAndForget('element.executeJavaScript', element.executeJavaScript(scrollScript(restore)));
             pageFindRef.current.refresh();
@@ -156,18 +158,22 @@ export function HtmlFile({ path, name, read }: { path: string; name: string; rea
             setLoading(false);
             setError(describeFailure(detail.errorDescription));
         });
-        element.src = url;
-        parent.appendChild(element);
-        page.current = element;
+        const start = (): void => {
+            element.setAttribute('src', url);
+            parent.appendChild(element);
+            page.current = element;
+        };
+        const cancel = onNode ? startCanvasPreview(start) : start();
         const offFocus = cell === null ? null : watchGuestFocus(element, () => focusCellOfView(cell));
         const offMenu = registerPreviewGuest(element);
         return () => {
+            cancel?.();
             offFocus?.();
             offMenu();
             page.current = null;
             element.remove();
         };
-    }, [nativePreview, url, path, cell]);
+    }, [nativePreview, url, path, cell, onNode]);
 
     useEffect(() => {
         if (!nativePreview) {
