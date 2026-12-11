@@ -36,7 +36,7 @@ const STEP_FIELDS: Record<keyof typeof PlanDraftStepSchema.shape, string> = {
     id: `Lowercase letters, digits and dashes, at most ${PLAN_LIMITS.idLength}, unique in the plan; minted when absent, and a slug you pick reads easier later`,
     title: `One line, at most ${PLAN_LIMITS.title} characters`,
     description: `Short Markdown without headings, at most ${PLAN_LIMITS.description} characters`,
-    checks: 'Who sets this step: anyone, agent or person; the plan checks when absent',
+    checks: 'Who checks this step. Defaults to the plan setting. Every step under a person-only step must also use person.',
     state: 'Only on a step without sub-steps, and never on a step only a person checks; open when absent',
     note: `Why it failed, which commit, what was seen; at most ${PLAN_LIMITS.note} characters`,
     steps: `Sub-steps, up to ${PLAN_LIMITS.depth} levels deep; a step with sub-steps takes its state from them`
