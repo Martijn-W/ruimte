@@ -97,46 +97,61 @@ export function readLiveStreamFrameHeader(bytes: Uint8Array): { length: number; 
 }
 
 export class LiveStreamDecoder {
-    private buffer: Uint8Array = new Uint8Array();
-    private preambleRead = false;
+    private preambleBytes = 0;
+    private readonly header = new Uint8Array(LIVE_STREAM_FRAME_HEADER_BYTES);
+    private headerBytes = 0;
+    private frame: LiveStreamFrame | null = null;
+    private written = 0;
 
-    /* Nothing here writes into a buffer it holds, so the rest of one is kept as a view rather than a copy. */
     push(chunk: Uint8Array): LiveStreamFrame[] {
-        if (this.buffer.byteLength === 0) {
-            this.buffer = chunk;
-        } else {
-            const joined = new Uint8Array(this.buffer.byteLength + chunk.byteLength);
-            joined.set(this.buffer);
-            joined.set(chunk, this.buffer.byteLength);
-            this.buffer = joined;
-        }
+        let offset = 0;
 
-        if (!this.preambleRead) {
-            if (this.buffer.byteLength < LIVE_STREAM_MAGIC.byteLength) {
-                return [];
+        while (this.preambleBytes < LIVE_STREAM_MAGIC.length && offset < chunk.length) {
+            if (chunk[offset] !== LIVE_STREAM_MAGIC[this.preambleBytes]) {
+                throw new Error('Unknown live stream format');
             }
-            for (let index = 0; index < LIVE_STREAM_MAGIC.byteLength; index += 1) {
-                if (this.buffer[index] !== LIVE_STREAM_MAGIC[index]) {
-                    throw new Error('Unknown live stream format');
-                }
-            }
-            this.buffer = this.buffer.subarray(LIVE_STREAM_MAGIC.byteLength);
-            this.preambleRead = true;
+
+            offset++;
+            this.preambleBytes++;
         }
 
         const frames: LiveStreamFrame[] = [];
-        while (this.buffer.byteLength >= LIVE_STREAM_FRAME_HEADER_BYTES) {
-            const { length, sequence, width, height } = readLiveStreamFrameHeader(this.buffer);
-            if (length > LIVE_STREAM_MAX_FRAME_BYTES) {
-                throw new Error('Live stream frame is too large');
+
+        while (offset < chunk.length) {
+            if (this.frame === null) {
+                const count = Math.min(this.header.length - this.headerBytes, chunk.length - offset);
+                this.header.set(chunk.subarray(offset, offset + count), this.headerBytes);
+                this.headerBytes += count;
+                offset += count;
+
+                if (this.headerBytes < this.header.length) {
+                    break;
+                }
+
+                const { length, sequence, width, height } = readLiveStreamFrameHeader(this.header);
+                this.headerBytes = 0;
+
+                if (length > LIVE_STREAM_MAX_FRAME_BYTES) {
+                    throw new Error('Live stream frame is too large');
+                }
+
+                // A frame may span hundreds of reads. Copy each piece directly into the buffer the viewer keeps.
+                this.frame = { sequence, width, height, data: new Uint8Array(length) };
+                this.written = 0;
             }
-            const total = LIVE_STREAM_FRAME_HEADER_BYTES + length;
-            if (this.buffer.byteLength < total) {
-                break;
+
+            const { data } = this.frame;
+            const count = Math.min(data.length - this.written, chunk.length - offset);
+            data.set(chunk.subarray(offset, offset + count), this.written);
+            this.written += count;
+            offset += count;
+
+            if (this.written === data.length) {
+                frames.push(this.frame);
+                this.frame = null;
             }
-            frames.push({ sequence, width, height, data: this.buffer.slice(LIVE_STREAM_FRAME_HEADER_BYTES, total) });
-            this.buffer = this.buffer.subarray(total);
         }
+
         return frames;
     }
 }
