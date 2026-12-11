@@ -117,13 +117,45 @@ interface ScrcpyVideoFrame {
     data: Uint8Array;
 }
 
+// Geometric growth avoids copying the whole packet on every read. Socket bytes stay untouched.
+class PacketBuffer {
+    private tail: Uint8Array | null = null;
+    private scratch = new Uint8Array();
+
+    append(chunk: Uint8Array): Uint8Array {
+        const tail = this.tail;
+
+        if (tail === null) {
+            return chunk;
+        }
+
+        const length = tail.byteLength + chunk.byteLength;
+
+        if (length > this.scratch.byteLength) {
+            this.scratch = new Uint8Array(Math.max(length, this.scratch.byteLength * 2));
+        }
+
+        if (tail.buffer !== this.scratch.buffer || tail.byteOffset !== 0) {
+            this.scratch.set(tail);
+        }
+
+        this.scratch.set(chunk, tail.byteLength);
+
+        return this.scratch.subarray(0, length);
+    }
+
+    retain(bytes: Uint8Array, offset: number): void {
+        this.tail = offset < bytes.byteLength ? bytes.subarray(offset) : null;
+    }
+}
+
 /*
  * Reads the video socket: an optional dummy byte, the codec id, then a session packet per capture
  * session and a media packet per encoded access unit. The codec configuration (SPS and PPS) arrives as
  * its own packet and is put in front of every key frame, so a viewer that starts on any key frame can decode it.
  */
 export class ScrcpyVideoReader {
-    private buffer: Uint8Array = new Uint8Array();
+    private readonly buffer = new PacketBuffer();
     private stage: 'dummy' | 'codec' | 'packets';
     private width = 0;
     private height = 0;
@@ -134,11 +166,12 @@ export class ScrcpyVideoReader {
     }
 
     push(chunk: Uint8Array): ScrcpyVideoFrame[] {
-        this.buffer = this.buffer.byteLength === 0 ? chunk : concat(this.buffer, chunk);
+        const bytes = this.buffer.append(chunk);
         const frames: ScrcpyVideoFrame[] = [];
         let offset = 0;
         for (;;) {
-            const available = this.buffer.byteLength - offset;
+            const available = bytes.byteLength - offset;
+
             if (this.stage === 'dummy') {
                 if (available < 1) {
                     break;
@@ -151,7 +184,9 @@ export class ScrcpyVideoReader {
                 if (available < 4) {
                     break;
                 }
-                const codec = view(this.buffer, offset).getUint32(0);
+
+                const codec = view(bytes, offset).getUint32(0);
+
                 if (codec !== CODEC_H264) {
                     throw new ScrcpyProtocolError(`The device sent video in codec 0x${codec.toString(16)} instead of H.264`);
                 }
@@ -162,7 +197,8 @@ export class ScrcpyVideoReader {
             if (available < HEADER_BYTES) {
                 break;
             }
-            const header = view(this.buffer, offset);
+
+            const header = view(bytes, offset);
             const flags = header.getUint8(0);
             if ((flags & SESSION_FLAG) !== 0) {
                 this.width = header.getUint32(4);
@@ -178,7 +214,8 @@ export class ScrcpyVideoReader {
             if (available < HEADER_BYTES + size) {
                 break;
             }
-            const payload = this.buffer.slice(offset + HEADER_BYTES, offset + HEADER_BYTES + size);
+
+            const payload = bytes.slice(offset + HEADER_BYTES, offset + HEADER_BYTES + size);
             offset += HEADER_BYTES + size;
             if ((flags & CONFIG_FLAG) !== 0) {
                 this.config = payload;
@@ -195,8 +232,9 @@ export class ScrcpyVideoReader {
                 data: keyFrame && this.config !== null ? concat(this.config, payload) : payload
             });
         }
-        // Nothing writes into a buffer once it is held, so what is left stays a view and is not copied.
-        this.buffer = this.buffer.subarray(offset);
+
+        this.buffer.retain(bytes, offset);
+
         return frames;
     }
 }
@@ -206,19 +244,21 @@ type ScrcpyDeviceMessage = { kind: 'ack'; sequence: bigint } | { kind: 'clipboar
 
 /* Reads what the server sends back on the control socket; a keyboard's output is read past. */
 export class ScrcpyDeviceMessageReader {
-    private buffer: Uint8Array = new Uint8Array();
+    private readonly buffer = new PacketBuffer();
     private readonly decoder = new TextDecoder();
 
     push(chunk: Uint8Array): ScrcpyDeviceMessage[] {
-        this.buffer = this.buffer.byteLength === 0 ? chunk : concat(this.buffer, chunk);
+        const bytes = this.buffer.append(chunk);
         const messages: ScrcpyDeviceMessage[] = [];
         let offset = 0;
         for (;;) {
-            const available = this.buffer.byteLength - offset;
+            const available = bytes.byteLength - offset;
+
             if (available < 1) {
                 break;
             }
-            const message = view(this.buffer, offset);
+
+            const message = view(bytes, offset);
             const size = deviceMessageSize(message, available);
             if (size === null || available < size) {
                 break;
@@ -227,11 +267,13 @@ export class ScrcpyDeviceMessageReader {
             if (type === DEVICE_ACK_CLIPBOARD) {
                 messages.push({ kind: 'ack', sequence: message.getBigUint64(1) });
             } else if (type === DEVICE_CLIPBOARD) {
-                messages.push({ kind: 'clipboard', text: this.decoder.decode(this.buffer.subarray(offset + 5, offset + size)) });
+                messages.push({ kind: 'clipboard', text: this.decoder.decode(bytes.subarray(offset + 5, offset + size)) });
             }
             offset += size;
         }
-        this.buffer = this.buffer.subarray(offset);
+
+        this.buffer.retain(bytes, offset);
+
         return messages;
     }
 }
