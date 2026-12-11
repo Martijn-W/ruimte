@@ -16,6 +16,10 @@ interface OpenSave {
     tail: Promise<SaveFile>;
 }
 
+function reportDiscardFailure(error: unknown): void {
+    console.warn('Could not discard an unfinished save', error);
+}
+
 /*
  * Files a page writes piece by piece to a place a person picked. The bytes go to a hidden file beside
  * the target, which takes the target's name only at the end, so a save that breaks off never leaves a
@@ -77,7 +81,8 @@ export class SaveStreams {
             await file.close();
             await rename(save.partial, save.target);
         } catch (error: unknown) {
-            await this.discard(save);
+            // The caller needs the write or rename failure even if cleanup failed too.
+            await this.discard(save).catch(reportDiscardFailure);
 
             throw error;
         }
@@ -119,7 +124,54 @@ export class SaveStreams {
         }
 
         await Promise.allSettled([save.tail]);
-        await file.close().catch(() => undefined);
-        await rm(save.partial, { force: true });
+
+        try {
+            await file.close();
+        } finally {
+            await rm(save.partial, { force: true });
+        }
     }
+}
+
+interface SavePage {
+    readonly id: number;
+    isDestroyed(): boolean;
+    on(event: 'did-navigate', listener: () => void): void;
+    once(event: 'destroyed', listener: () => void): void;
+}
+
+/* A reload keeps the window but loses the caller, even while the dialog is up. */
+export function createSaveDialog(streams: SaveStreams) {
+    const pages = new Map<number, symbol>();
+
+    return async (contents: SavePage, choosePath: () => Promise<string | null>): Promise<string | null> => {
+        if (contents.isDestroyed()) {
+            return null;
+        }
+
+        const owner = contents.id;
+
+        if (!pages.has(owner)) {
+            pages.set(owner, Symbol());
+
+            contents.on('did-navigate', () => {
+                pages.set(owner, Symbol());
+                void streams.abortOwner(owner).catch(reportDiscardFailure);
+            });
+
+            contents.once('destroyed', () => {
+                pages.delete(owner);
+                void streams.abortOwner(owner).catch(reportDiscardFailure);
+            });
+        }
+
+        const page = pages.get(owner);
+        const path = await choosePath();
+
+        if (path === null || contents.isDestroyed() || pages.get(owner) !== page) {
+            return null;
+        }
+
+        return streams.begin(owner, path);
+    };
 }
