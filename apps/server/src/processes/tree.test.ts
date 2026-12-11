@@ -106,6 +106,25 @@ test('family precedence and the first two arguments retain their word boundaries
 describe('the tree of Ruimte', () => {
     const index = indexTree(SAMPLE, ROOTS, (process) => (process.pid === 300 ? ['node', '/x/@anthropic-ai/claude-code/cli.js'] : null));
 
+    test('a stale parent cycle lists each process once and keeps the descendants in PID order', () => {
+        const processes = [proc(100, 102, 'ruimte'), proc(103, 100, 'bun'), proc(101, 100, 'git'), proc(102, 101, 'node')];
+        const tree = indexTree({ ...SAMPLE, processes }, ROOTS);
+
+        expect(tree.groups[0]?.entries.map((entry) => [entry.process.pid, entry.depth])).toEqual([
+            [100, 0],
+            [101, 1],
+            [102, 2],
+            [103, 1]
+        ]);
+    });
+
+    test('a nested session owns its descendants without also counting them in its parent group', () => {
+        const processes = [proc(100, 1, 'ruimte'), proc(200, 100, 'zsh'), proc(300, 200, 'claude'), proc(301, 300, 'node')];
+        const tree = indexTree({ ...SAMPLE, processes }, ROOTS);
+
+        expect(tree.groups.map((group) => group.entries.map((entry) => entry.process.pid))).toEqual([[200], [300, 301], [100]]);
+    });
+
     test('groups a node per session and chat, the app around the daemon, and the daemon with its own tasks', () => {
         const groups = Object.fromEntries(index.groups.map((group) => [group.id, group.entries.map((entry) => [entry.process.pid, entry.depth])]));
         expect(groups).toEqual({
