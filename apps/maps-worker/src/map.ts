@@ -31,6 +31,43 @@ function warnUpstream(what: string, style: boolean): void {
     console.warn(`The map provider failed: ${what}`, { resource: style ? 'style' : 'asset' });
 }
 
+function releaseBody(response: Response): void {
+    // Canceling one branch of a tee may wait for the client to finish reading the other.
+    if (response.body && !response.body.locked && !response.bodyUsed) {
+        void response.body.cancel().catch(() => console.warn('Could not release the map cache stream'));
+    }
+}
+
+async function cachedAnswer(deps: Deps, request: Request): Promise<Response | null> {
+    try {
+        const cached = await deps.cache.match(request);
+
+        if (cached) {
+            // A slow cache write can leave a tile on the edge past the provider's deadline.
+            const remaining = Number(cached.headers.get('x-kept-until')) - deps.now();
+
+            if (Number.isFinite(remaining) && remaining > 0) {
+                return answer(cached.body, cached.headers.get('content-type'), Math.floor(remaining / 1000));
+            }
+
+            releaseBody(cached);
+        }
+    } catch {
+        console.warn('Could not read the map cache');
+    }
+
+    return null;
+}
+
+async function keep(deps: Deps, request: Request, response: Response): Promise<void> {
+    try {
+        await deps.cache.put(request, response);
+    } catch {
+        console.warn('Could not fill the map cache');
+        releaseBody(response);
+    }
+}
+
 /*
  * One GET of a map resource through TomTom. A response is kept at the edge for no longer than TomTom's own
  * Cache-Control allows. A JSON body is rewritten so that it names this service only, and checked for the key
@@ -46,11 +83,12 @@ export async function fetchMapResource(deps: Deps, env: Env, resource: Resource,
         return failure('not-found', 'No such map resource');
     }
     const cacheRequest = cacheKey(resource.path, resource.query);
-    const cached = await deps.cache.match(cacheRequest);
-    if (cached) {
-        const remaining = Math.ceil((Number(cached.headers.get('x-kept-until') ?? 0) - deps.now()) / 1000);
-        return answer(cached.body, cached.headers.get('content-type'), Math.max(0, remaining));
+    const cached = await cachedAnswer(deps, cacheRequest);
+
+    if (cached !== null) {
+        return cached;
     }
+
     let upstream: Response;
     try {
         upstream = await deps.fetch(upstreamUrl(resource.path, resource.query, key), { method: 'GET', headers: UPSTREAM_HEADERS, redirect: 'manual' });
@@ -75,7 +113,8 @@ export async function fetchMapResource(deps: Deps, env: Env, resource: Resource,
         warnUpstream(`status ${upstream.status}`, trusted);
         return refuse(failure('upstream', `The map provider refused the request (${upstream.status})`));
     }
-    const seconds = cacheSeconds(upstream.headers);
+
+    const expires = deps.now() + cacheSeconds(upstream.headers) * 1000;
     const contentType = upstream.headers.get('content-type');
     const kind = bodyKind(contentType);
     if (kind === 'refused') {
@@ -97,12 +136,16 @@ export async function fetchMapResource(deps: Deps, env: Env, resource: Resource,
         }
         body = text;
     }
+
+    const seconds = Math.floor((expires - deps.now()) / 1000);
+
     if (seconds > 0 && body !== null) {
         const [forClient, forCache] = typeof body === 'string' ? [body, body] : (body as ReadableStream).tee();
         const kept = answer(forCache, contentType, seconds);
         kept.headers.set('cache-control', `public, max-age=${seconds}`);
-        kept.headers.set('x-kept-until', String(deps.now() + seconds * 1000));
-        deps.defer(deps.cache.put(cacheRequest, kept));
+        kept.headers.set('x-kept-until', String(expires));
+        deps.defer(keep(deps, cacheRequest, kept));
+
         return answer(forClient, contentType, seconds);
     }
     return answer(body, contentType, seconds);

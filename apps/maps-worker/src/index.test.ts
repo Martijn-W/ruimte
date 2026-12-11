@@ -543,8 +543,51 @@ describe('the edge cache', () => {
         expect(maps.upstream).toHaveLength(2);
     });
 
+    test('serves a fresh tile even when reading and filling the cache both fail', async () => {
+        const maps = harness();
+        const path = await tile(maps);
+        maps.cacheOffline = true;
+        maps.answers = [() => new Response('fresh', { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=60' } })];
+
+        const response = await maps.request(path);
+
+        expect(await response.text()).toBe('fresh');
+        expect(response.headers.get('cache-control')).toBe('private, max-age=60');
+    });
+
+    test('storage delay never extends the original lifetime', async () => {
+        const maps = harness();
+        const path = await tile(maps);
+        maps.cached.clear();
+        maps.answers = ['old', 'fresh'].map((body) => () => new Response(body, { headers: { 'content-type': 'image/png', 'cache-control': 'max-age=60' } }));
+        await maps.request(path);
+        const stored = [...maps.cached.values()][0]!;
+        stored.headers.set('x-stored-at', String(maps.now + 2000));
+        maps.now += 59_001;
+
+        const last = await maps.request(path);
+
+        expect(last.headers.get('cache-control')).toBe('no-store');
+        expect(await last.text()).toBe('old');
+
+        maps.now += 999;
+
+        expect(await (await maps.request(path)).text()).toBe('fresh');
+    });
+
     test('keeps nothing TomTom did not allow keeping: no header, no-store, private or an age past its life', async () => {
-        for (const headers of [{}, { 'cache-control': 'no-store' }, { 'cache-control': 'private, max-age=60' }, { 'cache-control': 'max-age=60', age: '60' }]) {
+        for (const headers of [
+            {},
+            { 'cache-control': 'no-store' },
+            { 'cache-control': 'private, max-age=60' },
+            { 'cache-control': 'max-age=60', age: '60' },
+            { 'cache-control': 'max-age=60', age: '-10' },
+            { 'cache-control': 'max-age=60', age: '1.5' },
+            { 'cache-control': 'x-max-age=80' },
+            { 'cache-control': 'max-age=60s' },
+            { 'cache-control': 'max-age=2, max-age=1' },
+            { 'cache-control': 'max-age=60, s-maxage=bad' }
+        ]) {
             const maps = harness();
             const path = await tile(maps);
             maps.cached.clear();

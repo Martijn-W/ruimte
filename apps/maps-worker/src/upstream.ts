@@ -26,14 +26,36 @@ export function upstreamUrl(path: string, query: readonly (readonly [string, str
 
 /* How long TomTom lets a response be kept, in seconds; 0 for one it does not. */
 export function cacheSeconds(headers: Headers): number {
+    const elapsed = headers.get('age') ?? '0';
     const control = (headers.get('cache-control') ?? '').toLowerCase();
-    if (control === '' || /\b(no-store|no-cache|private)\b/.test(control)) {
+
+    if (!/^\d+$/.test(elapsed) || control.includes('"')) {
         return 0;
     }
-    const age = /\bs-maxage=(\d+)/.exec(control) ?? /\bmax-age=(\d+)/.exec(control);
-    const seconds = age?.[1] === undefined ? 0 : Number(age[1]);
-    const elapsed = Number(headers.get('age') ?? 0);
-    return Number.isFinite(seconds) ? Math.max(0, seconds - (Number.isFinite(elapsed) ? elapsed : 0)) : 0;
+
+    const lifetimes = new Map<string, number>();
+
+    for (const directive of control.split(',')) {
+        const [name, value, extra] = directive.split('=').map((part) => part.trim());
+
+        if (name === 'no-store' || name === 'no-cache' || name === 'private') {
+            return 0;
+        }
+
+        if (name !== 'max-age' && name !== 's-maxage') {
+            continue;
+        }
+
+        if (extra !== undefined || !value || !/^\d+$/.test(value) || lifetimes.has(name)) {
+            return 0;
+        }
+
+        lifetimes.set(name, Number(value));
+    }
+
+    const lifetime = lifetimes.get('s-maxage') ?? lifetimes.get('max-age') ?? 0;
+
+    return Number.isSafeInteger(lifetime * 1000) ? Math.max(0, lifetime - Number(elapsed)) : 0;
 }
 
 export const UPSTREAM_HEADERS = { 'user-agent': 'ruimte-maps', accept: '*/*' } as const;
