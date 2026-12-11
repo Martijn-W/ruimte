@@ -45,6 +45,8 @@ describe('parseCron', () => {
     test('refuses an expression it does not read, and says which field', () => {
         expect(problem('0 9 * *')).toEqual({ kind: 'shape' });
         expect(problem('@reboot')).toEqual({ kind: 'shape' });
+        expect(problem('constructor')).toEqual({ kind: 'shape' });
+        expect(problem('__proto__')).toEqual({ kind: 'shape' });
         expect(problem('60 9 * * *')).toEqual({ kind: 'field', field: 'minute', part: '60' });
         expect(problem('0 24 * * *')).toEqual({ kind: 'field', field: 'hour', part: '24' });
         expect(problem('0 9 0 * *')).toEqual({ kind: 'field', field: 'dayOfMonth', part: '0' });
