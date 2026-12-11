@@ -32,7 +32,8 @@ public struct LiveWatch: Sendable {
     /// A watch whose stop is the `unwatch` beside its `watch`, as every area names the pair.
     public static func area(_ watch: WireRequest, payload: JSONValue = .object([:]), gated: Bool = false) -> LiveWatch {
         let name = watch.rawValue
-        guard name.hasSuffix(".watch"), let stop = WireRequest(rawValue: String(name.dropLast("watch".count)) + "unwatch")
+        guard name.hasSuffix(".watch"),
+            let stop = WireRequest(rawValue: String(name.dropLast("watch".count)) + "unwatch")
         else { preconditionFailure("\(name) has no unwatch beside it") }
         return LiveWatch(start: watch, stop: stop, payload: payload, needs: gated ? watch : nil)
     }
@@ -50,7 +51,7 @@ public struct LiveEvent {
     fileprivate let install: @MainActor (LiveResource) -> [() -> Void]
 
     /// Applies the payload as the event says it is. A payload that does not decode is dropped.
-    public static func apply<Payload: Decodable>(
+    public static func apply<Payload: Decodable & SendableMetatype>(
         _ event: WireEvent, as type: Payload.Type = Payload.self,
         _ handler: @escaping @MainActor @Sendable (Payload) -> Void
     ) -> LiveEvent {
