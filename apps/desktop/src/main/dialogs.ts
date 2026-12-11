@@ -129,27 +129,41 @@ export function installDialogs(ipc: DesktopIpc, language: () => string | undefin
 /* A machine's file saved as its pieces arrive, owned by the page that asked, which loses its saves when it goes. */
 function installSaveStreams(ipc: DesktopIpc): void {
     const streams = new SaveStreams();
-    const watched = new Set<number>();
+    const pages = new Map<number, symbol>();
 
     ipc.handle('save-stream:begin', async (event, suggestedName: string, mime: string) => {
         const window = ipc.senderWindow(event);
-        const path = window ? await askSavePath(window, suggestedName, mime) : null;
         const contents = event.sender;
-        // A page that went while the dialog was up would own a file nothing closes.
-        if (path === null || contents.isDestroyed()) {
+
+        if (!window || contents.isDestroyed()) {
             return null;
         }
-        if (!watched.has(contents.id)) {
-            watched.add(contents.id);
-            const owner = contents.id;
-            // A reload drops the ids the page held, so what it began is abandoned like a closed window's.
-            contents.on('did-navigate', () => void streams.abortOwner(owner));
+
+        const owner = contents.id;
+
+        if (!pages.has(owner)) {
+            pages.set(owner, Symbol());
+
+            contents.on('did-navigate', () => {
+                pages.set(owner, Symbol());
+                void streams.abortOwner(owner);
+            });
+
             contents.once('destroyed', () => {
-                watched.delete(owner);
+                pages.delete(owner);
                 void streams.abortOwner(owner);
             });
         }
-        return streams.begin(contents.id, path);
+
+        // A reload keeps the window but loses the caller, even while the dialog is up.
+        const page = pages.get(owner);
+        const path = await askSavePath(window, suggestedName, mime);
+
+        if (path === null || contents.isDestroyed() || pages.get(owner) !== page) {
+            return null;
+        }
+
+        return streams.begin(owner, path);
     });
     ipc.handle('save-stream:write', (event, id: string, bytes: Uint8Array) => streams.write(event.sender.id, id, bytes));
     ipc.handle('save-stream:end', (event, id: string) => streams.end(event.sender.id, id));

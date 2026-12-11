@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SAVE_STREAM_PIECE_MAX, SaveStreams } from './save-streams';
@@ -24,6 +24,41 @@ function bytes(text: string): Uint8Array {
 }
 
 describe('a save in pieces', () => {
+    test('closing a window while a file opens leaves no partial file', async () => {
+        const beginning = streams.begin(WINDOW, join(folder, 'build.zip'));
+        const [begun, aborted] = await Promise.allSettled([beginning, streams.abortOwner(WINDOW)]);
+
+        expect(aborted.status).toBe('fulfilled');
+        expect(await readdir(folder)).toEqual([]);
+        expect(begun.status).toBe('rejected');
+    });
+
+    test('a failed piece prevents a queued end from replacing an existing file', async () => {
+        const target = join(folder, 'build.zip');
+        await writeFile(target, 'previous');
+
+        const failing = new SaveStreams(async (path) => {
+            const file = await open(path, 'wx');
+
+            return {
+                close: () => file.close(),
+                async writeFile() {
+                    await file.writeFile('partial');
+
+                    throw new Error('Out of space');
+                }
+            };
+        });
+
+        const id = await failing.begin(WINDOW, target);
+        const [written, ended] = await Promise.allSettled([failing.write(WINDOW, id, bytes('piece')), failing.end(WINDOW, id)]);
+
+        expect(written.status).toBe('rejected');
+        expect(ended.status).toBe('rejected');
+        expect(await readFile(target, 'utf8')).toBe('previous');
+        expect(await readdir(folder)).toEqual(['build.zip']);
+    });
+
     test('writes beside the target and takes its name only at the end', async () => {
         const target = join(folder, 'build.zip');
         const id = await streams.begin(WINDOW, target);
