@@ -28,7 +28,7 @@ describe('the sidebar source', () => {
 });
 
 describe('the sidebar source subscription', () => {
-    test('a pan wakes no reader, a change beside the camera does', () => {
+    test('only changes to the rows and text references wake readers of a canvas', () => {
         const store = defaultCanvases.of('canvas');
         let heard = 0;
         const off = subscribeProjectSource(() => {
@@ -38,12 +38,17 @@ describe('the sidebar source subscription', () => {
         try {
             store.getState().panBy(10, 0);
             store.getState().zoomTo(2);
+            store.getState().select(['chat']);
+            store.getState().setViewport({ w: 800, h: 600 });
 
             expect(heard).toBe(0);
 
-            store.getState().select(['chat']);
-
+            store.setState({ order: ['chat'] });
             expect(heard).toBe(1);
+            store.setState({ texts: { label: { id: 'label', text: 'Start here', size: 18, x: 0, y: 0 } } });
+            expect(heard).toBe(2);
+            store.setState({ nodes: { chat: { kind: 'chat', id: 'chat', title: 'Review', x: 0, y: 0, w: 640, h: 480 } } });
+            expect(heard).toBe(3);
         } finally {
             off();
             defaultCanvases.release('canvas');

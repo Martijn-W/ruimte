@@ -1,6 +1,5 @@
 import { isCanvasView, type ProjectView } from '@ruimte/contracts';
 import { useSyncExternalStore } from 'react';
-import { onlyCameraMoved } from '@/canvas-model/camera-slice';
 import { viewIdsIn } from '@/layout/split';
 import { defaultCanvases, type CanvasNode } from '@/state/canvas';
 import { useDocument } from '@/state/document';
@@ -39,7 +38,6 @@ function project(node: CanvasNode): ProjectSourceNode {
     return Object.fromEntries(ROW_FIELDS.map((field) => [field, node[field]])) as ProjectSourceNode;
 }
 
-/* Every change of a canvas store asks again, a pan included; `nodesOfView` hands back the same list then. */
 const rowNodes = memoByIdentity((nodes: readonly CanvasNode[]): readonly ProjectSourceNode[] => nodes.map(project));
 
 function sameNode(before: ProjectSourceNode | undefined, next: ProjectSourceNode): boolean {
@@ -80,10 +78,14 @@ export function readProjectSource(): ProjectSource {
 }
 
 export function subscribeProjectSource(listener: () => void): () => void {
-    const offDocument = useDocument.subscribe(listener);
-    // A pan or a zoom moves the camera on every frame and no row reads it.
+    const offDocument = useDocument.subscribe((state, previous) => {
+        if (state.views !== previous.views || state.layout !== previous.layout || state.activeViewId !== previous.activeViewId) {
+            listener();
+        }
+    });
+    // Chat references also read the canvas texts. Measuring the new cell changes neither list.
     const offCanvases = defaultCanvases.subscribe((_viewId, state, previous) => {
-        if (!onlyCameraMoved(state, previous)) {
+        if (state.nodes !== previous.nodes || state.order !== previous.order || state.viewId !== previous.viewId || state.texts !== previous.texts) {
             listener();
         }
     });
