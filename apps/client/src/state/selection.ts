@@ -1,3 +1,8 @@
+import { memoByIdentity } from '@/state/identity-memo';
+
+/* Every node, line and text asks about the same selection on each canvas change. */
+export const selectedIds = memoByIdentity((selection: readonly string[]): ReadonlySet<string> => new Set(selection));
+
 /* How a set of ids meets what is already selected. */
 type SelectionMode = 'replace' | 'add' | 'toggle';
 

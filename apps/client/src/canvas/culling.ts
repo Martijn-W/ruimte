@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { intersects, isMeasured, visibleRect } from '@/canvas-model/math';
 import { rendersAtZoom } from '@/canvas-model/render-distance';
 import { maximizedNodeOf, useCanvasCamera, type CanvasState } from '@/state/canvas';
+import { selectedIds } from '@/state/selection';
 import { useSettings } from '@/state/settings';
 
 export { useNodeInViewport, VIEW_MARGIN, visibleNodeIds } from '@/state/node-in-view';
@@ -60,9 +61,10 @@ export function farNodeKey(s: CanvasState): string {
     }
     // A hidden canvas has nothing near: drawing it all would only wake what nobody can see.
     const near = s.viewportHidden ? null : visibleRect(s.camera, s.viewport, Math.max(s.viewport.w, s.viewport.h));
+    const selected = selectedIds(s.selection);
     const far: string[] = [];
     for (const node of Object.values(s.nodes)) {
-        if (DRAWN_WHEN_NEAR.has(node.kind) && (near === null || !intersects(node, near)) && !actedOn(s, node.id)) {
+        if (DRAWN_WHEN_NEAR.has(node.kind) && (near === null || !intersects(node, near)) && !selected.has(node.id) && !actedOn(s, node.id)) {
             far.push(node.id);
         }
     }
@@ -70,7 +72,5 @@ export function farNodeKey(s: CanvasState): string {
 }
 
 function actedOn(s: CanvasState, id: string): boolean {
-    return (
-        s.selection.includes(id) || s.bodyFocusId === id || s.resizing === id || s.navigationId === id || s.linkDraft?.from === id || s.linkDraft?.over === id
-    );
+    return s.bodyFocusId === id || s.resizing === id || s.navigationId === id || s.linkDraft?.from === id || s.linkDraft?.over === id;
 }

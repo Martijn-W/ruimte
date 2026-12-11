@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject }
 import type { ResizeEdge } from '@/canvas-model/derived-frame';
 import { useWorldPointer } from '@/canvas/use-world-pointer';
 import { useCanvas, useCanvasCamera } from '@/state/canvas';
+import { selectedIds } from '@/state/selection';
 import { HINT_HOT } from '@/surface/canvas/port-hints';
 import { handleRail, heldHandle, RESIZE_CORNER, resizeHandle, type HandleRail, type ResizeCandidate, type ResizeHandle } from '@/surface/canvas/resize-handles';
 import { stackingOrder } from '@/surface/canvas/stacking';
@@ -37,7 +38,7 @@ const CURSOR: Record<ResizeEdge, string> = {
 export function ResizeHandles({ rootRef }: { rootRef: RefObject<HTMLDivElement | null> }) {
     const nodes = useCanvas((s) => s.nodes);
     const order = useCanvas((s) => s.order);
-    const selection = useCanvas((s) => s.selection);
+    const selection = useCanvas((s) => selectedIds(s.selection));
     const hidden = useCanvas((s) => s.hidden);
     const locked = useCanvas((s) => s.locks.resize);
     const cards = useCanvas((s) => s.derivedCards);
@@ -69,7 +70,7 @@ export function ResizeHandles({ rootRef }: { rootRef: RefObject<HTMLDivElement |
                     h,
                     group: kind === 'group',
                     stack: stacking[id] ?? 1,
-                    selected: selection.includes(id),
+                    selected: selection.has(id),
                     ...(collapsed === true ? { edges: FOLDED_EDGES } : {})
                 })),
             ...Object.entries(cards).map(([id, card]) => ({
@@ -77,7 +78,7 @@ export function ResizeHandles({ rootRef }: { rootRef: RefObject<HTMLDivElement |
                 ...card.rect,
                 group: false,
                 stack: stacking[card.owner] ?? 1,
-                selected: selection.includes(card.owner),
+                selected: selection.has(card.owner),
                 edges: card.resize?.edges ?? []
             }))
         ];
