@@ -231,7 +231,9 @@ public enum Format {
 
     /// `19 Sep, 08:05`: a moment that is not today, to the minute.
     public static func dayClock(_ date: Date, in locale: FormatLocale = .current) -> String {
-        dateTime(date, Date.FormatStyle().day().month(.abbreviated).hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits), in: locale)
+        dateTime(
+            date, Date.FormatStyle().day().month(.abbreviated).hour(.twoDigits(amPM: .abbreviated)).minute(.twoDigits),
+            in: locale)
     }
 
     /// `19 Sep 2025, 08:05`: a moment of another year.
@@ -269,14 +271,14 @@ public enum Format {
         var notation = style
         notation.locale = locale.region
         notation.timeZone = locale.timeZone
-        let parts = date.formatted(notation.attributed)
+        let parts = date.formatted(notation.attributedStyle)
         guard parts.runs.contains(where: { $0.dateField.map(wordFields.contains) == true }) else {
             return plainSpaces(String(parts.characters))
         }
         var language = style
         language.locale = locale.language
         language.timeZone = locale.timeZone
-        let words = date.formatted(language.attributed)
+        let words = date.formatted(language.attributedStyle)
         var word: [AttributeScopes.FoundationAttributes.DateFieldAttribute.Field: String] = [:]
         for run in words.runs {
             if let field = run.dateField, word[field] == nil { word[field] = String(words[run.range].characters) }
