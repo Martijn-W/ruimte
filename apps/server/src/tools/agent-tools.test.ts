@@ -26,24 +26,40 @@ afterEach(async () => {
 });
 
 describe('agent model selection', () => {
+    const codexModel = (alias: string): string => {
+        const model = fx.host().starts.provider('codex').catalog.resolveModel(alias);
+
+        if (model === null) {
+            throw new Error(`The Codex catalog has no model for ${alias}`);
+        }
+
+        return model;
+    };
+
     test('a model alias selects that model with its defaults, and effort beside it sets the effort', async () => {
         expect((await fx.invoke('agent_start', { cli: 'codex', model: 'sol', prompt: 'implement' })).status).toBe(200);
         expect((await fx.invoke('agent_start', { cli: 'codex', model: 'astra', effort: 'high', prompt: 'research' })).status).toBe(200);
         expect(fx.started.map((start) => start.selection)).toEqual([
-            { model: 'gpt-6.2-sol', options: { effort: 'low', serviceTier: false } },
-            { model: 'gpt-6.2-astra', options: { effort: 'high', serviceTier: false } }
+            { model: codexModel('sol'), options: { effort: 'low', serviceTier: false } },
+            { model: codexModel('astra'), options: { effort: 'high', serviceTier: false } }
         ]);
     });
 
     test('unknown and terminal models refuse before creating nodes, also in a dry run', async () => {
         const before = await fx.onDisk();
+        const sol = codexModel('sol');
+
         for (const tail of [{}, { dry_run: true }]) {
             const unknown = await fx.invoke('agent_start', { cli: 'codex', model: 'missing', ...tail });
+
             expect(unknown.lines[0]).toStartWith('refused\tunknown-model\t');
-            expect(unknown.lines.some((line) => line.includes('gpt-6.2-sol'))).toBe(true);
+            expect(unknown.lines.some((line) => line.includes(sol))).toBe(true);
+
             const terminal = await fx.invoke('agent_start', { cli: 'codex', terminal: true, model: 'sol', ...tail });
+
             expect(terminal.lines[0]).toStartWith('refused\tmodel-needs-chat\t');
         }
+
         expect((await fx.onDisk()).rev).toBe(before.rev);
         expect(fx.started).toEqual([]);
     });
@@ -55,8 +71,10 @@ describe('agent model selection', () => {
     });
 
     test("effort without model or a preference applies to the provider's default model", async () => {
+        const { defaultModel } = fx.host().starts.provider('codex').catalog;
+
         expect((await fx.invoke('agent_start', { cli: 'codex', effort: 'ultra' })).status).toBe(200);
-        expect(fx.started[0]?.selection).toEqual({ model: 'gpt-6.2-astra', options: { effort: 'ultra', serviceTier: false } });
+        expect(fx.started[0]?.selection).toEqual({ model: defaultModel, options: { effort: 'ultra', serviceTier: false } });
     });
 
     test("model without effort carries the person's last effort when the new model offers it, and nothing else", async () => {
@@ -65,7 +83,7 @@ describe('agent model selection', () => {
         fx.knobs.preferredSelections = { codex: { model: 'gpt-6-astra', options: { effort: 'ultra', serviceTier: false } } };
         await fx.invoke('agent_start', { cli: 'codex', model: 'luna' });
         expect(fx.started.map((start) => start.selection)).toEqual([
-            { model: 'gpt-6.2-sol', options: { effort: 'high', serviceTier: false } },
+            { model: codexModel('sol'), options: { effort: 'high', serviceTier: false } },
             { model: 'gpt-6-luna', options: { effort: 'medium', serviceTier: false } }
         ]);
     });
@@ -99,8 +117,8 @@ describe('agent model selection', () => {
         expect(fx.started).toEqual([]);
         expect((await fx.invoke('agent_team', { label: 'Team', roles: JSON.stringify(roles) })).status).toBe(200);
         expect(fx.started.map((start) => start.selection)).toEqual([
-            { model: 'gpt-6.2-astra', options: { effort: 'high', serviceTier: false } },
-            { model: 'gpt-6.2-sol', options: { effort: 'low', serviceTier: false } }
+            { model: codexModel('astra'), options: { effort: 'high', serviceTier: false } },
+            { model: codexModel('sol'), options: { effort: 'low', serviceTier: false } }
         ]);
     });
 });
