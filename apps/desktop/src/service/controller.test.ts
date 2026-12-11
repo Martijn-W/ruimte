@@ -191,6 +191,83 @@ describe('the port as its health tells it', () => {
 });
 
 describe('start', () => {
+    test('a quit before the port answers cancels startup without spawning a daemon', async () => {
+        const { controller, events } = setup({ support: 'dev' });
+        const started = controller.start();
+        controller.quit(false);
+
+        expect(await started).toBe(false);
+        expect(events).toEqual([]);
+    });
+
+    test('quitting while the service starts stops it without reporting a failed proof', async () => {
+        const { controller, deps, fake } = setup({ keepRunning: false });
+        const starting = Promise.withResolvers<void>();
+        const ready = Promise.withResolvers<void>();
+
+        deps.waitForHealth = () => {
+            starting.resolve();
+
+            return ready.promise;
+        };
+
+        const started = controller.start();
+        await starting.promise;
+        controller.quit(false);
+        ready.resolve();
+
+        expect(await started).toBe(false);
+        expect(fake.service.running).toBeNull();
+        expect(fake.service.definition).toBeNull();
+    });
+
+    test('a proof that arrives after quitting neither opens the machine nor reports a stranger', async () => {
+        for (const proves of [false, true]) {
+            const { controller, deps } = setup({ fake: fakeManager({ installed: true, running: EXPECTED }) });
+            const verifying = Promise.withResolvers<void>();
+            const proof = Promise.withResolvers<boolean>();
+
+            deps.verify = () => {
+                verifying.resolve();
+
+                return proof.promise;
+            };
+
+            const started = controller.start();
+            await verifying.promise;
+            controller.quit(false);
+            proof.resolve(proves);
+
+            expect(await started).toBe(false);
+        }
+    });
+
+    test('a failed health check of the child killed at quit is a canceled start', async () => {
+        const { controller, deps, events } = setup({ support: 'dev' });
+
+        deps.waitForHealth = async () => {
+            await controller.quit(false);
+
+            throw new Error('The child stopped');
+        };
+
+        expect(await controller.start()).toBe(false);
+        expect(events).toEqual(['spawn', 'kill']);
+    });
+
+    test('a quit during the first proof of an earlier build asks no restart question', async () => {
+        const { controller, deps, events } = setup({ fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }) });
+
+        deps.verify = async () => {
+            controller.quit(false);
+
+            return false;
+        };
+
+        expect(await controller.start()).toBe(false);
+        expect(events).toEqual([]);
+    });
+
     test.each([
         ['matching ids with different versions', { version: '9.9.9', build: 'new' }, EXPECTED],
         ['matching versions without an expected id', EXPECTED, { version: '0.1.0', build: null }],
@@ -372,6 +449,51 @@ describe('start', () => {
 
         expect(fake.calls).toEqual(['stop', 'uninstall']);
         expect(events).toEqual([]);
+    });
+
+    test('a normal quit waits for the restart of a service that already stopped to save its work', async () => {
+        const { controller, fake, deps, events } = setup({
+            fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
+            work: { terminals: 1, agents: 0 }
+        });
+
+        await controller.start();
+        const saved = Promise.withResolvers<void>();
+
+        deps.settleDaemon = () => {
+            fake.service.running = null;
+
+            return saved.promise;
+        };
+
+        const restart = controller.restartNow();
+        const runningAtQuit = controller.quit(false).then(() => fake.service.running);
+        saved.resolve();
+
+        expect(await runningAtQuit).toEqual(EXPECTED);
+        expect(fake.calls).toEqual(['restart']);
+        expect(events).toEqual([]);
+        await restart;
+    });
+
+    test('a normal quit with background use off cancels a restart while the machine saves', async () => {
+        const { controller, fake, deps } = setup({
+            fake: fakeManager({ installed: true, running: { version: '0.0.9', build: 'old' } }),
+            keepRunning: false,
+            work: { terminals: 1, agents: 0 }
+        });
+
+        await controller.start();
+        const saved = Promise.withResolvers<void>();
+        deps.settleDaemon = () => saved.promise;
+        const restart = controller.restartNow();
+        controller.quit(false);
+        saved.resolve();
+        await restart;
+
+        expect(fake.calls).not.toContain('restart');
+        expect(fake.service.running).toBeNull();
+        expect(fake.service.definition).toBeNull();
     });
 
     test('an idle answer arriving after a manual restart or quit never starts another machine', async () => {
