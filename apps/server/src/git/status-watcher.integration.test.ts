@@ -72,6 +72,33 @@ afterEach(async () => {
 });
 
 describe('GitStatusWatcher', () => {
+    test('detaching during repository discovery leaves only the remaining client watching', async () => {
+        const first = watcher.watch('c1', repo);
+        const second = watcher.watch('c2', repo);
+        watcher.detachAll('c1');
+        await Promise.all([first, second]);
+
+        expect(fake.openOn(repo)).toHaveLength(1);
+        watcher.detachAll('c2');
+        expect(fake.openOn(repo)).toHaveLength(0);
+    });
+
+    test('a checkout the platform cannot watch reports that it needs a manual refresh', async () => {
+        const failing = spyOn(fake, 'watch').mockImplementation(() => {
+            throw new Error('No more descriptors');
+        });
+
+        try {
+            await watcher.watch('c1', repo);
+            expect((await watcher.status(repo)).live).toBe(false);
+        } finally {
+            failing.mockRestore();
+        }
+
+        expect((await watcher.status(repo)).live).toBe(true);
+        expect(fake.openOn(repo)).toHaveLength(1);
+    });
+
     test('two watches of one checkout asked at once keep one watcher', async () => {
         await Promise.all([watcher.watch('c1', repo), watcher.watch('c1', repo)]);
         expect(fake.openOn(repo)).toHaveLength(1);

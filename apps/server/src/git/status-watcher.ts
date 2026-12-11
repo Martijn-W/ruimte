@@ -53,7 +53,8 @@ function respell(path: string, root: string, spelled: string): string {
 interface Subscription {
     clientId: string;
     cwd: string;
-    watch: RootWatch;
+    ready?: Promise<void>;
+    watch?: RootWatch;
 }
 
 /* The run under way for a root and the one that follows it, which every caller who came meanwhile shares. */
@@ -71,8 +72,8 @@ export class GitStatusWatcher {
     private readonly sinks = new ClientSinks();
     private readonly watches = new PerClientWatches<Subscription>((subscription) => this.leave(subscription));
     private readonly roots = new Map<string, RootWatch>();
-    /* A root's watch while git is asked for its folders, which every client that comes meanwhile waits for. */
-    private readonly preparing = new Map<string, Promise<RootWatch>>();
+    /* Concurrent subscribers share the lookup. Only a client still listening opens the watch. */
+    private readonly preparing = new Map<string, Promise<GitLayout | null>>();
     private readonly checkouts = new RepositoryRoots();
     private readonly flights = new Map<string, Flight>();
     /* Repository roots whose last run was too slow to watch, with the moment it was. */
@@ -109,26 +110,60 @@ export class GitStatusWatcher {
         return { ...status, root: await rootAsAsked(cwd, root) };
     }
 
-    async watch(clientId: string, cwd: string): Promise<void> {
+    async watch(clientId: string, cwd: string, access?: Promise<void>): Promise<void> {
         const key = resolve(cwd);
-        if (this.watches.get(clientId, key) !== undefined) {
+        const current = this.watches.get(clientId, key);
+
+        if (current !== undefined) {
+            await Promise.all([access, current.ready]);
+
             return;
         }
-        const root = await this.checkouts.of(key);
-        if (root === null) {
+
+        // An unwatch can arrive while even the folder's access check is in flight.
+        const subscription: Subscription = { clientId, cwd: key };
+        this.watches.put(clientId, key, subscription);
+
+        try {
+            subscription.ready = this.join(subscription, access);
+            await subscription.ready;
+        } finally {
+            delete subscription.ready;
+
+            if (subscription.watch === undefined && this.watches.get(clientId, key) === subscription) {
+                this.watches.remove(clientId, key);
+            }
+        }
+    }
+
+    private async join(subscription: Subscription, access: Promise<void> | undefined): Promise<void> {
+        const { clientId, cwd } = subscription;
+        const active = () => this.watches.get(clientId, cwd) === subscription;
+        await access;
+
+        if (!active()) {
             return;
         }
-        const watch = this.roots.get(root) ?? (await this.prepared(root));
-        const spelled = await rootAsAsked(key, root);
-        // Registered only once git answered, so a second watch asked meanwhile finds this one and opens nothing of its own.
-        if (this.watches.get(clientId, key) !== undefined) {
+
+        const root = await this.checkouts.of(cwd);
+
+        if (root === null || !active()) {
             return;
         }
-        watch.spelled.set(key, spelled);
+
+        const spelled = await rootAsAsked(cwd, root);
+        const layout = this.roots.has(root) ? null : await this.prepared(root);
+
+        if (!active()) {
+            return;
+        }
+
+        const watch = this.roots.get(root) ?? this.createWatch(root, layout);
+        subscription.watch = watch;
+        watch.spelled.set(cwd, spelled);
         const cwds = watch.clients.get(clientId) ?? new Set<string>();
-        cwds.add(key);
+        cwds.add(cwd);
         watch.clients.set(clientId, cwds);
-        this.watches.put(clientId, key, { clientId, cwd: key, watch });
     }
 
     unwatch(clientId: string, cwd: string): void {
@@ -139,7 +174,7 @@ export class GitStatusWatcher {
         this.watches.detachAll(clientId);
     }
 
-    private prepared(root: string): Promise<RootWatch> {
+    private prepared(root: string): Promise<GitLayout | null> {
         const pending = this.preparing.get(root);
         if (pending !== undefined) {
             return pending;
@@ -149,8 +184,7 @@ export class GitStatusWatcher {
         return preparing;
     }
 
-    /* The watch of a root nobody watched yet, opened unless the root is too big or too slow for one. */
-    private async prepare(root: string): Promise<RootWatch> {
+    private async prepare(root: string): Promise<GitLayout | null> {
         if ((await trackedFiles(root, this.now())) > MAX_TRACKED_FILES) {
             this.tooBig.add(root);
         } else {
@@ -160,11 +194,11 @@ export class GitStatusWatcher {
         // upstream makes its ahead and behind move. Which paths there are its own is `movesStatus`.
         const printed = (await git(['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir'], root))?.trim().split('\n');
         const [gitDir, commonDir] = (printed ?? []).map((line) => nativePath(line.trim()));
-        const layout = gitDir && commonDir ? { gitDir, commonDir } : null;
-        const existing = this.roots.get(root);
-        if (existing !== undefined) {
-            return existing;
-        }
+
+        return gitDir && commonDir ? { gitDir, commonDir } : null;
+    }
+
+    private createWatch(root: string, layout: GitLayout | null): RootWatch {
         const watch: RootWatch = {
             root,
             dirs: layout !== null && !layout.commonDir.startsWith(root + sep) ? [root, layout.commonDir] : [root],
@@ -186,6 +220,11 @@ export class GitStatusWatcher {
 
     private leave(subscription: Subscription): void {
         const { watch, clientId, cwd } = subscription;
+
+        if (watch === undefined) {
+            return;
+        }
+
         const cwds = watch.clients.get(clientId);
         cwds?.delete(cwd);
         if (cwds?.size === 0) {
@@ -243,13 +282,18 @@ export class GitStatusWatcher {
         } else {
             this.recover(root);
         }
-        const status = { ...read, live: read.root !== null && this.isLive(root) };
         const watch = this.roots.get(root);
-        if (watch !== undefined) {
-            watch.refs = status.root === null ? null : statusRefs(status);
+        const live = read.root !== null && this.isLive(root) && (watch === undefined || watch.watchers.length === watch.dirs.length);
+        const status = { ...read, live };
+
+        if (watch === undefined) {
+            return status;
         }
+
+        watch.refs = status.root === null ? null : statusRefs(status);
         const fingerprint = JSON.stringify(status);
-        if (watch !== undefined && fingerprint !== watch.fingerprint) {
+
+        if (fingerprint !== watch.fingerprint) {
             watch.fingerprint = fingerprint;
             this.publish(watch, (cwd, spell) => ({
                 event: 'git.status',
@@ -297,7 +341,8 @@ export class GitStatusWatcher {
     private recover(root: string): void {
         this.degraded.delete(root);
         const watch = this.roots.get(root);
-        if (watch !== undefined && watch.watchers.length === 0 && this.isLive(root)) {
+        if (watch !== undefined && watch.watchers.length !== watch.dirs.length && this.isLive(root)) {
+            GitStatusWatcher.stop(watch);
             this.open(watch);
         }
     }
@@ -328,7 +373,7 @@ export class GitStatusWatcher {
     private async flush(watch: RootWatch): Promise<void> {
         const touched = [...watch.touched];
         watch.touched.clear();
-        if (touched.length === 0 || !(await this.matters(watch, touched))) {
+        if (touched.length === 0 || !(await this.matters(watch, touched)) || this.roots.get(watch.root) !== watch) {
             return;
         }
         await this.run(watch.root);
