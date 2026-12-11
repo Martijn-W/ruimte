@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { WatchSeams } from '@adecore/agents';
 import { FakeWatch } from '@adecore/agents/testing';
 import type { GitChangedEvent, GitStatusEvent } from '@ruimte/contracts';
 import { MAX_CHANGED_PATHS } from '../disk/shared-watch.ts';
@@ -26,11 +27,11 @@ let runs: number;
 let hold: (() => Promise<void>) | null;
 
 /* A watcher whose status runs take as long as `runMs` says, whatever the machine is doing. */
-function watcherWith(runMs: number): GitStatusWatcher {
+function watcherWith(runMs: number, seams: WatchSeams = fake): GitStatusWatcher {
     runTakes = runMs;
     const next = new GitStatusWatcher(
         'darwin',
-        fake,
+        seams,
         () => clock,
         async (cwd) => {
             runs += 1;
@@ -97,6 +98,115 @@ describe('GitStatusWatcher', () => {
 
         expect((await watcher.status(repo)).live).toBe(true);
         expect(fake.openOn(repo)).toHaveLength(1);
+    });
+
+    test('a failing shared watch leaves pending worktree changes intact and waits for a refresh to retry', async () => {
+        const tree = join(root, 'tree');
+        const common = join(repo, '.git');
+        await gitIn(repo, ['worktree', 'add', '--quiet', '-b', 'side', tree]);
+        const failures = new Map<string, (error: Error) => void>();
+
+        const shared = new SharedWatch({
+            platform: 'darwin',
+            seams: {
+                schedule: fake.schedule,
+                watch(path, options, listener) {
+                    const directory = fake.watch(path, options, listener);
+
+                    return { on: (_event, fail) => failures.set(path, fail), close: () => directory.close() };
+                }
+            }
+        });
+
+        unsubscribe();
+        watcher = watcherWith(0, shared);
+        await watcher.watch('c1', tree);
+        expect((await watcher.status(tree)).live).toBe(true);
+
+        const original = fake.on(tree);
+        await writeFile(join(tree, 'tracked.txt'), 'two\n');
+        original.emit('tracked.txt');
+        const fail = failures.get(common)!;
+        fail(new Error('Lost watch'));
+        await fake.settle();
+
+        expect(events.at(-1)?.status.live).toBe(false);
+        expect(events.at(-1)?.status.files.map((file) => file.path)).toEqual(['tracked.txt']);
+        expect(changed).toEqual([{ cwd: tree }]);
+        expect(fake.openOn(common)).toHaveLength(0);
+        expect(fake.on(tree)).toBe(original);
+        expect(fake.pending).toBe(0);
+
+        expect((await watcher.status(tree)).live).toBe(true);
+        fail(new Error('Late error from the old handle'));
+        expect(fake.openOn(common)).toHaveLength(1);
+        expect(fake.on(tree)).toBe(original);
+        expect(fake.pending).toBe(0);
+    });
+
+    test('an error as soon as a watcher opens cannot start a cycle of status runs', async () => {
+        unsubscribe();
+        watcher = watcherWith(0, {
+            schedule: fake.schedule,
+            watch(path, options, listener) {
+                const directory = fake.watch(path, options, listener);
+
+                return { on: (_event, fail) => fail(new Error('No more descriptors')), close: () => directory.close() };
+            }
+        });
+
+        await watcher.watch('c1', repo);
+        expect((await watcher.status(repo)).live).toBe(false);
+        await fake.settle();
+        expect(fake.pending).toBe(0);
+        expect(fake.openOn(repo)).toHaveLength(0);
+        expect(runs).toBeLessThanOrEqual(2);
+    });
+
+    test('retrying a missing common directory keeps the worktree watcher and its pending changes', async () => {
+        const tree = join(root, 'tree');
+        const common = join(repo, '.git');
+        await gitIn(repo, ['worktree', 'add', '--quiet', '-b', 'side', tree]);
+        const watch = fake.watch;
+
+        const failing = spyOn(fake, 'watch').mockImplementation((path, options, listener) => {
+            if (path === common) {
+                throw new Error('No more descriptors');
+            }
+
+            return watch(path, options, listener);
+        });
+
+        try {
+            await watcher.watch('c1', tree);
+            const original = fake.on(tree);
+            const reading = Promise.withResolvers<void>();
+            const release = Promise.withResolvers<void>();
+
+            hold = () => {
+                hold = null;
+                reading.resolve();
+
+                return release.promise;
+            };
+
+            const status = watcher.status(tree);
+            await reading.promise;
+            original.emit('tracked.txt');
+            release.resolve();
+
+            expect((await status).live).toBe(false);
+            expect(fake.pending).toBe(1);
+            await fake.settle();
+            expect(changed).toEqual([{ cwd: tree, changedPaths: [join(tree, 'tracked.txt')] }]);
+            expect(fake.on(tree)).toBe(original);
+        } finally {
+            failing.mockRestore();
+        }
+
+        expect((await watcher.status(tree)).live).toBe(true);
+        expect(fake.openOn(common)).toHaveLength(1);
+        expect(fake.watchers.filter((directory) => directory.path === tree)).toHaveLength(1);
     });
 
     test('two watches of one checkout asked at once keep one watcher', async () => {

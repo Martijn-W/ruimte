@@ -29,6 +29,58 @@ beforeEach(() => {
 });
 
 describe('SharedWatch', () => {
+    test('a failed platform watch notifies current subscribers and a new request restores the remaining ones', async () => {
+        const failures: Array<(error: Error) => void> = [];
+
+        const shared = new SharedWatch({
+            platform: 'darwin',
+            seams: {
+                schedule: fake.schedule,
+                watch(path, options, listener) {
+                    const watcher = fake.watch(path, options, listener);
+
+                    return { on: (_event, fail) => failures.push(fail), close: () => watcher.close() };
+                }
+            }
+        });
+
+        const missed: string[] = [];
+        const nested = join(root, 'src');
+        const changes = heard();
+        const tree = shared.watch(root, { recursive: true }, changes.listener);
+        const closed = shared.watch(root, { recursive: true }, () => undefined);
+        const git = shared.watch(nested, { recursive: true }, () => undefined);
+        closed.on('error', () => missed.push('closed'));
+        closed.close();
+
+        git.on('error', (error) => {
+            missed.push(error.message);
+            git.close();
+        });
+
+        tree.on('error', () => missed.push('tree'));
+        failures[0]!(new Error('lost'));
+
+        expect(missed).toEqual(['tree', 'lost']);
+        expect(fake.openOn(root)).toHaveLength(0);
+        expect(fake.pending).toBe(0);
+
+        const files = heard();
+        const retry = shared.watch(nested, { recursive: true }, files.listener);
+        failures[0]!(new Error('late'));
+        fake.on(root).emit(join('src', 'a.ts'));
+        await fake.settle();
+
+        expect(missed).toEqual(['tree', 'lost']);
+        expect(changes.names).toEqual([join('src', 'a.ts')]);
+        expect(files.names).toEqual(['a.ts']);
+        expect(fake.watchers).toHaveLength(2);
+
+        tree.close();
+        retry.close();
+        expect(fake.openOn(root)).toHaveLength(0);
+    });
+
     test('watches of one folder share one platform watcher, which closes with the last of them', () => {
         const shared = sharedOn('darwin');
         const first = heard();

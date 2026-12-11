@@ -35,7 +35,7 @@ interface RootWatch {
     layout: GitLayout | null;
     /* The refs the last status named, null before the first one. */
     refs: ReadonlySet<string> | null;
-    watchers: DirectoryWatcher[];
+    watchers: Map<string, DirectoryWatcher>;
     touched: Set<string>;
     settle: Settled;
     /* What was last published, so an unchanged status is not sent again. */
@@ -106,7 +106,11 @@ export class GitStatusWatcher {
         if (root === null) {
             return { ...noRepository(), live: false };
         }
+
+        // Retry a failed directory before the read so a change during it still reaches the next burst.
+        this.recover(root);
         const status = await this.run(root);
+
         return { ...status, root: await rootAsAsked(cwd, root) };
     }
 
@@ -204,7 +208,7 @@ export class GitStatusWatcher {
             dirs: layout !== null && !layout.commonDir.startsWith(root + sep) ? [root, layout.commonDir] : [root],
             layout,
             refs: null,
-            watchers: [],
+            watchers: new Map(),
             touched: new Set(),
             settle: settled(this.seams, SETTLE_MS, () => this.flush(watch)),
             fingerprint: null,
@@ -279,11 +283,11 @@ export class GitStatusWatcher {
         const read = await this.read(root);
         if (this.now() - started > SLOW_STATUS_MS) {
             this.degrade(root);
-        } else {
+        } else if (this.degraded.delete(root)) {
             this.recover(root);
         }
         const watch = this.roots.get(root);
-        const live = read.root !== null && this.isLive(root) && (watch === undefined || watch.watchers.length === watch.dirs.length);
+        const live = read.root !== null && this.isLive(root) && (watch === undefined || watch.watchers.size === watch.dirs.length);
         const status = { ...read, live };
 
         if (watch === undefined) {
@@ -339,17 +343,19 @@ export class GitStatusWatcher {
     }
 
     private recover(root: string): void {
-        this.degraded.delete(root);
         const watch = this.roots.get(root);
-        if (watch !== undefined && watch.watchers.length !== watch.dirs.length && this.isLive(root)) {
-            GitStatusWatcher.stop(watch);
+
+        if (watch !== undefined && watch.watchers.size !== watch.dirs.length && this.isLive(root)) {
             this.open(watch);
         }
     }
 
     private open(watch: RootWatch): void {
+        // A linked worktree may still report changes while the common directory is unavailable.
         for (const dir of watch.dirs) {
-            this.attach(watch, dir);
+            if (!watch.watchers.has(dir)) {
+                this.attach(watch, dir);
+            }
         }
     }
 
@@ -357,6 +363,10 @@ export class GitStatusWatcher {
         let watcher: DirectoryWatcher;
         try {
             watcher = this.seams.watch(dir, { recursive: supportsRecursive(this.platform) }, (_event, filename) => {
+                if (watch.watchers.get(dir) !== watcher) {
+                    return;
+                }
+
                 const name = typeof filename === 'string' ? filename : null;
                 // A platform that reports no name could have touched anything under the directory.
                 watch.touched.add(name === null ? dir : join(dir, name));
@@ -366,8 +376,20 @@ export class GitStatusWatcher {
             // A directory that cannot be watched leaves the panel on its refresh button.
             return;
         }
-        watcher.on('error', () => undefined);
-        watch.watchers.push(watcher);
+
+        watch.watchers.set(dir, watcher);
+
+        watcher.on('error', () => {
+            if (watch.watchers.get(dir) !== watcher) {
+                return;
+            }
+
+            watch.watchers.delete(dir);
+            watcher.close();
+            // A lost stream could have missed any path. Refresh once, leaving retries to a client request.
+            watch.touched.add(watch.root);
+            watch.settle.nudge();
+        });
     }
 
     private async flush(watch: RootWatch): Promise<void> {
@@ -403,9 +425,10 @@ export class GitStatusWatcher {
 
     private static stop(watch: RootWatch): void {
         watch.settle.stop();
-        for (const watcher of watch.watchers) {
+
+        for (const [dir, watcher] of watch.watchers) {
+            watch.watchers.delete(dir);
             watcher.close();
         }
-        watch.watchers.length = 0;
     }
 }
