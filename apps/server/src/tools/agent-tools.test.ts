@@ -27,13 +27,18 @@ afterEach(async () => {
 
 describe('agent model selection', () => {
     const codexModel = (alias: string): string => {
-        const model = fx.host().starts.provider('codex').catalog.resolveModel(alias);
+        // Published and linked catalogs can have different current versions of the same family.
+        const model = fx
+            .host()
+            .starts.provider('codex')
+            .catalog.list()
+            .find((entry) => !entry.legacy && entry.slug.endsWith(`-${alias}`));
 
-        if (model === null) {
+        if (!model) {
             throw new Error(`The Codex catalog has no model for ${alias}`);
         }
 
-        return model;
+        return model.slug;
     };
 
     test('a model alias selects that model with its defaults, and effort beside it sets the effort', async () => {

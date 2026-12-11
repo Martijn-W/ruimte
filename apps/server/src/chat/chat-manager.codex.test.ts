@@ -170,11 +170,11 @@ describe('ChatManager with Codex', () => {
     });
 
     test('finds image support on a later model page and tolerates older metadata without modalities', async () => {
-        const initial = await open('chat-paged');
+        await open('chat-paged', { selection: { model: 'gpt-6-astra', options: {} } });
 
         modelPage = (params) =>
             params.cursor === 'next'
-                ? { data: [{ model: initial.selection.model, inputModalities: ['text'] }], nextCursor: null }
+                ? { data: [{ model: 'gpt-6-astra', inputModalities: ['text'] }], nextCursor: null }
                 : { data: [{ model: 'other', inputModalities: ['text', 'image'] }], nextCursor: 'next' };
 
         const rejected = () => recorder.ofKind('note').some((note) => note.text.includes('does not support image input'));
@@ -184,11 +184,12 @@ describe('ChatManager with Codex', () => {
         expect(rejected()).toBe(true);
         expect(turnInputs()).toHaveLength(0);
 
-        const changed = manager.core.configure({ chatId: 'chat-paged', selection: { model: 'sol', options: {} } });
-        modelPage = () => ({ data: [{ model: changed.selection.model }], nextCursor: null });
+        manager.core.configure({ chatId: 'chat-paged', selection: { model: 'gpt-6.1-sol', options: {} } });
+        modelPage = () => ({ data: [{ model: 'gpt-6.1-sol' }], nextCursor: null });
         await manager.core.send('chat-paged', 'Look', {}, [png]);
         await recorder.untilIdle();
 
+        expect(recorder.info?.model).toContain('gpt-6.1-sol');
         expect(turnInputs()[0]!.at(-1)?.type).toBe('localImage');
     });
 
