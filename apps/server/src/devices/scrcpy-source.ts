@@ -92,38 +92,9 @@ export class ScrcpySource implements DeviceSource {
         if (this.session !== null) {
             throw new DeviceError('device-helper-running', 'The Android screen is already streaming');
         }
-        const local = await this.serverPath();
-        const scid = Math.floor(Math.random() * 0x7fffffff)
-            .toString(16)
-            .padStart(8, '0');
-        // Every session pushes its own copy, since the server deletes the file it was started from.
-        const remote = `/data/local/tmp/ruimte-scrcpy-${scid}.jar`;
-        await this.adb(['push', local, remote]);
-        const port = Number.parseInt((await this.adb(['forward', 'tcp:0', `localabstract:scrcpy_${scid}`])).stdout.trim(), 10);
-        if (!Number.isInteger(port) || port <= 0) {
-            throw new DeviceError('scrcpy-failed', 'adb did not name the port it forwarded');
-        }
-        const serverProcess = this.host.spawn([
-            'shell',
-            `CLASSPATH=${remote}`,
-            'app_process',
-            '/',
-            'com.genymobile.scrcpy.Server',
-            SCRCPY_PROTOCOL_VERSION,
-            `scid=${scid}`,
-            'log_level=warn',
-            'tunnel_forward=true',
-            'audio=false',
-            'control=true',
-            'cleanup=true',
-            'video_codec=h264',
-            'send_device_meta=false',
-            'clipboard_autosync=false'
-        ]);
-        let settleFirstFrame = (): void => undefined;
-        const firstFrame = new Promise<void>((resolve) => {
-            settleFirstFrame = resolve;
-        });
+
+        const { serverProcess, port } = await this.launch();
+        const { promise: firstFrame, resolve: settleFirstFrame } = Promise.withResolvers<void>();
         const session: Session = {
             serverProcess,
             port,
@@ -140,6 +111,10 @@ export class ScrcpySource implements DeviceSource {
         this.session = session;
         const reader = new ScrcpyVideoReader({ dummyByte: true });
         const onVideo = (bytes: Uint8Array): void => {
+            if (session.ended) {
+                return;
+            }
+
             let frames;
             try {
                 frames = reader.push(bytes);
@@ -155,7 +130,8 @@ export class ScrcpySource implements DeviceSource {
             }
         };
         try {
-            session.video = await this.connectVideo(session, onVideo);
+            session.video = this.connected(session, await this.connectVideo(session, onVideo));
+            void serverProcess.exited.then(() => this.end(session));
             const messages = new ScrcpyDeviceMessageReader();
             const onControl = (bytes: Uint8Array): void => {
                 let received;
@@ -173,12 +149,12 @@ export class ScrcpySource implements DeviceSource {
                     }
                 }
             };
-            session.control = await this.host.connect(port, { data: onControl, close: () => void this.end(session) });
+            const control = await this.host.connect(port, { data: onControl, close: () => void this.end(session) });
+            session.control = this.connected(session, control);
         } catch (error) {
             await this.end(session);
             throw error;
         }
-        void serverProcess.exited.then(() => this.end(session));
     }
 
     async stop(): Promise<void> {
@@ -242,21 +218,25 @@ export class ScrcpySource implements DeviceSource {
     /* The text of the device clipboard; empty when the server sends none in time, which it does for an empty clipboard. */
     async readClipboard(): Promise<string> {
         const session = this.controlled();
-        let settle: (text: string | null) => void = () => undefined;
-        const read = new Promise<string | null>((resolve) => {
-            settle = resolve;
-        });
+        const { promise: read, resolve: settle } = Promise.withResolvers<string | null>();
         session.clipboardReads.push(settle);
-        session.control.write(encodeGetClipboard());
-        const text = await Promise.race([read, this.host.sleep(CLIPBOARD_READ_TIMEOUT_MS).then(() => '')]);
-        const waiting = session.clipboardReads.indexOf(settle);
-        if (waiting >= 0) {
-            session.clipboardReads.splice(waiting, 1);
+
+        try {
+            session.control.write(encodeGetClipboard());
+            const text = await Promise.race([read, this.host.sleep(CLIPBOARD_READ_TIMEOUT_MS).then(() => '')]);
+
+            if (text === null) {
+                throw new DeviceError('device-not-streaming', 'The Android screen closed before the clipboard was read');
+            }
+
+            return text;
+        } finally {
+            const waiting = session.clipboardReads.indexOf(settle);
+
+            if (waiting >= 0) {
+                session.clipboardReads.splice(waiting, 1);
+            }
         }
-        if (text === null) {
-            throw new DeviceError('device-not-streaming', 'The Android screen closed before the clipboard was read');
-        }
-        return text;
     }
 
     /* Waits for the server's acknowledgement, which it sends once the clipboard is set and, for a paste, the paste key is on its way. */
@@ -289,6 +269,70 @@ export class ScrcpySource implements DeviceSource {
             throw new DeviceError('device-not-streaming', 'Open the device stream before sending input');
         }
         return session as Session & { control: ScrcpyConnection };
+    }
+
+    private async launch(): Promise<Pick<Session, 'serverProcess' | 'port'>> {
+        const local = await this.serverPath();
+        const scid = Math.floor(Math.random() * 0x7fffffff)
+            .toString(16)
+            .padStart(8, '0');
+        // Every session pushes its own copy, since the server deletes the file it was started from.
+        const remote = `/data/local/tmp/ruimte-scrcpy-${scid}.jar`;
+        await this.adb(['push', local, remote]);
+        let port: number | null = null;
+
+        try {
+            const forwarded = Number((await this.adb(['forward', 'tcp:0', `localabstract:scrcpy_${scid}`])).stdout.trim());
+
+            if (!Number.isInteger(forwarded) || forwarded <= 0 || forwarded > 65535) {
+                throw new DeviceError('scrcpy-failed', 'adb did not name the port it forwarded');
+            }
+
+            port = forwarded;
+            const serverProcess = this.host.spawn([
+                'shell',
+                `CLASSPATH=${remote}`,
+                'app_process',
+                '/',
+                'com.genymobile.scrcpy.Server',
+                SCRCPY_PROTOCOL_VERSION,
+                `scid=${scid}`,
+                'log_level=warn',
+                'tunnel_forward=true',
+                'audio=false',
+                'control=true',
+                'cleanup=true',
+                'video_codec=h264',
+                'send_device_meta=false',
+                'clipboard_autosync=false'
+            ]);
+
+            return { serverProcess, port };
+        } catch (error) {
+            if (port !== null) {
+                await this.removeForward(port);
+            }
+
+            // Only a server that started can remove its own temporary copy.
+            await bestEffort('remove scrcpy server', this.adb(['shell', 'rm', '-f', remote]));
+
+            throw error;
+        }
+    }
+
+    private removeForward(port: number): Promise<void> {
+        return bestEffort('remove adb forward', this.adb(['forward', '--remove', `tcp:${port}`]));
+    }
+
+    private connected(session: Session, connection: ScrcpyConnection): ScrcpyConnection {
+        // The socket's close callback can run before connect hands its handle back.
+        if (session.ended) {
+            connection.close();
+
+            throw new DeviceError('scrcpy-failed', 'The Android screen disconnected while opening');
+        }
+
+        return connection;
     }
 
     /*
@@ -349,7 +393,7 @@ export class ScrcpySource implements DeviceSource {
         session.video?.close();
         session.control?.close();
         session.serverProcess.kill();
-        await bestEffort('host.adb', this.host.adb(['forward', '--remove', `tcp:${session.port}`]));
+        await this.removeForward(session.port);
     }
 
     private async adb(arguments_: string[]): Promise<CommandResult> {
