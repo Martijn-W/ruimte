@@ -557,6 +557,25 @@ describe('LinkTransport', () => {
         expect(links).toHaveLength(1);
     });
 
+    test('dispose ends even an unbounded request without waiting for a close event', async () => {
+        const { transport, links } = setup();
+        await tick();
+        const link = links[0]!;
+        open(link);
+
+        link.close = () => {
+            link.closed = true;
+        };
+
+        const reply = transport.request('usage.refreshLimits', {});
+        transport.dispose();
+
+        expect(transport.status).toBe('closed');
+        expect(link.closed).toBe(true);
+        await expect(reply).rejects.toMatchObject({ code: 'disconnected' });
+        await expect(transport.request('session.list', {})).rejects.toMatchObject({ code: 'not-connected' });
+    });
+
     describe('reconnect jitter', () => {
         function jittered(random: () => number) {
             const links: FakeLink[] = [];
@@ -610,6 +629,22 @@ describe('LinkTransport', () => {
             );
             return { transport, links, problems };
         }
+
+        test.each(['dispose', 'reconnect'] as const)('%s cancels the protocol timer and ignores a late refusal', async (action) => {
+            const { transport, links, problems } = reported();
+            await tick();
+            const link = links[0]!;
+            link.events.open();
+            transport[action]();
+
+            expect(jest.getTimerCount()).toBe(0);
+
+            link.events.message(JSON.stringify({ id: 'protocol', ok: false }));
+
+            expect(problems).toEqual([]);
+
+            transport.dispose();
+        });
 
         test('a link that drops while open and stays down, with its close code, and not one this transport closed itself', async () => {
             const { transport, links, problems } = reported();

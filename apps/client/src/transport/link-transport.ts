@@ -140,7 +140,7 @@ interface Pending {
 export class LinkTransport implements PooledTransport {
     private link: Link | null = null;
     // Which link the events belong to; a link that was replaced may still report, and nobody listens to it.
-    private linkToken: object | null = null;
+    private linkToken: { stopGateTimer(): void } | null = null;
     private currentConnection: ConnectionState = { status: 'connecting', attempts: 0, retryAt: null, failure: null };
     private readonly statusHandlers = new Set<(status: TransportStatus) => void>();
     private readonly eventHandlers = new Map<EventType, Set<(payload: never) => void>>();
@@ -214,15 +214,12 @@ export class LinkTransport implements PooledTransport {
         this.generation += 1;
         this.setConnection({ attempts: 0, retryAt: null, failure: null });
         this.stopReconnectTimer();
-        const link = this.link;
-        // Let go of the link before closing it, so the next attempt never waits on a close event the old link may not send.
-        this.link = null;
-        this.linkToken = null;
-        if (link) {
-            link.close();
+
+        if (this.link) {
             this.log.info('Reconnecting to the machine');
-            this.rejectPending('disconnected', i18next.t('machines:connection.closedBeforeAnswer'));
         }
+
+        this.releaseLink();
         this.meter.reconnecting('switch');
         this.connect();
     }
@@ -258,7 +255,18 @@ export class LinkTransport implements PooledTransport {
         this.generation += 1;
         this.stopReconnectTimer();
         this.stopDropTimer();
-        this.link?.close();
+        this.releaseLink();
+        this.setConnection({ status: 'closed', retryAt: null, relayed: false, signaled: null, endpointInfo: undefined });
+    }
+
+    // Some links never report a close, which would leave requests without a timeout pending forever.
+    private releaseLink(): void {
+        const link = this.link;
+        this.link = null;
+        this.linkToken?.stopGateTimer();
+        this.linkToken = null;
+        this.rejectPending('disconnected', i18next.t('machines:connection.closedBeforeAnswer'));
+        link?.close();
     }
 
     /* The first drop of a run of failed reconnects is the one reported, once the grace passed without a link. */
@@ -337,8 +345,6 @@ export class LinkTransport implements PooledTransport {
     }
 
     private open(url: string): void {
-        const token = {};
-        this.linkToken = token;
         let link: Link | null = null;
         let signaled: SignalRoute | null = null;
         // The path as the link last said it, which can change while the protocol check is still out.
@@ -354,6 +360,10 @@ export class LinkTransport implements PooledTransport {
                 gateTimer = null;
             }
         };
+
+        const token = { stopGateTimer };
+        this.linkToken = token;
+
         const gate = protocolGate({
             send: (data) => link?.send(data),
             open: (features, info, degraded) => {
@@ -399,7 +409,11 @@ export class LinkTransport implements PooledTransport {
                     this.setConnection({ relayed });
                 }
             },
-            message: (data) => gate.received(data),
+            message: (data) => {
+                if (this.linkToken === token) {
+                    gate.received(data);
+                }
+            },
             close: (failure, code) => {
                 stopGateTimer();
                 if (this.linkToken !== token) {
@@ -432,12 +446,13 @@ export class LinkTransport implements PooledTransport {
             }
         };
         const askGate = (): void => {
-            gate.opened();
             gateTimer = setTimeout(() => {
                 failedBecause = 'timeout';
                 events.close(i18next.t('machines:connection.noAnswer', { seconds: Math.round(this.gateTimeoutMs / 1000) }));
                 link?.close();
             }, this.gateTimeoutMs);
+
+            gate.opened();
         };
         try {
             link = this.openLink(url, events);
