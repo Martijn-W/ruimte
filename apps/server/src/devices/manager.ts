@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { isAbsolute } from 'node:path';
 import {
     deviceMatches,
+    DeviceUnavailableSchema,
     type DeviceAction,
     type DeviceInfo,
     type DeviceInput,
@@ -154,9 +155,14 @@ export class DeviceManager {
             if (result.status === 'fulfilled') {
                 return [];
             }
+
             const error = this.sourceError(result.reason);
-            return [{ platform: backends[index]!.platform, code: error.code, message: error.message }];
+            // A tool can write pages to stderr. Its diagnostics must fit beside the devices that answered.
+            const message = error.message.slice(0, DeviceUnavailableSchema.shape.message.maxLength ?? undefined);
+
+            return [{ platform: backends[index]!.platform, code: error.code, message }];
         });
+
         return {
             devices: devices.sort((left, right) => left.name.localeCompare(right.name) || left.runtime.localeCompare(right.runtime)),
             unavailable
