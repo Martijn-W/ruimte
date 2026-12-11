@@ -19,7 +19,8 @@ export function createDocumentContentSlice({
             const views = kept.views;
             const state = get();
             // A view deleted since the local state was written has nothing left to stand for.
-            const viewLocal = Object.fromEntries(Object.entries(local?.views ?? {}).filter(([viewId]) => views.some((view) => view.id === viewId)));
+            const viewIds = new Set(views.map((view) => view.id));
+            const viewLocal = Object.fromEntries(Object.entries(local?.views ?? {}).filter(([viewId]) => viewIds.has(viewId)));
             // The loose views on screen stay through a reload; a project that opens brings its own with its panels.
             const standing = state.reloading ? looseIdsOf(state) : loose.keys;
             const stored = local ?? { activeViewId: null, layout: undefined };
