@@ -1,6 +1,6 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ChatProvider } from '@adecore/agents/providers';
-import type { ModelSelection } from '@ruimte/contracts';
+import type { ModelInfo, ModelSelection } from '@ruimte/contracts';
 import { z } from 'zod';
 
 export const modelFlag = z.string().trim().min(1, 'model needs a model id').optional();
@@ -10,11 +10,9 @@ export const effortFlag = z.string().trim().min(1, 'effort needs a reasoning eff
 /* The refusals of `selectionForOpening` that are about the effort and not the model, so a team names the field. */
 export const EFFORT_REFUSALS: ReadonlySet<string> = new Set(['effort-needs-chat', 'no-effort', 'unknown-choice']);
 
-function effortOf(provider: ChatProvider, slug: string): { choices: string[]; defaultChoice: string } | null {
-    const option = provider.catalog
-        .list()
-        .find((model) => model.slug === slug)
-        ?.options.find((candidate) => candidate.id === 'effort');
+function effortOf(model: ModelInfo | undefined): { choices: string[]; defaultChoice: string } | null {
+    const option = model?.options.find((candidate) => candidate.id === 'effort');
+
     if (option === undefined || option.type !== 'select') {
         return null;
     }
@@ -23,7 +21,8 @@ function effortOf(provider: ChatProvider, slug: string): { choices: string[]; de
 
 /* `normalize` would quietly swap an effort the model lacks for its default, so it is refused first. */
 function requireEffort(provider: ChatProvider, slug: string, effort: string): void {
-    const offered = effortOf(provider, slug);
+    const offered = effortOf(provider.catalog.list().find((model) => model.slug === slug));
+
     if (offered === null) {
         throw new ToolRefusal('no-effort', `${slug} takes no reasoning effort; leave out the effort`, modelLines(provider));
     }
@@ -35,7 +34,8 @@ function requireEffort(provider: ChatProvider, slug: string, effort: string): vo
 export function modelLines(provider: ChatProvider): string[] {
     return provider.catalog.list().map((model) => {
         const line = `model\t${provider.kind}\t${model.slug}\t${model.name}`;
-        const effort = effortOf(provider, model.slug);
+        const effort = effortOf(model);
+
         return effort === null ? line : `${line}\teffort ${effort.choices.join(', ')}, default ${effort.defaultChoice}`;
     });
 }
