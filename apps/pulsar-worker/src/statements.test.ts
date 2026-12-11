@@ -143,6 +143,22 @@ describe('a machine id on two accounts', () => {
 });
 
 describe('machine storage', () => {
+    test('a manual registration after an automatic refusal cannot change its reason', async () => {
+        await signIn('owner');
+        const signed = { id: 'studio', name: 'Studio', icon: null, brokerUrl: null, publicKey: newPair().publicKey };
+        sqlite.query('INSERT INTO removed_machine (account_id, machine_id, removed_at) VALUES (?, ?, ?)').run('owner', signed.id, NOW);
+        const automatic = d1(sqlite);
+        automatic.batch = async <T>(statements: Parameters<typeof automatic.batch>[0]) => {
+            const result = await env.DB.batch<T>(statements);
+            expect('machine' in (await storeMachine(env.DB, 'owner', signed, true, NOW))).toBe(true);
+            return result;
+        };
+
+        const result = await storeMachine(automatic, 'owner', signed, false, NOW);
+        expect('response' in result && (await errorCode(result.response))).toBe('removed');
+        expect(sqlite.query('SELECT id FROM machine').all()).toEqual([{ id: signed.id }]);
+    });
+
     test('an automatic registration cannot undo a removal already committed when the write starts', async () => {
         await signIn('owner');
         const signed = { id: 'studio', name: 'Studio', icon: null, brokerUrl: null, publicKey: newPair().publicKey };

@@ -145,17 +145,18 @@ export async function storeMachine(
              AND EXISTS (SELECT 1 FROM machine WHERE account_id = ?1 AND id = ?2 AND public_key = ?3)`
         )
         .bind(accountId, machine.id, machine.publicKey);
-    const [upserted] = await db.batch(clearsRemoval ? [upsert, clearRemoval] : [upsert]);
+    // A later manual registration can clear a removal before we report why this write failed.
+    const refusal = db
+        .prepare(
+            `SELECT EXISTS (SELECT 1 FROM removed_machine WHERE account_id = ?1 AND machine_id = ?2) AS removed,
+                    EXISTS (SELECT 1 FROM machine WHERE public_key = ?3 AND account_id != ?1) AS taken
+             WHERE NOT EXISTS (SELECT 1 FROM machine WHERE account_id = ?1 AND id = ?2 AND public_key = ?3)`
+        )
+        .bind(accountId, machine.id, machine.publicKey);
+    const [upserted, refused] = await db.batch(clearsRemoval ? [upsert, refusal, clearRemoval] : [upsert, refusal]);
     const row = (upserted?.results ?? [])[0] as MachineRow | undefined;
     if (!row) {
-        // Only which refusal to name; the insert above already decided.
-        const reason = await db
-            .prepare(
-                `SELECT EXISTS (SELECT 1 FROM removed_machine WHERE account_id = ?1 AND machine_id = ?2) AS removed,
-                        EXISTS (SELECT 1 FROM machine WHERE public_key = ?3 AND account_id != ?1) AS taken`
-            )
-            .bind(accountId, machine.id, machine.publicKey)
-            .first<{ removed: number; taken: number }>();
+        const reason = refused?.results[0] as { removed: number; taken: number } | undefined;
 
         if (!clearsRemoval && reason?.removed) {
             return { response: failure('removed', 'This machine was taken off the account; add it again from its row') };
