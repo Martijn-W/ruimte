@@ -35,6 +35,11 @@ function reassemble(pieces: string[], maxChars = Number.MAX_SAFE_INTEGER): strin
 }
 
 describe('splitFrame', () => {
+    test.each([0, 1, 1.5, NaN])('rejects a piece size of %s before starting a split', (size) => {
+        expect(() => splitFrame('💡', size)).toThrow(RangeError);
+        expect(() => splitBinaryFrame(Uint8Array.of(42), size)).toThrow(RangeError);
+    });
+
     test('a small frame is one piece', () => {
         expect(splitFrame('{"id":"1"}')).toEqual(['={"id":"1"}']);
     });
@@ -59,6 +64,14 @@ describe('splitFrame', () => {
 });
 
 describe('FrameAssembler', () => {
+    test('a missing marker discards the unfinished frame', () => {
+        const assembler = new FrameAssembler();
+
+        expect(assembler.push('+first', 10).kind).toBe('partial');
+        expect(assembler.push('?', 10).kind).toBe('invalid');
+        expect(assembler.push('=next', 10)).toEqual({ kind: 'frame', frame: 'next' });
+    });
+
     test('a frame past the limit is invalid and the next one starts clean', () => {
         const assembler = new FrameAssembler();
         expect(assembler.push('+aaaa', 6).kind).toBe('partial');
@@ -95,6 +108,14 @@ test('a proof is either a key signature or a secret proof, nothing else', () => 
 });
 
 describe('binary pieces', () => {
+    test('a wrong marker discards the unfinished frame', () => {
+        const assembler = new BinaryFrameAssembler();
+
+        expect(assembler.push(Uint8Array.of(1, 23), 10).kind).toBe('partial');
+        expect(assembler.push(Uint8Array.of(3), 10).kind).toBe('invalid');
+        expect(assembler.push(Uint8Array.of(2, 45), 10)).toEqual({ kind: 'frame', frame: Uint8Array.of(45) });
+    });
+
     const reassembleBinary = (pieces: Uint8Array[], maxBytes = Number.MAX_SAFE_INTEGER): Uint8Array[] => {
         const assembler = new BinaryFrameAssembler();
         return pieces.flatMap((piece) => {
