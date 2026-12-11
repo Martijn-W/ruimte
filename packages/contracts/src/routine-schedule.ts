@@ -146,6 +146,22 @@ function dayTimes(repeat: Repeat, year: number, month: number, day: number, time
     if (clocks.length === 0) {
         return [];
     }
+
+    if (clocks.length > 1) {
+        // Time zone transitions are more than a day apart. Check the full range zonedTime probes
+        // so a skipped or repeated hour still takes the individual conversions.
+        const midnight = Date.UTC(year, month - 1, day);
+        const offset = offsetAt(midnight - DAY_MS, timeZone);
+
+        if (
+            offsetAt(midnight, timeZone) === offset &&
+            offsetAt(midnight + DAY_MS, timeZone) === offset &&
+            offsetAt(midnight + 2 * DAY_MS, timeZone) === offset
+        ) {
+            return clocks.map((minutes) => midnight - offset + minutes * MINUTE_MS);
+        }
+    }
+
     const times = new Set(clocks.map((minutes) => zonedTime(year, month, day, Math.floor(minutes / 60), minutes % 60, timeZone)));
     return [...times].sort((left, right) => left - right);
 }
