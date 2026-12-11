@@ -20,50 +20,55 @@ export interface StartupDeps {
  * page reads of its storage has to be moved before it loads, and the local secret waits for the proof.
  */
 export async function startApp(deps: StartupDeps): Promise<void> {
-    if (!deps.localMachine) {
-        await startWithoutMachine(deps);
-        return;
-    }
     let stopped = false;
-    const machine = deps.startMachine().then(
-        (started) => {
-            if (!started) {
-                stopped = true;
-                deps.quit();
-            }
-            return started;
-        },
-        (e: unknown) => {
-            stopped = true;
-            deps.fail(e instanceof Error ? e.message : 'The background service did not start');
-            deps.quit();
+
+    // Both the windows and the machine can fail while the other is still starting.
+    const stop = (message?: string): false => {
+        if (stopped) {
             return false;
         }
-    );
-    if (deps.smoke) {
-        if (await machine) {
-            deps.machineReady();
-            await deps.smoke();
-            deps.quit();
+
+        stopped = true;
+
+        if (message !== undefined) {
+            deps.fail(message);
         }
-        return;
-    }
-    if ((await openWindows(deps, () => stopped)) && (await machine)) {
-        deps.machineReady();
-    }
-}
 
-async function startWithoutMachine(deps: StartupDeps): Promise<void> {
-    if (deps.smoke) {
-        await deps.smoke();
         deps.quit();
-        return;
+
+        return false;
+    };
+
+    try {
+        const machine = deps.localMachine
+            ? deps.startMachine().then(
+                  (started) => started || stop(),
+                  (error: unknown) => stop(error instanceof Error ? error.message : 'The background service did not start')
+              )
+            : null;
+
+        if (!deps.smoke) {
+            await openWindows(deps, () => stopped);
+        }
+
+        if (machine !== null) {
+            if (!(await machine)) {
+                return;
+            }
+
+            deps.machineReady();
+        }
+
+        if (deps.smoke) {
+            await deps.smoke();
+            stop();
+        }
+    } catch (error) {
+        stop(error instanceof Error ? error.message : 'Ruimte could not start');
     }
-    await openWindows(deps, () => false);
 }
 
-/* False when the machine stopped the start while the storage moved. */
-async function openWindows(deps: StartupDeps, stopped: () => boolean): Promise<boolean> {
+async function openWindows(deps: StartupDeps, stopped: () => boolean): Promise<void> {
     const closeStorageMove = await deps.moveStorage();
     try {
         if (!stopped()) {
@@ -73,11 +78,10 @@ async function openWindows(deps: StartupDeps, stopped: () => boolean): Promise<b
         // Only now: the last window closing quits the app on Linux.
         closeStorageMove();
     }
-    if (stopped()) {
-        return false;
+
+    if (!stopped()) {
+        deps.startUpdater();
     }
-    deps.startUpdater();
-    return true;
 }
 
 interface SecretGate {

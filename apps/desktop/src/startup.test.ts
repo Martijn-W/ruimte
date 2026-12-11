@@ -70,8 +70,33 @@ describe('startApp', () => {
         machine.resolve(true);
         storage.resolve(() => events.push('close storage move'));
 
-        await expect(run).rejects.toThrow('Restore failed');
-        expect(events).toEqual(['start machine', 'move storage', 'close storage move']);
+        await run;
+        expect(events).toEqual(['start machine', 'move storage', 'close storage move', 'fail: Restore failed', 'quit']);
+    });
+
+    test('a later machine failure does not report or quit twice after a failed restore', async () => {
+        const { events, machine, storage, run, deps } = setup();
+
+        deps.restoreWindows = () => {
+            throw new Error('Restore failed');
+        };
+
+        storage.resolve(() => events.push('close storage move'));
+        await run;
+        machine.reject(new Error('Machine failed'));
+        await settle();
+
+        expect(events).toEqual(['start machine', 'move storage', 'close storage move', 'fail: Restore failed', 'quit']);
+    });
+
+    test('a late storage failure does not report or quit twice after a machine failure', async () => {
+        const { events, machine, storage, run } = setup();
+        machine.reject(new Error('Machine failed'));
+        await settle();
+        storage.reject(new Error('Storage failed'));
+        await run;
+
+        expect(events).toEqual(['start machine', 'move storage', 'fail: Machine failed', 'quit']);
     });
 
     test('the smoke run opens its window once the machine is ready, and moves nothing', async () => {
@@ -90,6 +115,19 @@ describe('startApp', () => {
 });
 
 describe('startApp without a machine', () => {
+    test('a failed restore closes the hidden storage window, reports the error and quits', async () => {
+        const { events, storage, run, deps } = setup({ localMachine: false });
+
+        deps.restoreWindows = () => {
+            throw new Error('Restore failed');
+        };
+
+        storage.resolve(() => events.push('close storage move'));
+        await run;
+
+        expect(events).toEqual(['move storage', 'close storage move', 'fail: Restore failed', 'quit']);
+    });
+
     test('moves the storage, restores the windows and starts the updater, and starts no machine', async () => {
         const { events, storage, run } = setup({ localMachine: false });
         storage.resolve(() => events.push('close storage move'));
