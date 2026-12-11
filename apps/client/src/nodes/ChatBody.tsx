@@ -62,6 +62,12 @@ export function ChatBody({
     const switched = useRef<Promise<void>>(Promise.resolve());
     const { trail } = useSubagentTrail(id);
     const shown = trail.at(-1);
+    // A hidden Activity still renders its children. Only a thread seen before has a draft or scroll position to preserve.
+    const [hasShownThread, setHasShownThread] = useState(visible);
+
+    if (visible && !hasShownThread) {
+        setHasShownThread(true);
+    }
 
     useEffect(() => {
         // Taken once, so a node that leaves after the window moved to another machine still detaches from its own.
@@ -168,34 +174,36 @@ export function ChatBody({
                     wrap={(row) => <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-border px-2 py-1">{row}</div>}
                 />
                 <OutputChatContext value={id}>
-                    <Activity mode={visible ? 'visible' : 'hidden'}>
-                        <LazyBoundary fallback={<div className="grow" />}>
-                            <Timeline
-                                chatId={id}
-                                composer={
-                                    composer && (
-                                        <div className="relative">
-                                            {accessories !== undefined && <ChatViewAccessory id={id} />}
-                                            <SlotRow
-                                                place="composer"
-                                                words
-                                                context={() => ({ chat: { id }, node: nodeInfoOf(id) })}
-                                                wrap={(row) => <div className="flex flex-wrap items-center gap-1 px-2 pb-1">{row}</div>}
-                                            />
-                                            <ChatOnCanvasContext value={onCanvas}>{composer}</ChatOnCanvasContext>
-                                        </div>
-                                    )
-                                }
-                                overlay={
-                                    shown && (
-                                        <ErrorBoundary key={shown.toolUseId} label={t('chat.conversationFailed')} resetKeys={[shown.toolUseId]}>
-                                            <SubagentTimeline chatId={id} toolUseId={shown.toolUseId} />
-                                        </ErrorBoundary>
-                                    )
-                                }
-                            />
-                        </LazyBoundary>
-                    </Activity>
+                    {hasShownThread && (
+                        <Activity mode={visible ? 'visible' : 'hidden'}>
+                            <LazyBoundary fallback={<div className="grow" />}>
+                                <Timeline
+                                    chatId={id}
+                                    composer={
+                                        composer && (
+                                            <div className="relative">
+                                                {accessories !== undefined && <ChatViewAccessory id={id} />}
+                                                <SlotRow
+                                                    place="composer"
+                                                    words
+                                                    context={() => ({ chat: { id }, node: nodeInfoOf(id) })}
+                                                    wrap={(row) => <div className="flex flex-wrap items-center gap-1 px-2 pb-1">{row}</div>}
+                                                />
+                                                <ChatOnCanvasContext value={onCanvas}>{composer}</ChatOnCanvasContext>
+                                            </div>
+                                        )
+                                    }
+                                    overlay={
+                                        shown && (
+                                            <ErrorBoundary key={shown.toolUseId} label={t('chat.conversationFailed')} resetKeys={[shown.toolUseId]}>
+                                                <SubagentTimeline chatId={id} toolUseId={shown.toolUseId} />
+                                            </ErrorBoundary>
+                                        )
+                                    }
+                                />
+                            </LazyBoundary>
+                        </Activity>
+                    )}
                     {!visible && (
                         <div className="flex min-h-0 w-full grow items-center justify-center gap-2 px-4 text-text-faint" aria-hidden="true">
                             <Icon icon={MessageSquare} size={20} />

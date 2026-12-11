@@ -173,6 +173,31 @@ afterEach(async () => {
     });
 });
 
+test('a chat outside the opening viewport attaches but builds its thread only on first sight', async () => {
+    const far = { ...CHAT, id: 'later', x: 10000 };
+    const state = canvasOfNode(CHAT.id)!.getState();
+
+    await act(async () =>
+        state.applyExternal({
+            nodes: [far],
+            texts: [],
+            edges: [],
+            removed: { nodes: [], texts: [], edges: [] },
+            order: [...state.order, far.id],
+            layouts: null
+        })
+    );
+    await advance(1000);
+    expect(machine.requests('chat.attach').some((request) => request.chatId === far.id)).toBe(true);
+    expect(frame(far.id).querySelectorAll('.chat-scroll')).toHaveLength(0);
+
+    await camera(1, -10000);
+    await advance(1000);
+    expect(frame(far.id).textContent).toContain('Original answer');
+    expect(frame(far.id).querySelectorAll('.chat-scroll')).toHaveLength(1);
+    expect(machine.requests('chat.attach').filter((request) => request.chatId === far.id)).toHaveLength(1);
+});
+
 test('a small chat pauses its surface after the grace period without detaching and restores the latest answer and draft', async () => {
     await act(async () => composer().dispatch(composer().state.replaceSelection('Unsent draft'), { userEvent: 'input.type' }));
     const scroller = frame(CHAT.id).querySelector<HTMLElement>('.chat-scroll')!;

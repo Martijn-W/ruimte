@@ -37,12 +37,12 @@ export function useHeldWhileVisible(visible: boolean): boolean {
         setHeld(true);
     }
     useEffect(() => {
-        if (visible) {
+        if (visible || !held) {
             return;
         }
         const timer = window.setTimeout(() => setHeld(false), OFFSCREEN_GRACE_MS);
         return () => window.clearTimeout(timer);
-    }, [visible]);
+    }, [visible, held]);
     return visible || held;
 }
 
