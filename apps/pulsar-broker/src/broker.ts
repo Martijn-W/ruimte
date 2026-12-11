@@ -15,7 +15,7 @@ import { noTurn, type TurnProvider } from './turn.ts';
 
 /* What the broker needs of a socket, so the rules can be tested without one. */
 export interface PeerSocket {
-    send(frame: string): void;
+    send(frame: string): boolean;
     close(code: number, reason: string): void;
     ping(): void;
 }
@@ -273,12 +273,15 @@ export class Broker {
         }
         const target = this.announced.get(frame.to);
         // A machine talks to clients and a client to machines; anything else is a key that is not there for this sender.
-        if (!target || target.role === peer.role) {
+        const reachable = target && target.role !== peer.role;
+
+        if (!reachable || !this.send(target, { type: 'relayed', from: peer.publicKey, envelope, signature: frame.signature })) {
             this.meter.relayed('not-connected');
-            this.send(peer, { type: 'error', code: 'not-connected', message: 'Nobody with that key is connected', id: frame.id });
+            const message = reachable ? 'The connection service could not reach that peer' : 'Nobody with that key is connected';
+            this.send(peer, { type: 'error', code: 'not-connected', message, id: frame.id });
+
             return;
         }
-        this.send(target, { type: 'relayed', from: peer.publicKey, envelope, signature: frame.signature });
         this.send(peer, { type: 'delivered', id: frame.id });
         this.meter.relayed('delivered');
     }
@@ -379,11 +382,12 @@ export class Broker {
         }
     }
 
-    private send(peer: Peer, frame: BrokerServerFrame): void {
+    private send(peer: Peer, frame: BrokerServerFrame): boolean {
         try {
-            peer.socket.send(JSON.stringify(frame));
+            return peer.socket.send(JSON.stringify(frame));
         } catch {
             // A socket that is already going away takes nothing; its close handler cleans up.
+            return false;
         }
     }
 

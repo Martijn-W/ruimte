@@ -49,9 +49,11 @@ class FakeSocket implements PeerSocket {
     closed: number | null = null;
     onFrame: ((frame: string) => void) | null = null;
 
-    send(frame: string): void {
+    send(frame: string): boolean {
         this.sent.push(JSON.parse(frame) as BrokerServerFrame);
         this.onFrame?.(frame);
+
+        return true;
     }
 
     close(code: number): void {
@@ -182,6 +184,28 @@ describe('the broker between peers', () => {
         await settle();
         expect(framesOf(client.state, 'error')).toEqual([expect.objectContaining({ code: 'not-connected', id })]);
         expect(broker.counts.machines).toBe(0);
+    });
+
+    test('a relay is not acknowledged when the target socket drops it or throws', async () => {
+        const broker = newBroker();
+        const machine = connect(broker, 'machine', newKey());
+        const client = connect(broker, 'client', newKey());
+        await settle();
+        machine.socket.send = () => false;
+        const dropped = await client.peer.relay(machine.key.publicKey, offer);
+
+        machine.socket.send = () => {
+            throw new Error('Socket closed');
+        };
+
+        const closed = await client.peer.relay(machine.key.publicKey, offer);
+        await settle();
+
+        expect(framesOf(client.state, 'delivered')).toEqual([]);
+        expect(framesOf(client.state, 'error')).toEqual([
+            expect.objectContaining({ code: 'not-connected', id: dropped }),
+            expect.objectContaining({ code: 'not-connected', id: closed })
+        ]);
     });
 
     test('a relay to a key nobody announced is refused with the id it was about', async () => {
