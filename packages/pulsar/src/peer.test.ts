@@ -58,6 +58,30 @@ describe('BrokerPeer', () => {
         expect(signed[1]).toBe(signalMessage(key, otherKey, envelope));
     });
 
+    test('a late signature cannot send a proof after the peer failed', async () => {
+        const { peer, sent, log } = setup();
+        peer.start();
+        const proof = peer.receive(JSON.stringify({ type: 'challenge', broker: 'broker.example.com', nonce }));
+
+        await peer.receive('invalid');
+        await proof;
+
+        expect(log.failed).toHaveLength(1);
+        expect(sent).toHaveLength(1);
+    });
+
+    test('a pending relay returns no id and sends nothing after failure', async () => {
+        const { peer, sent } = setup();
+
+        await ready(peer);
+        const relay = peer.relay(otherKey, { connectionId: 'attempt-1', signal: { kind: 'close', reason: 'done' } });
+
+        await peer.receive('invalid');
+
+        expect(await relay).toBeNull();
+        expect(sent).toHaveLength(2);
+    });
+
     test('a challenge for another host is a failure, and nothing is signed for it', async () => {
         const { peer, signed, log } = setup('127.0.0.1:4400');
         peer.start();
