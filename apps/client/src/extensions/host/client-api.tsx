@@ -1884,9 +1884,7 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                 attempt('canvas.group', () => {
                     const store = canvasInFront();
 
-                    store.select(nodes.map((node) => node.id));
-
-                    const groupId = store.groupSelection();
+                    const groupId = store.groupSelection(nodes.map((node) => node.id));
 
                     if (groupId === null) {
                         throw new Refused('refused', 'These nodes make no group on the canvas in front');

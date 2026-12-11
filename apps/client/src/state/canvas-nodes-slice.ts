@@ -182,9 +182,10 @@ export function createCanvasNodesSlice(
             }));
             return id;
         },
-        groupSelection() {
+        groupSelection(ids) {
             const { nodes, texts, lines, selection } = get();
-            const framed = selection.map((id) => nodes[id]).filter((node): node is CanvasNode => Boolean(node) && node!.kind !== 'group');
+            const membersToGroup = ids ?? selection;
+            const framed = membersToGroup.map((id) => nodes[id]).filter((node): node is CanvasNode => Boolean(node) && node!.kind !== 'group');
             // The same frame the daemon's `node group` action draws, so the two ways to group cannot drift.
             const frame = groupFrame(framed);
             if (!frame) {
@@ -192,13 +193,13 @@ export function createCanvasNodesSlice(
             }
             const id = nextId('group');
             // What a selected group holds stays in it, and that group comes along as a member.
-            const carried = new Set(selection.flatMap((selected) => [...carriedByGroups(nodes, texts, [selected], lines)]));
+            const carried = new Set(membersToGroup.flatMap((selected) => [...carriedByGroups(nodes, texts, [selected], lines)]));
             const inFrame = (selected: string): boolean => {
                 const at = anchorOf(selected, { nodes, texts, lines });
                 return at !== null && contains(frame, at);
             };
 
-            const members = selection.filter((selected) => !carried.has(selected) && inFrame(selected));
+            const members = membersToGroup.filter((selected) => !carried.has(selected) && inFrame(selected));
             let placed = {
                 nodes: { ...nodes, [id]: withMemberIds({ id, kind: 'group', title: DEFAULT_TITLES.group, ...frame } as CanvasNode, []) },
                 texts,
