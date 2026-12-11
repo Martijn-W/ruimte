@@ -24,8 +24,8 @@ function onScreen(text: string): boolean {
     return document.body.textContent?.includes(text) === true;
 }
 
-function agentOpens(viewId: string): void {
-    act(() => machine.emit('project.showView', { projectId: 'project-atlas', viewId, by: 'term-1' }));
+async function agentOpens(viewId: string): Promise<void> {
+    await act(async () => machine.emit('project.showView', { projectId: 'project-atlas', viewId, by: 'term-1' }));
 }
 
 beforeEach(async () => {
@@ -49,7 +49,7 @@ afterEach(async () => {
 describe('a view an agent opens', () => {
     test('with switching on, the window shows it and a toast leads back', async () => {
         useSettings.setState({ agentsShowViews: true });
-        agentOpens('board');
+        await agentOpens('board');
         await until(() => onScreen('An agent showed Board where you were working'));
         expect(useDocument.getState().activeViewId).toBe('board');
 
@@ -61,7 +61,7 @@ describe('a view an agent opens', () => {
 
     test('with switching off, nothing moves and the toast offers to go there', async () => {
         useSettings.setState({ agentsShowViews: false });
-        agentOpens('board');
+        await agentOpens('board');
         await until(() => onScreen('An agent asked you to look at Board'));
         expect(useDocument.getState().activeViewId).toBe('main');
 

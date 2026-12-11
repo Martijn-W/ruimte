@@ -36,12 +36,12 @@ async function start(prepare?: (fake: FakeMachine) => void): Promise<void> {
     workspace = await openFakeWorkspace(machine, { views: [MAIN] }, { activeViewId: MAIN.id, views: {} });
     page = mount();
     await page.renderApp();
-    act(() => useUi.getState().setSettings({ open: true, section: 'providers' } as never));
+    await act(async () => useUi.getState().setSettings({ open: true, section: 'providers' } as never));
     await until(() => document.querySelector('[role="dialog"]') !== null);
 }
 
 afterEach(async () => {
-    act(() => useUi.getState().setSettings({ open: false, section: 'appearance', target: null }));
+    await act(async () => useUi.getState().setSettings({ open: false, section: 'appearance', target: null }));
     await page.unmount();
     workspace.close();
 });

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 import { LOCAL_ENDPOINT_ID, useEndpoints } from '@/state/endpoints';
 import { useServers } from '@/state/server';
 import { clickOn, mount, until } from '../../testing/dom';
@@ -46,11 +47,13 @@ beforeEach(() => {
     disconnect = connectFakeMachine(machine, 'machine-w');
 });
 
-afterEach(() => {
-    disconnect();
-    useEndpoints.getState().setActive(LOCAL_ENDPOINT_ID);
-    useEndpoints.getState().remove('machine-w');
-    useServers.getState().forget('machine-w');
+afterEach(async () => {
+    await act(async () => {
+        disconnect();
+        useEndpoints.getState().setActive(LOCAL_ENDPOINT_ID);
+        useEndpoints.getState().remove('machine-w');
+        useServers.getState().forget('machine-w');
+    });
 });
 
 describe('the folder picker of a Windows machine', () => {

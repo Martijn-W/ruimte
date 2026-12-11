@@ -9,6 +9,32 @@ import './test-scope';
 GlobalRegistrator.register({ url: 'http://localhost/', width: 1280, height: 800 });
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// The highlighter unpacks its grammar engine with Response.bytes, which happy-dom 21 lacks.
+const response = Response.prototype as { bytes?: () => Promise<Uint8Array> };
+if (response.bytes === undefined) {
+    response.bytes = async function (this: Response) {
+        return new Uint8Array(await this.arrayBuffer());
+    };
+}
+
+// Each idle turn follows the work that queued it. Without this, prefetch falls back to a
+// wall-clock timer and lazy components from one test can land in the middle of the next.
+let nextIdleId = 0;
+const idle = new Set<number>();
+globalThis.requestIdleCallback = (callback) => {
+    const id = ++nextIdleId;
+    idle.add(id);
+    queueMicrotask(() => {
+        if (idle.delete(id)) {
+            callback({ didTimeout: false, timeRemaining: () => 50 });
+        }
+    });
+    return id;
+};
+globalThis.cancelIdleCallback = (id) => {
+    idle.delete(id);
+};
+
 // happy-dom 21 fires selectionchange inside Selection.collapse(), reentering CodeMirror mid-update.
 // Deliver one change after the edits. happy-dom also calls dispatchEvent for each propagation phase.
 const dispatch = document.dispatchEvent.bind(document);

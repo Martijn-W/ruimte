@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import type { ComponentType } from 'react';
+import { act, type ComponentType } from 'react';
 import { runAction } from '@/extensions/action-runs';
 import type { LoadedExtension } from '@/extensions/host/client-api';
 import { useHostDialog } from '@/extensions/host/host-dialog-state';
@@ -75,7 +75,7 @@ describe('poc-workspace', () => {
         mounted = mount();
         await mounted.render(<HostOverlays />);
 
-        const pending = runAction(action('overlay'), baseContext(), 'test');
+        const { pending } = await act(async () => ({ pending: runAction(action('overlay'), baseContext(), 'test') }));
 
         await until(() => document.body.textContent?.includes('Which one?') ?? false);
 

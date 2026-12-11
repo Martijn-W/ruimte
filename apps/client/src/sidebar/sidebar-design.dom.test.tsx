@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ProjectView } from '@ruimte/contracts';
+import { chatInfoOf } from '../../testing/chat-info';
 import { mount, until, type Mounted } from '../../testing/dom';
 import { FakeMachine } from '../../testing/fake-machine';
 import { openFakeWorkspace, type FakeWorkspace } from '../../testing/fake-workspace';
@@ -23,7 +24,9 @@ function row(id: string): HTMLElement | null {
 
 beforeEach(async () => {
     machine = new FakeMachine();
-    machine.answer('chat.list', () => ({ chats: [{ chatId: 'review', status: 'needs-you' }] }) as never);
+    const review = chatInfoOf('review', { status: 'needs-you' });
+    machine.answer('chat.list', () => ({ chats: [review] }));
+    machine.answer('chat.attach', ({ chatId }) => ({ info: chatId === review.chatId ? review : chatInfoOf(chatId), items: [], seq: 0 }));
     workspace = await openFakeWorkspace(machine, { views: [DESIGN] }, { activeViewId: DESIGN.id, views: {} });
     page = mount();
 });

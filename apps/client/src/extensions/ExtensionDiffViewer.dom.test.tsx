@@ -36,8 +36,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-    removeViewer();
     await page.unmount();
+    removeViewer();
     workspace.close();
 });
 

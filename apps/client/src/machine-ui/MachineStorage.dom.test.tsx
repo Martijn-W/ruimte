@@ -114,7 +114,7 @@ describe('the Storage pane', () => {
 
     test('a machine that does not keep Output asks for an update and is never asked', async () => {
         const all = Object.keys(REQUEST_SCHEMAS) as RequestType[];
-        machine.answersOnly(all.filter((type) => !type.startsWith('artifact.')));
+        await act(async () => machine.answersOnly(all.filter((type) => !type.startsWith('artifact.'))));
         await openStorage();
         await until(() => everything().includes('Update Fake machine to use Output.'));
         expect(machine.requests('artifact.storage')).toHaveLength(0);

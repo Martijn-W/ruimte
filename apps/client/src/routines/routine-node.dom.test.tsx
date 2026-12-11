@@ -210,10 +210,10 @@ describe('beside a routine node', () => {
         machine.answer('chat.attach', ({ chatId }) => ({ info: chatInfoOf(chatId), items: THREAD, seq: THREAD.length }) as never);
     });
 
-    afterEach(() => {
+    afterEach(async () => {
         restoreLayout();
         // The switch is held for the window as well as in storage, so one test's never reaches the next.
-        setRunsHidden('main', 'node-1', false);
+        await act(async () => setRunsHidden('main', 'node-1', false));
     });
 
     function cards(): HTMLElement[] {
@@ -452,7 +452,7 @@ describe('beside a routine node', () => {
             });
             expect(liveCanvas('main')).toMatchObject({ selection: [], navigationId: null, bodyFocusId: null });
         } finally {
-            useSettings.getState().update({ canvasMinimap: false });
+            await act(async () => useSettings.getState().update({ canvasMinimap: false }));
         }
     });
 

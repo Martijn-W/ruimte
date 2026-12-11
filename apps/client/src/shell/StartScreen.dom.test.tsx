@@ -82,6 +82,7 @@ describe('the start screen of an app that runs no machine', () => {
             expect(button('Open folder')?.disabled).toBe(false);
             expect(text()).not.toContain('from this app');
         } finally {
+            await page.unmount();
             release();
         }
     });

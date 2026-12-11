@@ -314,6 +314,7 @@ describe('the Cloudflare card', () => {
         await until(() => everything().includes('cloudflared not installed'));
         expect(everything()).toContain('2 clients active lately');
         expect(buttonWithText('Install')).toBeNull();
+        await page.unmount();
         stop();
         usePickedMachineState.setState({ id: null });
     });
@@ -807,7 +808,7 @@ describe('a bearer', () => {
         await clickOn(buttonWithText('Create'));
         await until(() => machine.requests('credential.create').length === 2);
         expect(machine.requests('credential.create')[1]).toMatchObject({ grant: { projects: ['p-shop', 'p-site', 'p-chats'] } });
-        useProjectList.setState({ projects: [] });
+        await act(async () => useProjectList.setState({ projects: [] }));
     });
 });
 
@@ -888,6 +889,7 @@ describe('the use of a credential', () => {
         clients = 1;
         await act(async () => other.emit('tunnel.changed', {}));
         await until(() => everything().includes('1 client active lately'));
+        await page.unmount();
         stop();
         usePickedMachineState.setState({ id: null });
     });

@@ -48,8 +48,8 @@ test('draws the hint while the model thinks and the keys that take the suggestio
     await act(async () => {
         unmountProgress?.();
         unmountReady?.();
+        language.dispose();
+        project.dispose();
     });
-    language.dispose();
-    project.dispose();
     host.remove();
 });

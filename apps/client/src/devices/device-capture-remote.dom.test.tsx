@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { REQUEST_SCHEMAS, type RequestType } from '@ruimte/contracts';
+import { act } from 'react';
 import { swapPeerLinker } from '@/clients/project/peer-linker';
 import { useDocument } from '@/state/document';
 import { LOCAL_ENDPOINT_ID, useEndpoints } from '@/state/endpoints';
@@ -67,7 +68,7 @@ describe('a screenshot of a device on another machine', () => {
     });
 
     test('is refused with a reason when the machine of the project cannot keep it', async () => {
-        here.answersOnly((Object.keys(REQUEST_SCHEMAS) as RequestType[]).filter((type) => type !== 'device.importCapture'));
+        await act(async () => here.answersOnly((Object.keys(REQUEST_SCHEMAS) as RequestType[]).filter((type) => type !== 'device.importCapture')));
 
         await clickOn(button('Place screenshot on canvas'));
         await until(() => document.body.textContent?.includes('cannot keep a screenshot from another machine') === true);

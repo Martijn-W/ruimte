@@ -45,10 +45,11 @@ test('the first action of a window that starts in a project runs in the turn it 
     expect(show).not.toBeNull();
 
     // No turn waited between the click and the look: the canvas is in front and the chat is on it.
-    act(() => show?.click());
-
-    expect(useDocument.getState().activeViewId).toBe(MAIN.id);
-    expect(mainNodeIds()).toContain(NOTES.id);
+    await act(async () => {
+        show?.click();
+        expect(useDocument.getState().activeViewId).toBe(MAIN.id);
+        expect(mainNodeIds()).toContain(NOTES.id);
+    });
 });
 
 test('a chat shown on a canvas that is on screen beside it keeps running on the machine', async () => {
@@ -73,7 +74,7 @@ test('a chat shown on a canvas that is on screen beside it keeps running on the 
     await until(() => page.host.querySelector(`[data-sidebar-row="view:${NOTES.id}"]`) !== null);
     const stopLifecycle = startSessionLifecycle();
 
-    act(() => {
+    await act(async () => {
         useDocument.getState().putOnCanvas(NOTES.id, MAIN.id);
     });
     stopLifecycle();

@@ -81,10 +81,10 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    await page.unmount();
     stopWatching();
     stopTasks();
     useTasks.getState().forget(WORKSPACE);
-    await page.unmount();
     workspace.close();
     disconnectThere();
     useEndpoints.getState().setActive(LOCAL_ENDPOINT_ID);

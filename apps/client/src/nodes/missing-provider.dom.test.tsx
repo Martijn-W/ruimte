@@ -51,9 +51,9 @@ async function open(views: unknown[], activeViewId: string, grok: ProviderInfo =
 }
 
 afterEach(async () => {
+    await page.unmount();
     // The store outlives the page, and the next file would open on these settings.
     useUi.getState().setSettings({ open: false, section: 'appearance', target: null });
-    await page.unmount();
     workspace.close();
 });
 

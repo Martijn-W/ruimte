@@ -64,9 +64,9 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+    await page.unmount();
     // The store outlives the page, and the next file would open on this form.
     useTemplateRequest.getState().setRequest(null);
-    await page.unmount();
     workspace.close();
 });
 
