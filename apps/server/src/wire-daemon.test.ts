@@ -15,8 +15,11 @@ describe('wireDaemon', () => {
         const wired = await wireDaemon({ runtime: testRuntime(home), launcher: 'standalone', seams, shutdown: async () => undefined });
 
         try {
-            await wired.bundles.agents.sessions.create({ sessionId: 'term-1', cols: 80, rows: 24, cwd: home });
+            // The user's default shell may be zsh, which opens a real editor socket even with a fake PTY.
+            await wired.bundles.agents.sessions.create({ sessionId: 'term-1', cols: 80, rows: 24, shell: '/bin/sh', cwd: home });
+
             expect(seams.fakes.adapter.spawned).toHaveLength(1);
+            expect(seams.fakes.adapter.forSession('term-1').options.env.RUIMTE_EDITOR_SOCKET).toBeUndefined();
 
             // The one list of areas answers requests, and the host of the agent tools is the one the bundles hold.
             const frames: unknown[] = [];
