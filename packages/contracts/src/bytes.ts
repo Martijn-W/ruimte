@@ -45,7 +45,7 @@ export const BYTES_CHUNK_MAX = 256 * 1024;
 // The largest bundle either end writes or serves; a checkout that needs more goes through its remote.
 export const BUNDLE_MAX_BYTES = 256 * 1024 * 1024;
 
-// What a client loads whole into memory as one blob. The daemon serves a file of any size, piece by piece.
+// The default for whole reads and the cap on unpacking one archive entry. A file can be served in pieces at any size.
 export const BYTES_READ_MAX_BYTES = 32 * 1024 * 1024;
 
 // The largest 3D model an agent attaches to its chat, which a client loads whole to draw it.
@@ -107,6 +107,9 @@ export function blobTypeFor(mime: string): string {
 }
 
 const COMPRESSIBLE_MIME = new Set([
+    // Mesh coordinates and indices repeat. A piece of embedded texture only goes deflated if it shrinks.
+    'model/gltf-binary',
+    'model/stl',
     'image/svg+xml',
     'application/json',
     'application/javascript',

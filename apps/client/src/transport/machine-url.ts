@@ -1,5 +1,5 @@
 import { imageForDisplay } from '@adecore/agents-react/images';
-import { BYTES_READ_MAX_BYTES, CHAT_MODEL_MAX_BYTES, type ByteResource } from '@ruimte/contracts';
+import type { ByteResource } from '@ruimte/contracts';
 import i18next from 'i18next';
 import { useEffect, useState } from 'react';
 import { endpointById, useEndpoints } from '@/state/endpoints';
@@ -7,7 +7,7 @@ import { transportFor } from '@/transport';
 import { credentialFor } from '@/transport-api/credentials';
 import { readPiece } from '../transport-api/piece';
 import { BlobCache, type BlobLease, type BlobState } from './blob-cache';
-import { fileTooLarge, readResource } from './byte-transfer';
+import { fileTooLarge, previewByteLimit, readResource, readResourceBuffer } from './byte-transfer';
 import { bytesStreamUrl } from './bytes-stream';
 import { bytesWorkerReady } from './bytes-worker-host';
 import { useEndpointConnection } from './status';
@@ -95,7 +95,8 @@ function wireResourceOf(resource: MachineResource): ByteResource {
 export async function readMachineFile(
     endpointId: string,
     file: { path: string; mtime: number; size: number; entry?: string },
-    maxBytes: number
+    maxBytes: number,
+    signal?: AbortSignal
 ): Promise<ArrayBuffer> {
     if (endpointById(endpointId)?.direct === true || file.entry !== undefined) {
         const transport = transportFor(endpointId);
@@ -103,14 +104,13 @@ export async function readMachineFile(
             throw new Error(i18next.t('machines:connection.unknownMachine'));
         }
         const resource: ByteResource = file.entry === undefined ? { kind: 'file', path: file.path } : { kind: 'file', path: file.path, entry: file.entry };
-        const blob = await readResource((piece) => readPiece(transport, piece), resource, { maxBytes });
-        return blob.arrayBuffer();
+        return readResourceBuffer((piece) => readPiece(transport, piece), resource, { maxBytes, signal });
     }
     const url = httpUrlFor(endpointId, { kind: 'file', ...file });
     if (url === null) {
         throw new Error(i18next.t('machines:connection.unknownMachine'));
     }
-    const response = await fetch(url);
+    const response = await fetch(url, { signal });
     if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
     }
@@ -125,6 +125,8 @@ async function boundedBody(response: Response, maxBytes: number): Promise<ArrayB
         throw fileTooLarge(declared, maxBytes);
     }
 
+    // The local file route normally gives the exact length. Keep only the destination and the current chunk.
+    const target = Number.isSafeInteger(declared) && declared > 0 && !response.headers.has('content-encoding') ? new Uint8Array(declared) : null;
     const reader = response.body?.getReader();
     const parts: Uint8Array[] = [];
     let total = 0;
@@ -135,7 +137,21 @@ async function boundedBody(response: Response, maxBytes: number): Promise<ArrayB
             void reader?.cancel();
             throw fileTooLarge(total, maxBytes);
         }
-        parts.push(chunk.value);
+        if (target === null) {
+            parts.push(chunk.value);
+        } else if (total <= target.length) {
+            target.set(chunk.value, total - chunk.value.byteLength);
+        } else {
+            void reader?.cancel();
+            throw new Error(i18next.t('machines:file.changed'));
+        }
+    }
+
+    if (target !== null) {
+        if (total !== target.length) {
+            throw new Error(i18next.t('machines:file.changed'));
+        }
+        return target.buffer;
     }
 
     const body = new Uint8Array(total);
@@ -197,9 +213,8 @@ export function useMachineUrl(resource: MachineResource | null, endpointId?: str
             return;
         }
         const payload = JSON.parse(wire) as ByteResource;
-        // An attachment may be a model an agent attached, which is larger than any other blob read whole.
-        const maxBytes = payload.kind === 'attachment' ? CHAT_MODEL_MAX_BYTES : BYTES_READ_MAX_BYTES;
-        const lease = cache.acquire(key, async () => {
+        const maxBytes = previewByteLimit(payload);
+        const load = async (signal: AbortSignal) => {
             if (!pieced) {
                 const url = http;
 
@@ -207,7 +222,7 @@ export function useMachineUrl(resource: MachineResource | null, endpointId?: str
                     throw new Error(i18next.t('machines:connection.unknownMachine'));
                 }
 
-                const response = await fetch(url);
+                const response = await fetch(url, { signal });
 
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
@@ -222,10 +237,11 @@ export function useMachineUrl(resource: MachineResource | null, endpointId?: str
             if (!transport) {
                 return Promise.reject(new Error(i18next.t('machines:connection.unknownMachine')));
             }
-            const blob = await readResource((piece) => readPiece(transport, piece), payload, { maxBytes });
+            const blob = await readResource((piece) => readPiece(transport, piece), payload, { maxBytes, signal });
 
             return imageForDisplay(blob);
-        });
+        };
+        const lease = cache.acquire(key, load, { cancelWhenUnused: payload.kind === 'file' || payload.kind === 'artifact' });
         const update = (): void => setHeld({ key, lease, state: lease.current() });
         update();
         const unsubscribe = lease.subscribe(update);

@@ -90,7 +90,9 @@ describe('isCompressibleMime', () => {
         'application/ld+json',
         'application/problem+json',
         'application/rss+xml',
-        'model/gltf+json'
+        'model/gltf+json',
+        'model/gltf-binary',
+        'model/stl'
     ])('treats %s as compressible', (mime) => {
         expect(isCompressibleMime(mime)).toBe(true);
     });
@@ -110,7 +112,6 @@ describe('isCompressibleMime', () => {
         'application/gzip',
         'application/octet-stream',
         'application/x-git-bundle',
-        'model/gltf-binary',
         'model/vnd.usdz+zip',
         '',
         '   ',

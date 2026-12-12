@@ -87,7 +87,9 @@ export function useFileRead(path: string): { state: FileRead; retry(): void } {
                 if (read.kind !== 'too-large') {
                     return read;
                 }
-                const fetched = await readLargeText(endpointId, path, read, large.current?.path === path ? large.current.read : null);
+                const fetched = await readLargeText(endpointId, path, read, large.current?.path === path ? large.current.read : null, {
+                    signal: released.signal
+                });
                 if (fetched.kind === 'text') {
                     large.current = { path, read: fetched };
                 }

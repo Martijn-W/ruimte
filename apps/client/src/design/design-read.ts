@@ -55,7 +55,7 @@ export async function designFoldersOnDisk(endpointId: string, projectFolder: str
 export async function readDesignText(endpointId: string, folder: string, file: string): Promise<FsReadText> {
     const path = `${folder}/${file}`;
     const first = await machineTransport(endpointId).request('fs.read', { path });
-    const read = first.kind === 'too-large' ? await readLargeText(endpointId, path, first, null, DESIGN_PAGE_MAX_BYTES) : first;
+    const read = first.kind === 'too-large' ? await readLargeText(endpointId, path, first, null, { limit: DESIGN_PAGE_MAX_BYTES }) : first;
 
     if (read.kind === 'too-large') {
         throw new Error(pageFailureText({ kind: 'too-large', name: file, size: read.size, limit: DESIGN_PAGE_MAX_BYTES }));

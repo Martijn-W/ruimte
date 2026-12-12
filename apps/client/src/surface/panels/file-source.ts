@@ -1,7 +1,7 @@
 import type { ByteResource } from '@ruimte/contracts';
 import { useEndpointId } from '@/state/current-endpoint';
 import { readPiece } from '@/transport-api/piece';
-import { readResource } from '@/transport/byte-transfer';
+import { fileTooLarge, previewByteLimit, readResourceBuffer } from '@/transport/byte-transfer';
 import { machineTransport } from '@/transport/index';
 import { readMachineFile, type MachineResource } from '@/transport/machine-url';
 
@@ -58,15 +58,24 @@ export function wireResourceOf(source: FileSource): ByteResource {
 }
 
 /* A source's bytes whole, for a renderer that reads them rather than draws them from a URL. */
-export async function readSourceBytes(endpointId: string, source: FileSource, read: { mtime: number; size: number }, maxBytes: number): Promise<ArrayBuffer> {
+export async function readSourceBytes(
+    endpointId: string,
+    source: FileSource,
+    read: { mtime: number; size: number },
+    signal?: AbortSignal
+): Promise<ArrayBuffer> {
+    const resource = wireResourceOf(source);
+    const maxBytes = previewByteLimit(resource);
+    if (read.size > maxBytes) {
+        throw fileTooLarge(read.size, maxBytes);
+    }
     if (source.kind === 'artifact') {
         const transport = machineTransport(endpointId);
-        const blob = await readResource((piece) => readPiece(transport, piece), wireResourceOf(source), { maxBytes });
-        return blob.arrayBuffer();
+        return readResourceBuffer((piece) => readPiece(transport, piece), resource, { maxBytes, signal });
     }
     const file =
         source.kind === 'file'
             ? { path: source.path, mtime: read.mtime, size: read.size }
             : { path: source.path, mtime: source.archiveMtime, size: source.archiveSize, entry: source.entry };
-    return readMachineFile(endpointId, file, maxBytes);
+    return readMachineFile(endpointId, file, maxBytes, signal);
 }

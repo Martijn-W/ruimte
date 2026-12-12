@@ -651,13 +651,13 @@ export class LinkTransport implements PooledTransport {
         const { encoding, ...header } = reply.result;
 
         if (encoding === undefined) {
-            entry.resolve({ ...header, bytes: reply.bytes } satisfies BytesPiece);
+            entry.resolve({ ...header, bytes: reply.bytes, binary: true } satisfies BytesPiece);
             return;
         }
 
         void inflateRaw(reply.bytes, entry.pieceBytes).then(
             (bytes) => {
-                entry.resolve({ ...header, bytes } satisfies BytesPiece);
+                entry.resolve({ ...header, bytes, binary: true } satisfies BytesPiece);
             },
             () => {
                 this.reportUnread({ kind: 'bad-reply', request: entry.type });

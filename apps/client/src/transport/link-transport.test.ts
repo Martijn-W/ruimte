@@ -81,7 +81,7 @@ describe('LinkTransport', () => {
         const frame = JSON.parse(links[0]!.sent[0]!) as { id: string; type: string; payload: { binary?: boolean; acceptEncoding?: string } };
         expect(frame).toMatchObject({ type: 'bytes.read', payload: { binary: true, acceptEncoding: 'deflate-raw' } });
         links[0]!.events.message(encodeBytesReply(frame.id, piece, new Uint8Array([7, 8, 9])));
-        expect(await read).toEqual({ ...piece, bytes: new Uint8Array([7, 8, 9]) });
+        expect(await read).toEqual({ ...piece, bytes: new Uint8Array([7, 8, 9]), binary: true });
     });
 
     test('readBytes omits acceptEncoding when DecompressionStream is unavailable', async () => {
@@ -98,7 +98,7 @@ describe('LinkTransport', () => {
             expect(frame.payload.binary).toBe(true);
             expect(frame.payload.acceptEncoding).toBeUndefined();
             links[0]!.events.message(encodeBytesReply(frame.id, piece, new Uint8Array([7, 8, 9])));
-            expect(await read).toEqual({ ...piece, bytes: new Uint8Array([7, 8, 9]) });
+            expect(await read).toEqual({ ...piece, bytes: new Uint8Array([7, 8, 9]), binary: true });
         } finally {
             globalThis.DecompressionStream = original;
         }
@@ -118,7 +118,7 @@ describe('LinkTransport', () => {
         links[0]!.events.message(encodeBytesReply(id, { ...htmlPiece, encoding: 'deflate-raw' }, deflated));
 
         const resolved = await read;
-        expect(resolved).toEqual({ ...htmlPiece, bytes: raw });
+        expect(resolved).toEqual({ ...htmlPiece, bytes: raw, binary: true });
         expect('encoding' in resolved).toBe(false);
     });
 

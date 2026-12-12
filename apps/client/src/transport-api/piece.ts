@@ -12,6 +12,8 @@ export function decodeBase64(data: string): Uint8Array<ArrayBuffer> {
 
 export interface BytesPiece extends BytesReadHeader {
     bytes: Uint8Array<ArrayBuffer>;
+    /* A binary reply leaves room for more pieces on the same connection than base64 does. */
+    binary?: true;
 }
 
 /* A piece as a binary reply where the transport reads those, and as base64 in JSON everywhere else. */
