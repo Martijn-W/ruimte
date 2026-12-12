@@ -10,7 +10,7 @@ public struct BrokerPeer {
         case refused(JSONValue)
         case delivered(String)
     }
-    private enum State { case idle, announced, ready }
+    private enum State { case idle, announced, proving, ready }
     private var state = State.idle
     private var nextID = 1
     private let host: String
@@ -42,13 +42,17 @@ public struct BrokerPeer {
         case "challenge":
             guard state == .announced else { return [] }
             guard try string(frame, "broker") == host else {
-                throw TransportFailure.invalid(String(localized: "Could not verify the connection service. Try again.", bundle: .module))
+                throw TransportFailure.invalid(
+                    String(localized: "Could not verify the connection service. Try again.", bundle: .module))
             }
             let message = try Self.helloMessage(
                 broker: host, role: "client", publicKey: signer.publicKey, nonce: try field(frame, "nonce"))
-            return [.send(try outgoing(.object(["type": .string("prove"), "signature": .string(try signer.sign(message))])))]
+            let proof = try outgoing(
+                .object(["type": .string("prove"), "signature": .string(try signer.sign(message))]))
+            state = .proving
+            return [.send(proof)]
         case "ready":
-            guard state == .announced else { return [] }
+            guard state == .announced || state == .proving else { return [] }
             state = .ready
             return [.ready]
         case "relayed": return isReady ? [.relayed(frame)] : []
@@ -60,7 +64,7 @@ public struct BrokerPeer {
     }
 
     public mutating func ice() throws -> JSONValue? {
-        guard isReady else { return nil }
+        guard state == .proving || isReady else { return nil }
         return try outgoing(.object(["type": .string("ice"), "id": .string(id("ice"))]))
     }
 

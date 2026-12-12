@@ -46,7 +46,7 @@ import RuimtePulsar
 
     /// `lanFailed` runs when an attempt that signaled at the machine's door ends before its channel opened.
     public init(
-        signaling: MachineSignaling, iceServers: [JSONValue], relayOnly: Bool = false,
+        signaling: MachineSignaling, iceServers: [JSONValue], relayOnly: Bool = false, onCellular: Bool = false,
         access: (() async throws -> JSONValue)? = nil,
         scheduler: any TransportScheduling = TaskTransportScheduler(),
         events: LinkEvents, lanFailed: @escaping () -> Void = {}
@@ -87,7 +87,7 @@ import RuimtePulsar
             throw error
         }
         self.signaling = race
-        race.start()
+        race.start(onCellular: onCellular)
     }
 
     public func send(_ text: String) throws {
@@ -231,20 +231,15 @@ import RuimtePulsar
                         guard !self.ended, !Task.isCancelled else { return }
                         self.trace("answer applied")
                         let pending = self.candidates.answerApplied()
-                        self.trace("forwarding \(pending.count) additional candidates")
-                        for candidate in pending { self.relayCandidate(candidate) }
+                        self.trace("forwarding \(pending.local.count) additional candidates")
+                        for candidate in pending.remote { try self.addCandidate(candidate) }
+                        for candidate in pending.local { self.relayCandidate(candidate) }
                     } catch {
                         if !Task.isCancelled { self.end(error) }
                     }
                 }
             case "candidate":
-                let candidate = try string(signal, "candidate")
-                if !candidate.isEmpty {
-                    let ice = RTCIceCandidate(
-                        sdp: candidate, sdpMLineIndex: Int32(signal["sdpMLineIndex"]?.numberValue ?? 0),
-                        sdpMid: signal["sdpMid"]?.stringValue)
-                    peer?.add(ice) { _ in }
-                }
+                if let ready = candidates.received(signal) { try addCandidate(ready) }
             case "close":
                 let reason = try string(signal, "reason")
                 throw TransportFailure.refused(
@@ -253,6 +248,15 @@ import RuimtePulsar
             default: break
             }
         } catch { end(error) }
+    }
+
+    private func addCandidate(_ signal: JSONValue) throws {
+        let candidate = try string(signal, "candidate")
+        guard !candidate.isEmpty else { return }
+        let ice = RTCIceCandidate(
+            sdp: candidate, sdpMLineIndex: Int32(signal["sdpMLineIndex"]?.numberValue ?? 0),
+            sdpMid: signal["sdpMid"]?.stringValue)
+        peer?.add(ice) { _ in }
     }
 
     private func relayCandidate(_ signal: JSONValue) {

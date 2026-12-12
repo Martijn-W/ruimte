@@ -30,8 +30,7 @@ public enum SignalingRoute: Equatable, Sendable {
 
 /// The doors of a machine on the local network, all at once, with the broker behind them. The first path that is
 /// ready carries the attempt and the others close. The broker joins once no door was ready within
-/// `brokerDelayMilliseconds`, or at once when every door failed sooner, which is also how an app refused the local
-/// network goes on through the broker without a word.
+/// `brokerDelayMilliseconds`, or at once on cellular or when every door failed sooner.
 @MainActor public final class SignalingRace {
     public typealias Opener = @MainActor (SignalingEvents) throws -> any SignalingPath
     public struct Events {
@@ -70,7 +69,7 @@ public enum SignalingRoute: Equatable, Sendable {
         self.events = events
     }
 
-    public func start() {
+    public func start(onCellular: Bool = false) {
         for (index, open) in doorOpeners.enumerated() {
             do { paths[.door(index)] = try open(events(for: .door(index))) } catch { doorError = error }
         }
@@ -84,7 +83,10 @@ public enum SignalingRoute: Equatable, Sendable {
             continueWithoutDoors()
             return
         }
-        if brokerOpener != nil {
+        if onCellular {
+            // A remembered Wi-Fi address rarely answers here, but a VPN may still reach it.
+            startBroker()
+        } else if brokerOpener != nil {
             cancelBrokerDelay = scheduler.after(milliseconds: Self.brokerDelayMilliseconds) { [weak self] in
                 self?.startBroker()
             }

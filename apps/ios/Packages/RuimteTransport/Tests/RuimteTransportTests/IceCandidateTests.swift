@@ -11,7 +11,7 @@ final class IceCandidateTests: XCTestCase {
             queue.generated(candidate(host["candidate"]!.stringValue! + " generation 0 ufrag test network-cost 10\r\n"))
         )
         queue.offered("v=0\r\na=\(host["candidate"]!.stringValue!)\r\n")
-        XCTAssertTrue(queue.answerApplied().isEmpty)
+        XCTAssertTrue(queue.answerApplied().local.isEmpty)
         XCTAssertNil(queue.generated(host))
     }
 
@@ -23,7 +23,7 @@ final class IceCandidateTests: XCTestCase {
         queue.offered("v=0\r\na=\(host["candidate"]!.stringValue!)\r\n")
         XCTAssertNil(queue.generated(host))
         XCTAssertNil(queue.generated(relay))
-        XCTAssertEqual(queue.answerApplied(), [relay])
+        XCTAssertEqual(queue.answerApplied().local, [relay])
         XCTAssertNil(queue.generated(relay))
     }
 
@@ -49,8 +49,21 @@ final class IceCandidateTests: XCTestCase {
         let relay = JSONValue.string("relay")
         XCTAssertNil(queue.generated(host))
         XCTAssertNil(queue.generated(relay))
-        XCTAssertEqual(queue.answerApplied(), [host, relay])
+        XCTAssertEqual(queue.answerApplied().local, [host, relay])
         XCTAssertEqual(queue.generated(.string("late")), .string("late"))
-        XCTAssertTrue(queue.answerApplied().isEmpty)
+        XCTAssertTrue(queue.answerApplied().local.isEmpty)
+    }
+
+    func testRemoteCandidatesWaitForTheAnswerAndAreNeverSentBack() {
+        var queue = PendingIceCandidates()
+        let first = candidate("candidate:1 1 udp 100 192.0.2.1 5000 typ host")
+        let second = candidate("candidate:2 1 udp 100 192.0.2.2 6000 typ relay")
+        XCTAssertNil(queue.received(first))
+        XCTAssertNil(queue.received(second))
+        let pending = queue.answerApplied()
+        XCTAssertTrue(pending.local.isEmpty)
+        XCTAssertEqual(pending.remote, [first, second])
+        XCTAssertTrue(queue.answerApplied().remote.isEmpty)
+        XCTAssertEqual(queue.received(.string("late")), .string("late"))
     }
 }

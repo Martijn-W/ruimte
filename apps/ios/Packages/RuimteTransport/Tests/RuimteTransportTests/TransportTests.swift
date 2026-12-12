@@ -139,6 +139,9 @@ final class TransportTests: XCTestCase {
                 message:
                     "pulsar-broker-hello-v1\n[\"broker.test:443\",\"client\",\"\(key.publicKey)\",\"\(String(repeating: "a", count: 22))\"]",
                 publicKey: key.publicKey))
+        XCTAssertFalse(peer.isReady)
+        XCTAssertNotNil(try peer.ice())
+        XCTAssertNil(try peer.relay(to: key.publicKey, envelope: .object([:])))
         XCTAssertEqual(try peer.receive(.object(["type": .string("ready")])), [.ready])
         XCTAssertNotNil(try peer.ice())
         let envelope: JSONValue = .object([
@@ -295,6 +298,30 @@ final class BrokerAndLifecycleTests: XCTestCase {
         XCTAssertEqual(pool.machineCount, 1)
         newLease.release()
         pool.shutdown()
+    }
+
+    @MainActor func testBrokerProofAndIceRequestShareARoundTripButReadinessStillNeedsBothAnswers() throws {
+        let socket = FakeSignalSocket()
+        let pool = BrokerSockets(createSocket: { _ in socket })
+        var ready = 0
+        let member = BrokerSockets.Member(
+            ready: { _ in ready += 1 }, relayed: { _ in }, refused: { _ in }, lost: { _ in XCTFail("Unexpected loss") })
+        let lease = try pool.join(url: URL(string: "wss://broker.test")!, signer: DeviceKey(), member: member)
+        defer { lease.leave() }
+        XCTAssertEqual(socket.writes.count, 1)
+        try socket.receive(
+            .object([
+                "type": .string("challenge"), "broker": .string("broker.test"),
+                "nonce": .string(String(repeating: "a", count: 22)),
+            ]))
+        XCTAssertEqual(socket.writes.compactMap { $0["type"]?.stringValue }, ["hello", "prove", "ice"])
+        let iceID = try XCTUnwrap(socket.writes.last?["id"])
+        XCTAssertEqual(ready, 0)
+        try socket.receive(.object(["type": .string("ready")]))
+        XCTAssertEqual(ready, 0)
+        XCTAssertEqual(socket.writes.count, 3)
+        try socket.receive(.object(["type": .string("ice"), "id": iceID, "servers": .array([]), "expiresAt": .null]))
+        XCTAssertEqual(ready, 1)
     }
 
     @MainActor func testParallelAttemptsShareSocketWaitForIceAndRefreshExpiry() throws {

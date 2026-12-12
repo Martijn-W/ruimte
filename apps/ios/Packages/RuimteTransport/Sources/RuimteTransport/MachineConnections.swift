@@ -153,6 +153,10 @@ public enum LinkRoute: Equatable, Sendable {
 
     public var machineCount: Int { machines.count }
 
+    public var usesCellular: Bool {
+        monitor?.currentPath.usesInterfaceType(.cellular) == true
+    }
+
     public func setScene(_ id: String, foreground: Bool) {
         let wasForeground = !foregroundScenes.isEmpty
         if foreground { foregroundScenes.insert(id) } else { foregroundScenes.remove(id) }

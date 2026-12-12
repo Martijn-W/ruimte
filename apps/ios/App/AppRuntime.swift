@@ -376,7 +376,7 @@ final class AppRuntime {
                         machineID: machine.id, machineKey: machine.publicKey, signer: key, lan: lan, brokerURL: broker,
                         sockets: sockets),
                     iceServers: [.object(["urls": .string("stun:turn.ruimte.app:3478")])], relayOnly: relayOnly,
-                    access: access, events: authenticatedEvents,
+                    onCellular: connections.usesCellular, access: access, events: authenticatedEvents,
                     lanFailed: { lanDoors.skip(machineID: machine.id) })
             })
     }

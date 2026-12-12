@@ -2,7 +2,8 @@ import Foundation
 import RuimtePulsar
 
 struct PendingIceCandidates {
-    private var pending: [JSONValue] = []
+    private var local: [JSONValue] = []
+    private var remote: [JSONValue] = []
     private var answered = false
     private var sent = Set<String>()
 
@@ -17,21 +18,31 @@ struct PendingIceCandidates {
         // Replaying routes already in the SDP can exhaust the broker limit before ICE connects.
         let included = Set(Self.candidateLines(sdp).map { Self.identity(String($0.dropFirst(2))) })
         sent.formUnion(included)
-        pending.removeAll { included.contains(Self.identity($0["candidate"]?.stringValue ?? "")) }
+        local.removeAll { included.contains(Self.identity($0["candidate"]?.stringValue ?? "")) }
     }
 
     mutating func generated(_ candidate: JSONValue) -> JSONValue? {
         if let value = candidate["candidate"]?.stringValue, !sent.insert(Self.identity(value)).inserted { return nil }
         if answered { return candidate }
-        pending.append(candidate)
+        local.append(candidate)
         return nil
     }
 
-    mutating func answerApplied() -> [JSONValue] {
+    mutating func received(_ candidate: JSONValue) -> JSONValue? {
+        // A route may arrive while libwebrtc is still applying the machine's answer.
+        if answered { return candidate }
+        remote.append(candidate)
+        return nil
+    }
+
+    mutating func answerApplied() -> (local: [JSONValue], remote: [JSONValue]) {
         // The daemon may still be authorizing the offer before it replies. Earlier candidates can be dropped.
         answered = true
-        defer { pending.removeAll() }
-        return pending
+        defer {
+            local.removeAll()
+            remote.removeAll()
+        }
+        return (local, remote)
     }
 
     private static func candidateLines(_ sdp: String) -> [String] {
