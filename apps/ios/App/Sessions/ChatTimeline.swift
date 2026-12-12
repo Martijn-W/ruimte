@@ -392,6 +392,8 @@ final class ChatTimelineController: UIViewController, UICollectionViewDelegate, 
     /// layout guide could be an empty rect at the window's top before and while a keyboard showed, and held to it the
     /// timeline folded away and the composer went under the navigation bar or the keyboard.
     private var keyboardOverlap: CGFloat = 0
+    /// Where a finger has dragged the keyboard down to, until the notification of its way out or back up.
+    private var draggedOverlap: CGFloat?
     private var latestButtonHost: UIHostingController<AnyView>?
     private var statusHost: UIHostingController<AnyView>?
     private var statusContainer: UIView?
@@ -447,6 +449,7 @@ final class ChatTimelineController: UIViewController, UICollectionViewDelegate, 
             collection.topAnchor.constraint(equalTo: view.topAnchor),
             timelineBottom,
         ])
+        collection.panGestureRecognizer.addTarget(self, action: #selector(followDraggedKeyboard))
         let registration = UICollectionView.CellRegistration<ChatHostingCell, String> {
             [weak self] cell, _, id in
             guard let self, let item = self.items[id] else { return }
@@ -681,16 +684,36 @@ final class ChatTimelineController: UIViewController, UICollectionViewDelegate, 
     /// home indicator's area up, close to the edge without meeting its corners, and the timeline runs on behind it.
     /// Without a composer nothing here takes text, so the timeline keeps its full height under a keyboard.
     private func applyKeyboard() {
-        let overlap = composerHost == nil ? 0 : keyboardOverlap
+        let overlap = composerHost == nil ? 0 : draggedOverlap ?? keyboardOverlap
         timelineBottom.constant = -overlap
         composerBottom?.constant = -max(overlap, view.safeAreaInsets.bottom / 2)
+    }
+
+    /// A keyboard under a finger posts no notification until it is let go, so the edge the composer left on it says
+    /// where it is meanwhile.
+    @objc private func followDraggedKeyboard() {
+        guard collection.isTracking else { return }
+        let dragged = draggedKeyboardOverlap
+        guard dragged != draggedOverlap else { return }
+        draggedOverlap = dragged
+        applyKeyboard()
+    }
+
+    private var draggedKeyboardOverlap: CGFloat? {
+        guard let edge = ComposerKeyboardEdge.onKeyboard, let screen = view.window?.windowScene?.screen else {
+            return nil
+        }
+        let top = view.convert(edge.convert(edge.bounds, to: screen.coordinateSpace), from: screen.coordinateSpace).minY
+        let overlap = max(0, view.bounds.maxY - top)
+        return overlap < keyboardOverlap - 0.5 ? overlap : nil
     }
 
     /// Moves along with the keyboard, in its own duration and curve.
     @objc private func keyboardWillMove(_ notification: Notification) {
         let overlap = keyboardOverlap(of: KeyboardPresence.frame)
-        guard overlap != keyboardOverlap else { return }
+        guard overlap != keyboardOverlap || draggedOverlap != nil else { return }
         keyboardOverlap = overlap
+        draggedOverlap = nil
         guard view.window != nil else {
             applyKeyboard()
             return
@@ -723,6 +746,7 @@ final class ChatTimelineController: UIViewController, UICollectionViewDelegate, 
         let overlap = keyboardOverlap(of: KeyboardPresence.frame)
         if overlap != keyboardOverlap {
             keyboardOverlap = overlap
+            draggedOverlap = nil
             applyKeyboard()
             view.setNeedsLayout()
         }
@@ -740,7 +764,9 @@ final class ChatTimelineController: UIViewController, UICollectionViewDelegate, 
 
     private func updateComposerCover() {
         updateViewportInsets()
-        if let composerCover, view.keyboardLayoutGuide.keyboardDismissPadding != composerCover {
+        // The cover differs by a rounding error from one layout to the next, which set the padding anew on nearly
+        // every frame of a dragged keyboard.
+        if let composerCover, abs(view.keyboardLayoutGuide.keyboardDismissPadding - composerCover) > 0.5 {
             view.keyboardLayoutGuide.keyboardDismissPadding = composerCover
         }
     }
