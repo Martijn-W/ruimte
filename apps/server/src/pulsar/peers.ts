@@ -37,6 +37,8 @@ async function weriftPeer(): Promise<(configuration: PeerConfiguration) => RTCPe
 
 interface Attempt {
     peer: RTCPeerConnection;
+    startedAt: number;
+    answeredAt: number;
     timer: ReturnType<typeof setTimeout> | null;
     channel: DirectChannel | null;
 }
@@ -102,6 +104,7 @@ export class DirectPeers {
     }
 
     private async answer(connectionId: string, offerSdp: string, reply: (envelope: SignalEnvelope) => void): Promise<void> {
+        const startedAt = performance.now();
         // Before the checks, so nothing awaits between them and the attempt they let in.
         const createPeer = this.options.createPeer ?? (await weriftPeer());
         if (this.attempts.has(connectionId)) {
@@ -121,6 +124,8 @@ export class DirectPeers {
         const timeoutMs = this.options.attemptTimeoutMs ?? DIRECT_ATTEMPT_TIMEOUT_MS;
         const attempt: Attempt = {
             peer,
+            startedAt,
+            answeredAt: 0,
             channel: null,
             timer: setTimeout(() => {
                 reply({ connectionId, signal: { kind: 'close', reason: 'timeout' } });
@@ -196,6 +201,7 @@ export class DirectPeers {
             }
 
             binding = channelBinding(offerSdp, answerSdp);
+            attempt.answeredAt = performance.now();
             reply({ connectionId, signal: { kind: 'answer', sdp: answerSdp } });
 
             if (peer.canTrickleIceCandidates && peer.iceGatheringState !== 'complete') {
@@ -232,6 +238,7 @@ export class DirectPeers {
         if (this.attempts.get(connectionId) !== attempt) {
             return;
         }
+        const channelAt = performance.now();
         const access = await this.options.authenticate(channel, binding, remoteAddressOf(attempt.peer));
         if (this.attempts.get(connectionId) !== attempt) {
             return;
@@ -244,8 +251,13 @@ export class DirectPeers {
             clearTimeout(attempt.timer);
             attempt.timer = null;
         }
+
+        const answerMs = Math.round(attempt.answeredAt - attempt.startedAt);
+        const channelMs = Math.round(channelAt - attempt.answeredAt);
+        const handshakeMs = Math.round(performance.now() - channelAt);
         const compressionLabel = channel.compression === DIRECT_STREAM_COMPRESSION ? ', deflate-stream' : channel.deflating ? ', deflate' : '';
-        this.log.log(`Direct connection ${tagOf(connectionId)} opened (${access.reachability}${compressionLabel}, ${this.attempts.size} alive)`);
+        const phases = `answer ${answerMs} ms, channel ${channelMs} ms, handshake ${handshakeMs} ms`;
+        this.log.log(`Direct connection ${tagOf(connectionId)} opened (${access.reachability}${compressionLabel}, ${phases}, ${this.attempts.size} alive)`);
         this.options.open(channel, access);
     }
 

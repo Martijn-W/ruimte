@@ -221,6 +221,9 @@ describe('a direct connection', () => {
             daemonPublicKey: daemonKey.publicKey
         });
         const verdict = await client.open();
+
+        const opening = logged.find((line) => line.startsWith(`Direct connection ${client.connectionId.slice(0, 8)} opened`));
+        expect(opening).toMatch(/answer \d+ ms, channel \d+ ms, handshake \d+ ms/);
         expect(verdict.ticket).not.toBeNull();
         expect(client.compression).toBe(DIRECT_STREAM_COMPRESSION);
         expect(opened.at(-1)?.channel.compression).toBe(DIRECT_STREAM_COMPRESSION);
