@@ -1,4 +1,5 @@
-import { channelBinding, DIRECT_ATTEMPT_TIMEOUT_MS, DIRECT_CHANNEL_LABEL, DIRECT_STREAM_COMPRESSION, ICE_GATHER_TIMEOUT_MS } from '@ruimte/contracts';
+import { wait } from '@adecore/utils/async';
+import { channelBinding, DIRECT_ATTEMPT_TIMEOUT_MS, DIRECT_CHANNEL_LABEL, DIRECT_STREAM_COMPRESSION } from '@ruimte/contracts';
 import type { IceServer, SignalEnvelope } from '@ruimte/pulsar';
 import type { RTCPeerConnection } from 'werift';
 import { bestEffort } from '../best-effort.ts';
@@ -8,6 +9,7 @@ import { directChannel, fromWerift, type DirectChannel } from './data-channel.ts
 
 // Attempts that have not opened their channel yet, over every caller together.
 const MAX_OPEN_ATTEMPTS = 32;
+const INITIAL_GATHER_MS = 250;
 
 interface DirectPeersOptions {
     /* The STUN and TURN servers for one attempt, asked per offer because TURN credentials expire; empty gathers host candidates only. */
@@ -112,6 +114,7 @@ export class DirectPeers {
         }
         const peer = createPeer({
             iceServers: this.options.iceServers(),
+            iceUseDefaultStunServer: false,
             icePortRange: this.options.portRange ?? undefined,
             iceAdditionalHostAddresses: this.options.hostAddresses.length > 0 ? this.options.hostAddresses : undefined
         });
@@ -125,8 +128,13 @@ export class DirectPeers {
             }, timeoutMs)
         };
         this.attempts.set(connectionId, attempt);
+        const current = () => this.attempts.get(connectionId) === attempt;
 
         peer.connectionStateChange.subscribe((state) => {
+            if (!current()) {
+                return;
+            }
+
             if (state === 'failed') {
                 // werift fails a pair that had no answer to its consent checks for 30 seconds (RFC 7675), as well as one that never connected.
                 this.end(
@@ -140,31 +148,78 @@ export class DirectPeers {
 
         let binding: string | null = null;
         peer.onDataChannel.subscribe((raw) => {
-            if (attempt.channel !== null || raw.label !== DIRECT_CHANNEL_LABEL || binding === null) {
+            if (!current() || attempt.channel !== null || raw.label !== DIRECT_CHANNEL_LABEL || binding === null) {
                 raw.close();
                 return;
             }
             const channel = directChannel(fromWerift(raw));
             attempt.channel = channel;
-            channel.onClose(() => this.end(connectionId, 'the channel closed'));
+
+            channel.onClose(() => {
+                if (current()) {
+                    this.end(connectionId, 'the channel closed');
+                }
+            });
+
             void this.admit(connectionId, attempt, channel, binding, raw).catch((e) => {
-                this.log.warn('Letting a direct connection in failed:', errorText(e));
-                this.end(connectionId, 'the handshake failed');
+                if (current()) {
+                    this.log.warn('Letting a direct connection in failed:', errorText(e));
+                    this.end(connectionId, 'the handshake failed');
+                }
             });
         });
 
         try {
             await peer.setRemoteDescription({ type: 'offer', sdp: offerSdp });
-            await peer.setLocalDescription(await peer.createAnswer());
-            await gathered(peer);
-            const answerSdp = peer.localDescription?.sdp;
-            if (!answerSdp || this.attempts.get(connectionId) !== attempt) {
-                this.end(connectionId, 'no answer to send');
+            const answer = await peer.createAnswer();
+
+            if (peer.canTrickleIceCandidates) {
+                await gatherInitialRoutes(peer);
+            }
+
+            if (!current()) {
                 return;
             }
+
+            await peer.setLocalDescription(answer);
+
+            if (!current()) {
+                return;
+            }
+
+            const answerSdp = peer.localDescription?.sdp;
+
+            if (!answerSdp) {
+                this.end(connectionId, 'no answer to send');
+
+                return;
+            }
+
             binding = channelBinding(offerSdp, answerSdp);
             reply({ connectionId, signal: { kind: 'answer', sdp: answerSdp } });
+
+            if (peer.canTrickleIceCandidates && peer.iceGatheringState !== 'complete') {
+                const subscription = peer.onIceCandidate.subscribe((route) => {
+                    if (!route || attempt.channel || !current()) {
+                        subscription.unSubscribe();
+
+                        return;
+                    }
+
+                    const { candidate, sdpMid = null, sdpMLineIndex = null } = route;
+
+                    try {
+                        reply({ connectionId, signal: { kind: 'candidate', candidate, sdpMid, sdpMLineIndex } });
+                    } catch (e) {
+                        this.log.warn('Sending a direct connection candidate failed:', errorText(e));
+                    }
+                });
+            }
         } catch (e) {
+            if (!current()) {
+                return;
+            }
+
             this.log.warn('Answering a direct connection failed:', errorText(e));
             reply({ connectionId, signal: { kind: 'close', reason: 'failed' } });
             this.end(connectionId, 'answering failed');
@@ -220,24 +275,13 @@ async function until(ready: () => boolean): Promise<void> {
     }
 }
 
-function gathered(peer: RTCPeerConnection): Promise<void> {
-    return new Promise((resolve) => {
-        if (peer.iceGatheringState === 'complete') {
-            resolve();
-            return;
-        }
-        const timer = setTimeout(() => {
-            subscription.unSubscribe();
-            resolve();
-        }, ICE_GATHER_TIMEOUT_MS);
-        const subscription = peer.iceGatheringStateChange.subscribe((state) => {
-            if (state === 'complete') {
-                clearTimeout(timer);
-                subscription.unSubscribe();
-                resolve();
-            }
-        });
-    });
+// werift waits for every gather it starts inside setLocalDescription, including TURN retries.
+// Start them first so it can check the routes in the answer while the rest keep gathering.
+async function gatherInitialRoutes(peer: RTCPeerConnection): Promise<void> {
+    const gathering = Promise.allSettled(peer.iceTransports.map((transport) => transport.gather()));
+    const timer = new AbortController();
+    await Promise.race([gathering, wait(INITIAL_GATHER_MS, timer.signal)]);
+    timer.abort();
 }
 
 /* The address the nominated candidate pair talks to, which is all `reachability` goes on; never proof of anything. */

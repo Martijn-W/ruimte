@@ -56,6 +56,7 @@ describe('DirectPeers', () => {
             [{ urls: 'stun:stun.example.com:3478' }, { urls: 'turn:turn.example.com:3478?transport=udp', username: '2:m-x', credential: 'fresh' }]
         ]);
         expect((peersMade[0]!.configuration as { icePortRange: unknown }).icePortRange).toEqual([43100, 43199]);
+        expect(peersMade[0]!.configuration).toMatchObject({ iceUseDefaultStunServer: false });
         // Both failed before any network, and each says so to its own client.
         expect(replies).toEqual([
             { connectionId: 'attempt-1', signal: { kind: 'close', reason: 'failed' } },
