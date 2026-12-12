@@ -371,6 +371,15 @@ struct FileContentPage: View {
                             mobileByteCount(value.size), value.mime,
                         ])
                     }
+                } else if let value = file, let model = shown.model {
+                    underStatus {
+                        FileModelView(model: model, name: name) {
+                            shown.model = nil
+                            shown.unreadable = String(localized: "This model cannot be opened.")
+                        }
+                        .id(versionKey(value))
+                        FileFooter(items: [mobileByteCount(value.size), value.mime])
+                    }
                 } else if let value = file, value.isBinary, shown.svg == nil {
                     underStatus {
                         FileFallbackView(
@@ -745,6 +754,11 @@ struct FileContentPage: View {
                 }
             }
             try Task.checkCancellation()
+        } else if binary, FileKinds.isModel(mime: mime), FileKinds.fitsInMemory(size: result.size) {
+            let data = try await client.readResource(.object(["kind": .string("file"), "path": .string(path)])).data
+            next.model = await FileModel.open(data, mime: mime)
+            if next.model == nil { next.unreadable = String(localized: "This model cannot be opened.") }
+            try Task.checkCancellation()
         }
         next.version = binary ? key : nil
         cleanMedia()
@@ -819,6 +833,7 @@ func fsWatch(path: String) -> LiveWatch {
     var image: FileImage?
     var pdf: PDFDocument?
     var svg: Data?
+    var model: FileModel?
     var unreadable: String?
     /// The version on screen, as mtime and size, so a change elsewhere in the folder does not read the file again.
     var version: String?
@@ -827,6 +842,7 @@ func fsWatch(path: String) -> LiveWatch {
         image = next.image
         pdf = next.pdf
         svg = next.svg
+        model = next.model
         unreadable = next.unreadable
         version = next.version
     }

@@ -81,6 +81,7 @@ struct LicensesPage: View {
         ("package-licenses", String(localized: "Packages")),
         ("document-renderer-licenses", String(localized: "Drawing and diagram renderer")),
         ("pele-license", String(localized: "Mermaid diagrams")),
+        ("model-viewer-licenses", String(localized: "3D model viewer")),
     ]
 
     var body: some View {

@@ -4404,6 +4404,16 @@
         }
       }
     },
+    "3D model viewer" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3D-modelweergave"
+          }
+        }
+      }
+    },
     "The paper of a note follows its color." : {
       "localizations" : {
         "nl" : {
@@ -26047,6 +26057,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Deze app heeft geen voorbeeld voor dit bestand."
+          }
+        }
+      }
+    },
+    "This model cannot be opened." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Dit model kan niet worden geopend."
           }
         }
       }

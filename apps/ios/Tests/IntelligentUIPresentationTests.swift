@@ -671,7 +671,7 @@ final class IntelligentUIPresentationTests: XCTestCase {
         XCTAssertNil(UiModelFormat.of(Data()))
     }
 
-    func testOnlyGltfStaysARow() {
+    func testOnlyGltfGoesToTheWebViewer() {
         XCTAssertFalse(UiModelFormat.gltfBinary.opens)
         XCTAssertTrue(UiModelFormat.usdz.opens)
         XCTAssertTrue(UiModelFormat.stl.opens)
