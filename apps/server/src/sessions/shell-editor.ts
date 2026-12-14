@@ -20,6 +20,18 @@ interface Peer {
 /* The socket is outside the PTY: a startup read on stdin cannot consume command bytes. */
 export function openShellEditor(env: Record<string, string>, prompt: ShellPrompt): { bind(pid: number): void } {
     const directory = mkdtempSync('/tmp/ruimte-zle-');
+
+    try {
+        return startShellEditor(directory, env, prompt);
+    } catch (error) {
+        // A failed start never installs the prompt's disposal handler.
+        rmSync(directory, { recursive: true, force: true });
+
+        throw error;
+    }
+}
+
+function startShellEditor(directory: string, env: Record<string, string>, prompt: ShellPrompt): { bind(pid: number): void } {
     chmodSync(directory, 0o700);
     const path = join(directory, 'editor.sock');
     const secret = crypto.randomUUID();
@@ -70,7 +82,15 @@ export function openShellEditor(env: Record<string, string>, prompt: ShellPrompt
             error: closePeer
         }
     });
-    chmodSync(path, 0o600);
+
+    try {
+        chmodSync(path, 0o600);
+    } catch (error) {
+        server.stop(true);
+
+        throw error;
+    }
+
     env.RUIMTE_EDITOR_SOCKET = path;
     env.RUIMTE_EDITOR_SECRET = secret;
     env.RUIMTE_EDITOR_PERMITS = directory;

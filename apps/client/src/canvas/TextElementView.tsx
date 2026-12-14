@@ -11,6 +11,7 @@ import { FONT_STACK } from '@/canvas/text-font';
 import { loadDrawingFont } from '@/drawing/fonts';
 import { SlotMenuItems } from '@/extensions/SlotSurfaces';
 import { useCanvas, useCanvasStore } from '@/state/canvas';
+import { selectedIds } from '@/state/selection';
 import { CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
 
 // Kept by hand: a row of a long list.
@@ -18,7 +19,7 @@ export const TextElementView = memo(function TextElementView({ id }: { id: strin
     const { t } = useTranslation('canvas');
     const canvasStore = useCanvasStore();
     const text = useCanvas((s) => s.texts[id]);
-    const selected = useCanvas((s) => s.selection.includes(id));
+    const selected = useCanvas((s) => selectedIds(s.selection).has(id));
     const editing = useCanvas((s) => s.editingTextId === id);
     const resizeLocked = useCanvas((s) => s.locks.resize);
     const hidden = useCanvas((s) => s.hidden.has(id));

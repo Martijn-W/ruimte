@@ -195,8 +195,12 @@ import RuimtePulsar
 
     private func handle(_ event: BrokerPeer.Event, id: String, shared: Shared) throws {
         switch event {
-        case .send(let frame): shared.socket.send(try wireText(frame))
-        case .ready: try requestIce(shared)
+        case .send(let frame):
+            shared.socket.send(try wireText(frame))
+            // The socket writes in order and the broker checks the proof synchronously. Asking now saves a round trip.
+            if frame["type"]?.stringValue == "prove" { try requestIce(shared) }
+        case .ready:
+            if shared.iceID == nil { try requestIce(shared) }
         case .ice(let frame):
             guard frame["id"]?.stringValue == shared.iceID else { return }
             if let expiry = frame["expiresAt"]?.numberValue, expiry <= now() {
@@ -207,11 +211,11 @@ import RuimtePulsar
             for member in Array(shared.members.values) { member.relayed(frame) }
         case .refused(let frame):
             let frameID = frame["id"]?.stringValue
-            if (frameID != nil && frameID == shared.iceID)
-                || (frameID == nil && frame["code"]?.stringValue == "bad-frame" && shared.iceID != nil)
+            if shared.peer.isReady, shared.iceID != nil,
+                frameID == shared.iceID || (frameID == nil && frame["code"]?.stringValue == "bad-frame")
             {
                 settleIce(shared, frame: .object(["servers": .array([]), "expiresAt": .null]))
-            } else if frameID != nil {
+            } else if shared.peer.isReady, frameID != nil {
                 for member in Array(shared.members.values) { member.refused(frame) }
             } else {
                 throw TransportFailure.invalid(

@@ -223,6 +223,11 @@ describe('readBytes', () => {
         const text = new TextEncoder().encode('export function greet(name: string): string { return `Hello ${name}`; }\n'.repeat(40));
         const svgPath = join(folder, 'icon.svg');
         const textPath = join(folder, 'source.ts');
+        const modelPath = join(folder, 'scene.glb');
+        const model = new Uint8Array(4096);
+        model.set([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]);
+        new DataView(model.buffer).setUint32(8, model.length, true);
+        await writeFile(modelPath, model);
         await writeFile(svgPath, svg);
         await writeFile(textPath, text);
 
@@ -239,7 +244,8 @@ describe('readBytes', () => {
             { name: 'designPage HTML', resource: { kind: 'designPage', pageId: 'page-1' }, raw: html },
             { name: 'projectIcon SVG', resource: { kind: 'projectIcon', projectId: 'svg-project', theme: 'light' }, raw: svg },
             { name: 'archive JSON', resource: { kind: 'file', path: join(folder, 'data.zip'), entry: 'data.json' }, raw: json },
-            { name: 'text file', resource: { kind: 'file', path: textPath }, raw: text }
+            { name: 'text file', resource: { kind: 'file', path: textPath }, raw: text },
+            { name: 'binary glTF', resource: { kind: 'file', path: modelPath }, raw: model }
         ];
 
         for (const entry of cases) {

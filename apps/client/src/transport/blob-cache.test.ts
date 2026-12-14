@@ -130,6 +130,32 @@ describe('BlobCache', () => {
         expect(later.current().url).not.toBeNull();
     });
 
+    test('a file transfer stops only after its last viewer leaves, and a new viewer gets a fresh transfer', async () => {
+        const { cache, live, loads, pending, load } = setup();
+        const signals: AbortSignal[] = [];
+        const start = (signal: AbortSignal) => {
+            signals.push(signal);
+            return load('file')();
+        };
+        const first = cache.acquire('file', start, { cancelWhenUnused: true });
+        const other = cache.acquire('file', start, { cancelWhenUnused: true });
+        const old = pending.file!;
+        first.release();
+        expect(signals[0]!.aborted).toBe(false);
+        other.release();
+        expect(signals[0]!.aborted).toBe(true);
+
+        const again = cache.acquire('file', start, { cancelWhenUnused: true });
+        expect(loads.file).toBe(2);
+        old.resolve(bytes(10));
+        await old.settled;
+        expect(live.size).toBe(0);
+        pending.file!.resolve(bytes(10));
+        await pending.file!.settled;
+        expect(again.current().url).not.toBeNull();
+        again.release();
+    });
+
     test('a load that lands after everyone left makes no URL and respects the idle budget', async () => {
         const { cache, live, loads, pending, load } = setup(10);
         cache.acquire('a', load('a')).release();

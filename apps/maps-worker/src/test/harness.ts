@@ -32,6 +32,7 @@ export interface Harness {
     env: Env;
     now: number;
     upstream: Upstream[];
+    cacheOffline: boolean;
     cached: Map<string, Response>;
     limited: string[];
     refuse: boolean;
@@ -46,6 +47,7 @@ export function harness(overrides: Partial<Env> = {}): Harness {
         env: { PUBLIC_ORIGIN: ORIGIN, ALLOWED_ORIGINS: 'https://station.test', TOMTOM_API_KEY: KEY, MAP_TICKET_SECRET: SECRET, ...overrides },
         now: 1_800_000_000_000,
         upstream: [],
+        cacheOffline: false,
         cached: new Map(),
         limited: [],
         refuse: false,
@@ -69,6 +71,10 @@ export function harness(overrides: Partial<Env> = {}): Harness {
                 cache: {
                     // The platform drops an entry once its max-age has passed.
                     match: async (request) => {
+                        if (state.cacheOffline) {
+                            throw new Error('Cache unavailable');
+                        }
+
                         const entry = state.cached.get(request.url);
                         const age = Number(/max-age=(\d+)/.exec(entry?.headers.get('cache-control') ?? '')?.[1] ?? 0);
                         // Bun's and the platform's Response differ in type only.
@@ -77,6 +83,10 @@ export function harness(overrides: Partial<Env> = {}): Harness {
                             | undefined;
                     },
                     put: async (request, response) => {
+                        if (state.cacheOffline) {
+                            throw new Error('Cache unavailable');
+                        }
+
                         const stored = new Response(await response.arrayBuffer(), { headers: response.headers });
                         stored.headers.set('x-stored-at', String(state.now));
                         state.cached.set(request.url, stored);

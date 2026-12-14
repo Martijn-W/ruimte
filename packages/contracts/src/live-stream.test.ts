@@ -1,5 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { LIVE_STREAM_MAGIC, LiveStreamDecoder, encodeLiveStreamFrame, h264KeyFrame, hevcKeyFrame } from './live-stream.ts';
+import {
+    LIVE_STREAM_FRAME_HEADER_BYTES,
+    LIVE_STREAM_MAGIC,
+    LIVE_STREAM_MAX_FRAME_BYTES,
+    LiveStreamDecoder,
+    encodeLiveStreamFrame,
+    h264KeyFrame,
+    hevcKeyFrame
+} from './live-stream.ts';
 
 describe('hevcKeyFrame', () => {
     test('recognizes IRAP units in three and four byte Annex-B framing', () => {
@@ -24,6 +32,36 @@ describe('h264KeyFrame', () => {
 });
 
 describe('LiveStreamDecoder', () => {
+    test('a reused input buffer cannot change a partial header or an earlier frame', () => {
+        const frames = [0, 3, 0, 15].map((length, sequence) => ({ sequence, width: 7, height: 8, data: new Uint8Array(length).fill(sequence) }));
+        const bytes = Uint8Array.from([...LIVE_STREAM_MAGIC, ...frames.flatMap((frame) => [...encodeLiveStreamFrame(frame)])]);
+
+        for (let size = 1; size <= bytes.length; size++) {
+            const decoder = new LiveStreamDecoder();
+            const scratch = new Uint8Array(size);
+            const decoded = [];
+
+            for (let index = 0; index < bytes.length; index += size) {
+                const piece = bytes.subarray(index, index + size);
+                scratch.set(piece);
+                decoded.push(...decoder.push(scratch.subarray(0, piece.length)));
+                scratch.fill(0);
+            }
+
+            expect(decoded).toEqual(frames);
+        }
+    });
+
+    test('rejects an oversized frame as soon as its header is complete', () => {
+        const decoder = new LiveStreamDecoder();
+        const header = new Uint8Array(LIVE_STREAM_FRAME_HEADER_BYTES);
+        new DataView(header.buffer).setUint32(0, LIVE_STREAM_MAX_FRAME_BYTES + 1);
+        decoder.push(LIVE_STREAM_MAGIC);
+        decoder.push(header.subarray(0, 3));
+
+        expect(() => decoder.push(header.subarray(3))).toThrow('too large');
+    });
+
     test('decodes frames split across arbitrary transport chunks', () => {
         const encoded = encodeLiveStreamFrame({ sequence: 17, width: 640, height: 360, data: new Uint8Array([1, 2, 3, 4]) });
         const bytes = new Uint8Array(LIVE_STREAM_MAGIC.byteLength + encoded.byteLength);

@@ -29,20 +29,20 @@ export function SvgFile({ path, name, read }: { path: string; name: string; read
         if (!source) {
             return undefined;
         }
-        let cancelled = false;
-        readLargeText(endpointId, path, { kind: 'too-large', size, mtime }, null)
+        const controller = new AbortController();
+        readLargeText(endpointId, path, { kind: 'too-large', size, mtime }, null, { signal: controller.signal })
             .then((fetched) => {
-                if (!cancelled) {
+                if (!controller.signal.aborted) {
                     setText(fetched.kind === 'text' ? { status: 'ready', read: { ...fetched, language: 'xml' } } : { status: 'failed' });
                 }
             })
             .catch(() => {
-                if (!cancelled) {
+                if (!controller.signal.aborted) {
                     setText({ status: 'failed' });
                 }
             });
         return () => {
-            cancelled = true;
+            controller.abort();
         };
     }, [source, endpointId, path, size, mtime]);
 

@@ -48,21 +48,23 @@ test('follows the canvas that has the focus when the focus moves to another cell
     expect(added).toEqual([nodeId as string]);
 });
 
-test('tells nothing of a chat on another machine of the pool that this workspace does not show', () => {
+test('tells nothing of a chat on another machine of the pool that this workspace does not show', async () => {
     const statuses: string[] = [];
     const stop = onClientEvent('agent.status', ({ nodeId }) => void statuses.push(nodeId));
     const set = (key: string, id: string): void =>
         useChats.setState((state) => ({ statusByKey: { ...state.statusByKey, [key]: { info: { ...idleChatInfo(id), status: 'running' } } } }) as never);
 
-    set(endpointKey('another-machine', 'chat-there'), 'chat-there');
-    set(endpointKey(currentEndpointId(), 'chat-here'), 'chat-here');
-    stop();
-    useChats.setState({ statusByKey: {} });
+    await act(async () => {
+        set(endpointKey('another-machine', 'chat-there'), 'chat-there');
+        set(endpointKey(currentEndpointId(), 'chat-here'), 'chat-here');
+        stop();
+        useChats.setState({ statusByKey: {} });
+    });
 
     expect(statuses).toEqual(['chat-here']);
 });
 
-test('tells every listener, also after one that throws', () => {
+test('tells every listener, also after one that throws', async () => {
     const heard: string[] = [];
     const quiet = spyOn(console, 'error').mockImplementation(() => undefined);
     const stops = [
@@ -73,7 +75,7 @@ test('tells every listener, also after one that throws', () => {
     ];
 
     try {
-        useDocument.setState({ activeViewId: OTHER.id });
+        await act(async () => useDocument.setState({ activeViewId: OTHER.id }));
     } finally {
         stops.forEach((stop) => stop());
         quiet.mockRestore();
@@ -82,7 +84,7 @@ test('tells every listener, also after one that throws', () => {
     expect(heard).toEqual([OTHER.id]);
 });
 
-test('tells chat.turnFinished when a turn ends, and not when it waits on a person', () => {
+test('tells chat.turnFinished when a turn ends, and not when it waits on a person', async () => {
     const key = endpointKey(currentEndpointId(), 'chat-1');
     const finished: string[] = [];
     const statuses: string[] = [];
@@ -95,15 +97,19 @@ test('tells chat.turnFinished when a turn ends, and not when it waits on a perso
         onClientEvent('agent.status', ({ status }) => void statuses.push(status))
     ];
 
-    set('running', 'turn-1');
-    set('needs-you', 'turn-1');
-    set('running', 'turn-1');
+    await act(async () => {
+        set('running', 'turn-1');
+        set('needs-you', 'turn-1');
+        set('running', 'turn-1');
+    });
 
     expect(finished).toEqual([]);
 
-    set('idle', null);
-    stops.forEach((stop) => stop());
-    useChats.setState({ statusByKey: {} });
+    await act(async () => {
+        set('idle', null);
+        stops.forEach((stop) => stop());
+        useChats.setState({ statusByKey: {} });
+    });
 
     expect(finished).toEqual(['chat-1']);
     expect(statuses).toHaveLength(4);

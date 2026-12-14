@@ -55,6 +55,9 @@ beforeEach(async () => {
     store.release(opened.summary.projectId);
     projectId = opened.summary.projectId;
     daemon = await bootTestDaemon({ home: join(root, 'home'), store, clock: new ManualClock() });
+
+    // These tests inspect queued starts. A first turn could otherwise write activity after teardown.
+    daemon.worker.stop();
 });
 
 afterEach(async () => {
@@ -91,7 +94,7 @@ describe('an extension starts a chat', () => {
         const { nodeId } = await extensions.startAgent(ID, { projectId, viewId: 'main', prompt: 'Hello', title: 'Helper', mode: 'full-access' });
 
         expect(await nodesOnCanvas()).toEqual([nodeId]);
-        expect(daemon.enqueued.find((work) => work.kind === 'start-agent')).toMatchObject({
+        expect(daemon.outbox.owed('start-agent', nodeId)).toMatchObject({
             payload: { node: 'chat', provider: 'claude', runtimeMode: 'full-access', ceiling: 'full-access' }
         });
     });
@@ -112,6 +115,7 @@ describe('an extension starts a chat', () => {
 
         expect(await nodesOnCanvas()).toEqual([]);
         expect(plansViews.find((view) => view.id === nodeId)).toMatchObject({ kind: 'chat' });
+        expect(daemon.outbox.owed('start-agent', nodeId)?.projectId).toBe(plans.summary.projectId);
         await expect(extensions.startAgent(ID, { projectId, folder: join(root, 'nowhere') })).rejects.toMatchObject({ code: 'not-found' });
     });
 
@@ -124,6 +128,7 @@ describe('an extension starts a chat', () => {
         expect(view).toMatchObject({ kind: 'chat', drawnBy: ID });
         expect(view).not.toHaveProperty('hidden');
         expect(store.index.isHiddenChat(nodeId)).toBe(false);
+        expect(daemon.outbox.owed('start-agent', nodeId)?.projectId).toBe(projectId);
     });
 
     test('makes nothing once it is turned off while the start waits in the action', async () => {

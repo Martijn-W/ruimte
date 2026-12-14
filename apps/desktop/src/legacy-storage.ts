@@ -39,7 +39,12 @@ export async function moveLegacyStorage(port: number, flagPath: string): Promise
     } catch (e) {
         console.warn('Moving what the page kept under its old address failed:', e instanceof Error ? e.message : e);
     }
-    writeFileSync(flagPath, `${new Date().toISOString()}\n`);
+    try {
+        writeFileSync(flagPath, `${new Date().toISOString()}\n`);
+    } catch (e) {
+        // A full disk must not leave the hidden migration window as the only window.
+        console.warn('Could not mark the storage move as complete:', e instanceof Error && 'code' in e ? e.code : 'unknown');
+    }
     return () => {
         if (!window.isDestroyed()) {
             window.destroy();

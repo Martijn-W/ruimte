@@ -22,14 +22,13 @@ interface BlobCacheOptions {
 
 interface Entry {
     readonly key: string;
-    readonly load: () => Promise<Blob>;
+    readonly load: (signal: AbortSignal) => Promise<Blob>;
+    readonly cancelWhenUnused: boolean;
     users: number;
     blob: Blob | null;
     url: string | null;
     failure: string | null;
-    loading: boolean;
-    // Bumped per load, so a load that was overtaken by a retry cannot land on the entry.
-    generation: number;
+    loading: AbortController | null;
     lastUsed: number;
     readonly listeners: Set<() => void>;
 }
@@ -49,10 +48,21 @@ export class BlobCache {
         this.options = options;
     }
 
-    acquire(key: string, load: () => Promise<Blob>): BlobLease {
+    acquire(key: string, load: Entry['load'], options: { cancelWhenUnused?: boolean } = {}): BlobLease {
         let entry = this.entries.get(key);
         if (!entry) {
-            entry = { key, load, users: 0, blob: null, url: null, failure: null, loading: false, generation: 0, lastUsed: 0, listeners: new Set() };
+            entry = {
+                key,
+                load,
+                cancelWhenUnused: options.cancelWhenUnused === true,
+                users: 0,
+                blob: null,
+                url: null,
+                failure: null,
+                loading: null,
+                lastUsed: 0,
+                listeners: new Set()
+            };
             this.entries.set(key, entry);
             this.start(entry);
         }
@@ -108,17 +118,16 @@ export class BlobCache {
     }
 
     private start(entry: Entry): void {
-        entry.generation += 1;
-        const generation = entry.generation;
-        entry.loading = true;
+        const controller = new AbortController();
+        entry.loading = controller;
         entry.failure = null;
         this.notify(entry);
-        entry.load().then(
+        entry.load(controller.signal).then(
             (blob) => {
-                if (entry.generation !== generation || this.entries.get(entry.key) !== entry) {
+                if (entry.loading !== controller || this.entries.get(entry.key) !== entry) {
                     return;
                 }
-                entry.loading = false;
+                entry.loading = null;
                 entry.blob = blob;
                 if (entry.users > 0) {
                     entry.url = this.createUrl(blob);
@@ -130,10 +139,10 @@ export class BlobCache {
                 this.evict();
             },
             (e: unknown) => {
-                if (entry.generation !== generation || this.entries.get(entry.key) !== entry) {
+                if (entry.loading !== controller || this.entries.get(entry.key) !== entry) {
                     return;
                 }
-                entry.loading = false;
+                entry.loading = null;
                 entry.failure = messageOf(e);
                 if (entry.users === 0) {
                     this.entries.delete(entry.key);
@@ -153,9 +162,10 @@ export class BlobCache {
             entry.url = null;
         }
         entry.lastUsed = ++this.clock;
-        // A failure is not worth remembering, so the next user tries again; a load under way finishes and goes idle.
-        if (entry.failure !== null) {
+        // An abandoned file preview can tie up the link for minutes. Chat thumbnails may finish for the scroll back.
+        if (entry.failure !== null || (entry.cancelWhenUnused && entry.loading !== null)) {
             this.entries.delete(entry.key);
+            entry.loading?.abort();
             return;
         }
         this.evict();

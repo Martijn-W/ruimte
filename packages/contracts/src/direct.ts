@@ -111,7 +111,16 @@ export const DIRECT_PIECE_CHARS = 16_000;
 const MORE = '+';
 const LAST = '=';
 
+function requirePieceSize(size: number): void {
+    // Text must fit a surrogate pair. Binary needs a marker and at least one byte.
+    if (!Number.isSafeInteger(size) || size < 2) {
+        throw new RangeError('A piece needs an integer size of at least two');
+    }
+}
+
 export function splitFrame(data: string, pieceChars: number = DIRECT_PIECE_CHARS): string[] {
+    requirePieceSize(pieceChars);
+
     if (data.length <= pieceChars) {
         return [LAST + data];
     }
@@ -139,16 +148,16 @@ export class FrameAssembler {
 
     push(piece: string, maxChars: number): AssembledPiece {
         const mark = piece[0];
-        if (mark !== MORE && mark !== LAST) {
-            return { kind: 'invalid' };
-        }
-        const body = piece.slice(1);
-        this.length += body.length;
-        if (this.length > maxChars) {
+
+        if ((mark !== MORE && mark !== LAST) || this.length + piece.length - 1 > maxChars) {
             this.parts = [];
             this.length = 0;
+
             return { kind: 'invalid' };
         }
+
+        const body = piece.slice(1);
+        this.length += body.length;
         this.parts.push(body);
         if (mark === MORE) {
             return { kind: 'partial' };
@@ -339,6 +348,8 @@ export function decodeStreamPayload(payload: Uint8Array): { frameBytes: number[]
 }
 
 function splitMarked(data: Uint8Array, pieceBytes: number, more: number, last: number): Uint8Array<ArrayBuffer>[] {
+    requirePieceSize(pieceBytes);
+
     const bodyBytes = pieceBytes - 1;
     const pieces: Uint8Array<ArrayBuffer>[] = [];
     let start = 0;
@@ -368,16 +379,15 @@ class MarkedFrameAssembler {
     }
 
     push(piece: Uint8Array, maxBytes: number): AssembledBinaryPiece {
-        if (piece[0] !== this.more && piece[0] !== this.last) {
-            return { kind: 'invalid' };
-        }
-        const body = piece.subarray(1);
-        this.length += body.byteLength;
-        if (this.length > maxBytes) {
+        if ((piece[0] !== this.more && piece[0] !== this.last) || this.length + piece.byteLength - 1 > maxBytes) {
             this.parts = [];
             this.length = 0;
+
             return { kind: 'invalid' };
         }
+
+        const body = piece.subarray(1);
+        this.length += body.byteLength;
         this.parts.push(body);
         if (piece[0] === this.more) {
             return { kind: 'partial' };

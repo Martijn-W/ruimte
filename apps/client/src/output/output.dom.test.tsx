@@ -262,7 +262,7 @@ describe('the Output panel', () => {
 
     test('a machine that does not keep Output asks for an update and is never asked', async () => {
         const all = Object.keys(REQUEST_SCHEMAS) as RequestType[];
-        machine.answersOnly(all.filter((type) => !type.startsWith('artifact.')));
+        await act(async () => machine.answersOnly(all.filter((type) => !type.startsWith('artifact.'))));
         await openPanel();
         await until(() => text().includes('Update this machine to use Output.'));
         expect(machine.requests('artifact.list')).toHaveLength(0);
@@ -397,7 +397,7 @@ describe('the artifact view', () => {
 
     test('a machine that cannot remove offers no Remove', async () => {
         const all = Object.keys(REQUEST_SCHEMAS) as RequestType[];
-        machine.answersOnly(all.filter((type) => type !== 'artifact.remove'));
+        await act(async () => machine.answersOnly(all.filter((type) => type !== 'artifact.remove')));
         await openDependencies();
         await openMore();
         expect(menuItems()).toEqual(['Copy to project…', 'Pin to canvas']);

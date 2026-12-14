@@ -11,6 +11,7 @@ import { MoveToSubmenu } from '@/canvas/MoveToSubmenu';
 import { onScreen } from '@/canvas/on-screen';
 import { useCanvas, useCanvasCamera, useCanvasStore } from '@/state/canvas';
 import { DEFAULT_LINE_STYLE } from '@/state/canvas-lines-slice';
+import { selectedIds } from '@/state/selection';
 import { isSpaceDown } from '@/surface/canvas/space-pan';
 
 type LinePatch = Partial<Omit<ProjectCanvasLine, 'id'>>;
@@ -157,7 +158,7 @@ const CanvasLine = memo(function CanvasLine({ id }: { id: string }) {
     const { t } = useTranslation(['drawing', 'common', 'canvas']);
     const store = useCanvasStore();
     const line = useCanvas((s) => s.lines[id]);
-    const selected = useCanvas((s) => s.selection.includes(id));
+    const selected = useCanvas((s) => selectedIds(s.selection).has(id));
     const locks = useCanvas((s) => s.locks);
     const hidden = useCanvas((s) => s.hidden.has(id));
     const drag = useRef<Drag | null>(null);

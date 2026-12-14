@@ -24,6 +24,7 @@ enum FileKinds {
         case "key", "pem", "crt", "cer", "p12": return "file-key"
         case "csv", "tsv": return "file-spreadsheet"
         case "ttf", "otf", "woff", "woff2": return "file-type"
+        case "glb", "stl", "usdz": return "box"
         default: break
         }
         guard !ext.isEmpty, let type = UTType(filenameExtension: ext) else { return "file" }
@@ -54,9 +55,14 @@ enum FileKinds {
         }
     }
 
-    /// The bytes `bytes.read` hands over for a file: the daemon serves images, video, sound and PDF only.
+    /// The bytes `bytes.read` hands over for a file: the daemon serves images, video, sound, PDF and 3D models only.
     static func machineServes(mime: String) -> Bool {
         mime.hasPrefix("image/") || mime.hasPrefix("video/") || mime.hasPrefix("audio/") || mime == "application/pdf"
+            || isModel(mime: mime)
+    }
+
+    static func isModel(mime: String) -> Bool {
+        ["model/stl", "model/vnd.usdz+zip", UiModelWebView.mime].contains(mime)
     }
 
     static func fitsInMemory(size: Double?) -> Bool {

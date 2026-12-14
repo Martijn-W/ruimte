@@ -66,8 +66,8 @@ export interface ServiceController {
     /* The running service stays in place, so toggling background use does not end its sessions. */
     setKeepRunning(keepRunning: boolean): ShellServiceState;
     survivesQuit(stopMachine: boolean): boolean;
-    /* What quitting does to the daemon. `stopMachine` ends the service too, until the next start. */
-    quit(stopMachine: boolean): void;
+    /* A quit keeps the shell alive until an in-flight restart can leave the service running. `stopMachine` ends it instead. */
+    quit(stopMachine: boolean): Promise<void>;
     enableLinger(): ShellServiceState;
     /* "Restart now": the service moves onto the binary in this bundle, ending what runs on it. */
     restartNow(): Promise<ShellServiceState>;
@@ -139,9 +139,11 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
     let owner: DaemonOwner | null = null;
     let failure: string | null = null;
     let pendingRestart: PendingRestart | null = null;
+    let refreshing: Promise<ShellServiceState> | null = null;
     // launchd and systemd read a definition only when they start the job, so a new PATH waits for a restart.
     let staleDefinition = false;
-    let quitting = false;
+    let quitting: 'keep' | 'stop' | null = null;
+    let restartingService: Promise<void> | null = null;
     let crash: DaemonCrash | null = null;
     let endsInARow = 0;
     let spawnedAt = 0;
@@ -229,6 +231,9 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
         }
         // Settled, so a service still booting when it was stopped is waited out, not taken for a stranger that cannot prove itself.
         const port = await deps.settle();
+        if (quitting) {
+            return;
+        }
         switch (port.kind) {
             case 'free':
                 await spawn();
@@ -242,23 +247,45 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
         }
     };
 
-    const runService = async (service: ServiceManager, what: 'start' | 'restart', step: () => void | Promise<void>): Promise<void> => {
-        if (foreign()) {
+    const restart = async (service: ServiceManager): Promise<void> => {
+        await deps.settleDaemon?.();
+
+        // On Windows the save can already have stopped the daemon when a normal quit arrives.
+        if (quitting !== 'stop' && !foreign()) {
+            await service.restart();
+        }
+    };
+
+    const runService = async (service: ServiceManager, what: 'start' | 'restart'): Promise<void> => {
+        if (quitting || foreign()) {
             return;
         }
+
         try {
             if (!service.isInstalled()) {
                 service.install(deps.definition());
             }
-            if (what === 'restart') {
-                await deps.settleDaemon?.();
-            }
-            await step();
-            await deps.waitForHealth((health) => sameBuild(health, deps.expected));
+
+            // A quit can arrive before the first health check answers.
             owner = 'service';
+
+            if (what === 'restart') {
+                restartingService = restart(service);
+                await restartingService;
+            } else {
+                await service.start();
+            }
+
+            if (!quitting) {
+                await deps.waitForHealth((health) => sameBuild(health, deps.expected));
+            }
         } catch (e) {
-            await fallBack(service, what, e);
+            if (!quitting) {
+                owner = null;
+                await fallBack(service, what, e);
+            }
         } finally {
+            restartingService = null;
             uninstallWhenOff();
         }
     };
@@ -266,9 +293,37 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
     /* Restarts the service onto the definition on disk, unless that would end what runs on it. */
     const applyDefinition = async (service: ServiceManager): Promise<void> => {
         staleDefinition = decideRestart(await deps.work()) === 'ask';
-        if (!staleDefinition) {
-            await runService(service, 'restart', () => service.restart());
+        if (!staleDefinition && !quitting) {
+            await runService(service, 'restart');
         }
+    };
+
+    const refresh = async (): Promise<ShellServiceState> => {
+        if (staleDefinition && manager && owner === 'service') {
+            await applyDefinition(manager);
+        }
+        const pending = pendingRestart;
+        if (pending === null || quitting) {
+            return state();
+        }
+        const port = await deps.probe();
+        // A person can restart or quit while either answer is on its way.
+        if (pending !== pendingRestart || quitting) {
+            return state();
+        }
+        if (port.kind === 'ready' && sameBuild(port.build, deps.expected)) {
+            pendingRestart = null;
+            return state();
+        }
+        if (manager && pending.answered) {
+            const work = await deps.work();
+            if (pending === pendingRestart && !quitting && decideRestart(work) === 'restart') {
+                pendingRestart = null;
+                failure = null;
+                await runService(manager, 'restart');
+            }
+        }
+        return state();
     };
 
     /*
@@ -294,6 +349,10 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
 
     /* Carries a decision out; false when the person chose to quit instead. */
     const carryOut = async (decision: StartDecision, definitionChanged: boolean): Promise<boolean> => {
+        if (quitting) {
+            return false;
+        }
+
         switch (decision.kind) {
             case 'still-starting':
                 owner = null;
@@ -311,26 +370,41 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
                     await applyDefinition(decision.service);
                 }
                 return true;
-            case 'start-service': {
-                const { service } = decision;
-                await runService(service, 'start', () => service.start());
+            case 'start-service':
+                await runService(decision.service, 'start');
+
                 return true;
-            }
             case 'restart-service': {
                 const { service } = decision;
-                if (!(await deps.verify())) {
+                const proven = await deps.verify();
+
+                if (quitting) {
+                    return false;
+                }
+
+                if (!proven) {
                     // A build from before the proof cannot show it is ours, and nothing is sent to it or loaded from it until it restarted.
                     if (!(await deps.askRestart())) {
                         return false;
                     }
-                    await runService(service, 'restart', () => service.restart());
+
+                    await runService(service, 'restart');
+
                     return true;
                 }
+
                 const work = await deps.work();
+
+                if (quitting) {
+                    return false;
+                }
+
                 if (decideRestart(work) === 'restart') {
-                    await runService(service, 'restart', () => service.restart());
+                    await runService(service, 'restart');
+
                     return true;
                 }
+
                 // The old daemon keeps the port for now: a restart would end what runs on it without a word.
                 owner = 'service';
                 pendingRestart = { work: work === null ? null : work.terminals + work.agents, answered: false };
@@ -344,6 +418,8 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
     return {
         state,
         async start() {
+            quitting = null;
+            pendingRestart = null;
             failure = null;
             staleDefinition = false;
             const service = manager !== null && managed() ? manager : null;
@@ -351,13 +427,28 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             // From here every way out, a throw included, takes the definition away again while background use is off.
             try {
                 const decision = decideStart(await deps.settle(), deps.expected, failure === null ? service : null);
-                if (!(await carryOut(decision, definitionChanged))) {
+
+                if (!(await carryOut(decision, definitionChanged)) || quitting) {
                     return false;
                 }
-                if (!(await deps.verify())) {
+
+                const proven = await deps.verify();
+
+                if (quitting) {
+                    return false;
+                }
+
+                if (!proven) {
                     throw new Error(UNPROVEN);
                 }
+
                 return true;
+            } catch (error) {
+                if (quitting) {
+                    return false;
+                }
+
+                throw error;
             } finally {
                 uninstallWhenOff();
             }
@@ -366,8 +457,8 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             if (!manager || foreign()) {
                 return state();
             }
-            deps.setting.write(next);
             try {
+                deps.setting.write(next);
                 if (next) {
                     manager.install(deps.definition());
                 } else {
@@ -388,13 +479,14 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             }
             return !stopMachine && owner === 'service' && keepRunning();
         },
-        quit(stopMachine) {
-            quitting = true;
+        async quit(stopMachine) {
+            quitting = !stopMachine && keepRunning() ? 'keep' : 'stop';
+
             if (owner === 'app') {
                 deps.killDaemon();
                 // The switch went on while the app ran its own daemon: the service takes over now. It may find the
                 // port still held for a moment, and then exits and is started again by its keep-alive.
-                if (manager && keepRunning() && !stopMachine) {
+                if (manager && quitting === 'keep') {
                     try {
                         manager.start();
                     } catch (e) {
@@ -403,17 +495,28 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
                 }
                 return;
             }
+
             if (owner !== 'service' || !manager || foreign()) {
                 return;
             }
+
             if (stopMachine) {
                 // Until the next start, which installs it again while the switch is on.
                 manager.stop();
                 manager.uninstall();
+
                 return;
             }
-            if (!keepRunning()) {
+
+            if (quitting === 'stop') {
                 manager.stop();
+            } else if (restartingService) {
+                // Electron can exit as soon as the quit is confirmed. Leave the service running first.
+                try {
+                    await restartingService;
+                } catch (error) {
+                    console.error('The background service did not restart', error);
+                }
             }
         },
         enableLinger() {
@@ -433,7 +536,7 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             }
             pendingRestart = null;
             failure = null;
-            await runService(manager, 'restart', () => manager.restart());
+            await runService(manager, 'restart');
             return state();
         },
         restartWhenIdle() {
@@ -442,25 +545,18 @@ export function createServiceController(deps: ServiceControllerDeps): ServiceCon
             }
             return state();
         },
-        async refresh() {
-            if (staleDefinition && manager && owner === 'service') {
-                await applyDefinition(manager);
-            }
-            if (pendingRestart === null) {
-                return state();
-            }
-            const port = await deps.probe();
-            if (port.kind === 'ready' && sameBuild(port.build, deps.expected)) {
-                pendingRestart = null;
-                return state();
-            }
-            if (manager && pendingRestart.answered && decideRestart(await deps.work()) === 'restart') {
-                // Cleared before the restart, so a pass that comes while it runs does not restart again.
-                pendingRestart = null;
-                failure = null;
-                await runService(manager, 'restart', () => manager.restart());
-            }
-            return state();
+        refresh() {
+            // A service restart and its fallback can outlast the interval that asks again.
+            refreshing ??= refresh()
+                .catch((e: unknown) => {
+                    failure = messageOf(e);
+                    deps.report?.({ kind: 'daemon-start-failed', reason: failure });
+                    return state();
+                })
+                .finally(() => {
+                    refreshing = null;
+                });
+            return refreshing;
         },
         unsettled() {
             return pendingRestart !== null || (staleDefinition && owner === 'service');

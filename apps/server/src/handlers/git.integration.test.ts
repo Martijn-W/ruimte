@@ -39,6 +39,24 @@ test('a client that closed while its git.watch was set up leaves no watcher behi
     expect(fake.openOn(repo)).toHaveLength(0);
 });
 
+test('git.unwatch cancels a watch still checking its folder on an open connection', async () => {
+    const repo = join(root, 'repo');
+    await initRepo(repo, { 'a.txt': 'a\n' });
+    const fake = new FakeWatch();
+    const statuses = new GitStatusWatcher('darwin', fake);
+    const dispatcher = new Dispatcher();
+    gitArea(gitDepsWith({ statuses })).handlers?.(dispatcher);
+    const replies: ServerFrame[] = [];
+    const client = { id: 'phone', send: (frame: ServerFrame) => replies.push(frame) };
+    const watch = dispatcher.handle(client, JSON.stringify({ id: 'start', type: 'git.watch', payload: { cwd: repo } }));
+
+    await dispatcher.handle(client, JSON.stringify({ id: 'stop', type: 'git.unwatch', payload: { cwd: repo } }));
+    await watch;
+
+    expect(replies.filter((reply) => 'ok' in reply && reply.ok)).toHaveLength(2);
+    expect(fake.openOn(repo)).toHaveLength(0);
+});
+
 test('a git.watch that asks for the status answers it once the watch is up', async () => {
     const repo = join(root, 'repo');
     await initRepo(repo, { 'a.txt': 'a\n' });

@@ -22,18 +22,24 @@ interface MachineRow {
     last_seen_at: number | null;
 }
 
-/* A mark stored by a build that wrote other kinds of mark is decoration nobody can draw any more.
-   It comes back as no mark, because a row nobody can validate is still a machine to connect to. */
-function iconOf(stored: string): MachineIcon | null {
-    const parsed = MachineIconSchema.safeParse(JSON.parse(stored) as unknown);
-    return parsed.success ? parsed.data : null;
+// Old or damaged icon data must not prevent a client from listing the machine.
+export function storedMachineIcon(stored: string | null): MachineIcon | null {
+    if (!stored) {
+        return null;
+    }
+
+    try {
+        return MachineIconSchema.safeParse(JSON.parse(stored)).data ?? null;
+    } catch {
+        return null;
+    }
 }
 
 function machineOf(row: MachineRow): Machine {
     return {
         id: row.id,
         name: row.name,
-        icon: row.icon ? iconOf(row.icon) : null,
+        icon: storedMachineIcon(row.icon),
         publicKey: row.public_key,
         brokerUrl: row.broker_url,
         lastSeenAt: row.last_seen_at
@@ -77,14 +83,6 @@ export async function registerMachine(request: Request, env: Env): Promise<Respo
     if (!(await verifySignature(payload.publicKey, message, payload.signature))) {
         return failure('bad-signature', 'The machine did not sign this registration for this account');
     }
-    if (payload.automatic === true) {
-        const removed = await env.DB.prepare('SELECT 1 AS removed FROM removed_machine WHERE account_id = ?1 AND machine_id = ?2')
-            .bind(session.account.id, payload.id)
-            .first<{ removed: number }>();
-        if (removed) {
-            return failure('removed', 'This machine was taken off the account; add it again from its row');
-        }
-    }
     const stored = await storeMachine(env.DB, session.account.id, { ...payload, brokerUrl: payload.brokerUrl ?? null }, payload.automatic !== true, now);
     return 'response' in stored ? stored.response : json({ machine: stored.machine });
 }
@@ -97,10 +95,7 @@ export interface SignedMachine {
     publicKey: string;
 }
 
-/*
- * Puts a machine whose signature already held on an account. A registration a person asked for clears
- * a removal; the caller refuses an automatic one for a removed machine before it gets here.
- */
+// Check removals in the write itself. A separate read can race with a person removing the machine.
 export async function storeMachine(
     db: D1Database,
     accountId: string,
@@ -123,7 +118,8 @@ export async function storeMachine(
         .prepare(
             `INSERT INTO machine (account_id, id, name, icon, broker_url, public_key, last_seen_at, created_at)
              SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7
-             WHERE NOT EXISTS (
+             WHERE (?8 = 1 OR NOT EXISTS (SELECT 1 FROM removed_machine WHERE account_id = ?1 AND machine_id = ?2))
+             AND NOT EXISTS (
                  SELECT 1 FROM machine AS other WHERE other.public_key = ?6 AND other.account_id != ?1
                  AND NOT EXISTS (SELECT 1 FROM machine AS own WHERE own.account_id = ?1 AND own.id = ?2 AND own.public_key = ?6)
              )
@@ -131,7 +127,17 @@ export async function storeMachine(
          WHERE machine.public_key = excluded.public_key
          RETURNING id, name, icon, broker_url, public_key, last_seen_at`
         )
-        .bind(accountId, machine.id, machine.name, machine.icon ? JSON.stringify(machine.icon) : null, machine.brokerUrl, machine.publicKey, now);
+        .bind(
+            accountId,
+            machine.id,
+            machine.name,
+            machine.icon ? JSON.stringify(machine.icon) : null,
+            machine.brokerUrl,
+            machine.publicKey,
+            now,
+            Number(clearsRemoval)
+        );
+
     // Cleared only once the machine is on the account with this key, in the same batch.
     const clearRemoval = db
         .prepare(
@@ -139,15 +145,24 @@ export async function storeMachine(
              AND EXISTS (SELECT 1 FROM machine WHERE account_id = ?1 AND id = ?2 AND public_key = ?3)`
         )
         .bind(accountId, machine.id, machine.publicKey);
-    const [upserted] = await db.batch(clearsRemoval ? [upsert, clearRemoval] : [upsert]);
+    // A later manual registration can clear a removal before we report why this write failed.
+    const refusal = db
+        .prepare(
+            `SELECT EXISTS (SELECT 1 FROM removed_machine WHERE account_id = ?1 AND machine_id = ?2) AS removed,
+                    EXISTS (SELECT 1 FROM machine WHERE public_key = ?3 AND account_id != ?1) AS taken
+             WHERE NOT EXISTS (SELECT 1 FROM machine WHERE account_id = ?1 AND id = ?2 AND public_key = ?3)`
+        )
+        .bind(accountId, machine.id, machine.publicKey);
+    const [upserted, refused] = await db.batch(clearsRemoval ? [upsert, refusal, clearRemoval] : [upsert, refusal]);
     const row = (upserted?.results ?? [])[0] as MachineRow | undefined;
     if (!row) {
-        // Only which refusal to name; the insert above already decided.
-        const elsewhere = await db
-            .prepare('SELECT 1 AS taken FROM machine WHERE public_key = ?1 AND account_id != ?2')
-            .bind(machine.publicKey, accountId)
-            .first<{ taken: number }>();
-        return elsewhere
+        const reason = refused?.results[0] as { removed: number; taken: number } | undefined;
+
+        if (!clearsRemoval && reason?.removed) {
+            return { response: failure('removed', 'This machine was taken off the account; add it again from its row') };
+        }
+
+        return reason?.taken
             ? { response: failure('machine-on-other-account', 'This machine is on another account. Disconnect it on the machine itself first.') }
             : { response: failure('bad-signature', 'This machine is on the account with another key; remove it from the account and add it again') };
     }

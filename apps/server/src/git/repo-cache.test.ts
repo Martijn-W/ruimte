@@ -95,6 +95,20 @@ describe('RepoListCache', () => {
         expect(listed).toHaveLength(1);
     });
 
+    test('a fresh listing replaces the directories that can change a checkout name', async () => {
+        await listedOnce();
+        const beta = join(folder, 'beta');
+        const fresh = cache.get(folder, true);
+        pending[1]!.resolve({ repos: [{ path: beta, label: 'beta', kind: 'nested' }], truncated: false });
+        await fresh;
+
+        cache.forget([join(alpha, '.idea')]);
+        expect(cache.get(folder)).toBe(fresh);
+
+        cache.forget([join(beta, 'src'), join(beta, '.idea')]);
+        expect(cache.get(folder)).not.toBe(fresh);
+    });
+
     test('a listing still running is dropped on any change inside the folder', async () => {
         void cache.get(folder);
         cache.forget([join(folder, 'notes')]);

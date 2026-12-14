@@ -70,14 +70,19 @@ export function createCameraSlice<TState extends CameraSlice>(
         setViewport(viewport) {
             const measured = isMeasured(viewport);
             const waiting = measured ? get().pendingCamera : null;
+
+            if (waiting?.kind === 'view') {
+                // Subscribers would otherwise see the new viewport at the previous camera for one update.
+                set({ viewport, viewportHidden: false, camera: cameraOfView(waiting.view, viewport)!, pendingCamera: null });
+                return;
+            }
+
             set({ viewport, viewportHidden: !measured });
             if (waiting === null) {
                 return;
             }
             if (waiting.kind === 'fit') {
                 get().fitAll();
-            } else if (waiting.kind === 'view') {
-                set({ camera: cameraOfView(waiting.view, viewport)!, pendingCamera: null });
             } else {
                 surface.resume?.(get(), waiting);
             }

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { mkdtemp, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -199,6 +199,29 @@ describe('undo', () => {
 });
 
 describe('sides', () => {
+    test('a failed machine binding leaves the image private and the node unbound', async () => {
+        await setImage(upload(png(1)));
+        const views = (await store.read(projectId)).views;
+        const other = canvasView('private', {
+            nodes: [{ id: 'shell', kind: 'terminal', machine: 'machine-b', title: 'Shell', x: 0, y: 0, w: 560, h: 360 }]
+        });
+        const bind = store.remote.bind.bind(store.remote);
+        const failing = spyOn(store.remote, 'bind').mockImplementationOnce(async (...args) => {
+            await bind(...args);
+            throw new Error('Could not persist the binding');
+        });
+
+        try {
+            await expect(store.save(projectId, await revision(), content([...views, other]), ['main'])).rejects.toThrow('Could not persist the binding');
+        } finally {
+            failing.mockRestore();
+        }
+
+        expect(await filesIn('shared')).toEqual([]);
+        expect(await filesIn('private')).toEqual([`${digestOf(png(1))}.png`]);
+        expect(store.remote.machineOf(projectId, 'shell')).toBeNull();
+    });
+
     test('sharing a view moves its image to the shared folder, and making it private moves it back', async () => {
         await setImage(upload(png(1)));
         const views = (await store.read(projectId)).views;

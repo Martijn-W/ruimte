@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { guestDrawn } from '@/clients/browser/preview-guests';
 import { browserRegistry } from '@/clients/browser/registry';
 import { useEndpointId } from '@/state/current-endpoint';
 import { endpointKey } from '@/state/keys';
@@ -256,17 +257,6 @@ export class PageSnapshots {
         usePageSnapshots.setState((state) => ({
             byKey: { ...state.byKey, [key]: { ...(state.byKey[key] ?? { ...EMPTY, life: ++this.lives }), ...patch } }
         }));
-    }
-}
-
-function nextFrame(): Promise<void> {
-    return new Promise((resolve) => requestAnimationFrame(() => resolve()));
-}
-
-/* A guest the layer drew again is drawn in the next frame, and hands the shell a frame of its own after that. */
-export async function guestDrawn(): Promise<void> {
-    for (let i = 0; i < 3; i++) {
-        await nextFrame();
     }
 }
 

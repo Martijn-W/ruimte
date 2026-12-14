@@ -6,6 +6,7 @@
 import { describe, expect, test } from 'bun:test';
 import { EXTENSION_CLIENT_PERMISSIONS } from '@ruimte/contracts/extension-client';
 import { NODE_ACCENT_COLORS } from '@ruimte/contracts/node-accents';
+import { act } from 'react';
 import type * as Client from '../../../../packages/extension/client';
 import type * as Ui from '../../../../packages/extension/ui';
 
@@ -633,10 +634,13 @@ export function clientContract(open: OpenClientWorld): void {
             const screen = await world.render(Made);
 
             expect(JSON.parse(screen.text())).toEqual({ kind: 'group', bounds: { x: -32, y: -72, width: 384, height: 304 }, selected: [group.value.id] });
-            expect(api.canvas.group([{ id: 'far-1' }])).toStrictEqual({
-                ok: false,
-                error: { code: 'refused', message: 'These nodes make no group on the canvas in front' }
+            await act(async () => {
+                expect(api.canvas.group([{ id: 'far-1' }])).toStrictEqual({
+                    ok: false,
+                    error: { code: 'refused', message: 'These nodes make no group on the canvas in front' }
+                });
             });
+            expect(JSON.parse(screen.text()).selected).toEqual([group.value.id]);
         });
 
         test('draws no line from a node to itself, and both ways between two agents', async () => {
@@ -828,10 +832,16 @@ export function clientContract(open: OpenClientWorld): void {
 
             await world.fromOtherWindow({ storage: 'count', value: 3 });
             await screen.until(() => screen.text() === 'count 3');
-            expect(api.storage.delete('count')).toStrictEqual({ ok: true, value: undefined });
+            await act(async () => {
+                expect(api.storage.delete('count')).toStrictEqual({ ok: true, value: undefined });
+            });
+            expect(screen.text()).toBe('count 0');
             stop();
-            api.storage.set('count', 4);
+            await act(async () => {
+                api.storage.set('count', 4);
+            });
 
+            expect(screen.text()).toBe('count 4');
             expect(heard).toBe(3);
             expect(api.storage.get('count')).toBe(4);
         });

@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import { mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { SAVE_STREAM_PIECE_MAX, SaveStreams } from './save-streams';
+import { createSaveDialog, SAVE_STREAM_PIECE_MAX, SaveStreams } from './save-streams';
 
 const WINDOW = 1;
 const OTHER_WINDOW = 2;
@@ -23,7 +24,86 @@ function bytes(text: string): Uint8Array {
     return new TextEncoder().encode(text);
 }
 
+describe('the page that opened a save dialog', () => {
+    test('a reload cancels every pending dialog from the old page and leaves the new one usable', async () => {
+        const begin = createSaveDialog(streams);
+        const contents = Object.assign(new EventEmitter(), { id: WINDOW, isDestroyed: () => false });
+        const choice = Promise.withResolvers<string>();
+        const first = begin(contents, () => choice.promise);
+        const second = begin(contents, () => choice.promise);
+        contents.emit('did-navigate');
+        const current = await begin(contents, async () => join(folder, 'current.zip'));
+        choice.resolve(join(folder, 'old.zip'));
+
+        expect(await first).toBeNull();
+        expect(await second).toBeNull();
+        expect(contents.listenerCount('did-navigate')).toBe(1);
+        expect(contents.listenerCount('destroyed')).toBe(1);
+
+        if (current === null) {
+            throw new Error('The new page could not save');
+        }
+
+        await streams.end(WINDOW, current);
+        expect(await readdir(folder)).toEqual(['current.zip']);
+    });
+
+    test('closing the window cancels its pending choice and opens no more dialogs', async () => {
+        const begin = createSaveDialog(streams);
+        let destroyed = false;
+        const contents = Object.assign(new EventEmitter(), { id: WINDOW, isDestroyed: () => destroyed });
+        const choice = Promise.withResolvers<string>();
+        const pending = begin(contents, () => choice.promise);
+        destroyed = true;
+        contents.emit('destroyed');
+        choice.resolve(join(folder, 'old.zip'));
+
+        expect(await pending).toBeNull();
+        expect(
+            await begin(contents, async () => {
+                throw new Error('Should not ask for a path');
+            })
+        ).toBeNull();
+        expect(await readdir(folder)).toEqual([]);
+    });
+});
+
 describe('a save in pieces', () => {
+    test('closing a window while a file opens leaves no partial file', async () => {
+        const beginning = streams.begin(WINDOW, join(folder, 'build.zip'));
+        const [begun, aborted] = await Promise.allSettled([beginning, streams.abortOwner(WINDOW)]);
+
+        expect(aborted.status).toBe('fulfilled');
+        expect(await readdir(folder)).toEqual([]);
+        expect(begun.status).toBe('rejected');
+    });
+
+    test('a failed piece prevents a queued end from replacing an existing file', async () => {
+        const target = join(folder, 'build.zip');
+        await writeFile(target, 'previous');
+
+        const failing = new SaveStreams(async (path) => {
+            const file = await open(path, 'wx');
+
+            return {
+                close: () => file.close(),
+                async writeFile() {
+                    await file.writeFile('partial');
+
+                    throw new Error('Out of space');
+                }
+            };
+        });
+
+        const id = await failing.begin(WINDOW, target);
+        const [written, ended] = await Promise.allSettled([failing.write(WINDOW, id, bytes('piece')), failing.end(WINDOW, id)]);
+
+        expect(written.status).toBe('rejected');
+        expect(ended.status).toBe('rejected');
+        expect(await readFile(target, 'utf8')).toBe('previous');
+        expect(await readdir(folder)).toEqual(['build.zip']);
+    });
+
     test('writes beside the target and takes its name only at the end', async () => {
         const target = join(folder, 'build.zip');
         const id = await streams.begin(WINDOW, target);
@@ -45,6 +125,26 @@ describe('a save in pieces', () => {
         await streams.abort(WINDOW, id);
         expect(await readdir(folder)).toEqual([]);
         expect(() => streams.write(WINDOW, id, bytes('more'))).toThrow('No such save');
+    });
+
+    test('a failed close is reported and the partial file is still removed', async () => {
+        const failing = new SaveStreams(async (path) => {
+            const file = await open(path, 'wx');
+
+            return {
+                writeFile: file.writeFile.bind(file),
+                async close() {
+                    await file.close();
+
+                    throw new Error('Close failed');
+                }
+            };
+        });
+
+        const id = await failing.begin(WINDOW, join(folder, 'build.zip'));
+
+        await expect(failing.abort(WINDOW, id)).rejects.toThrow('Close failed');
+        expect(await readdir(folder)).toEqual([]);
     });
 
     test('a window that goes takes its own saves along and leaves the others', async () => {

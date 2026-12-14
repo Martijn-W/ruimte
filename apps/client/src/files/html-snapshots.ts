@@ -1,5 +1,6 @@
 import { create } from 'zustand';
-import { guestDrawn, MAX_CAPTURES, shrinkToWebp } from '@/browser/page-snapshots';
+import { MAX_CAPTURES, shrinkToWebp } from '@/browser/page-snapshots';
+import { guestDrawn } from '@/clients/browser/preview-guests';
 import { captureGuest } from '@/clients/browser/registry';
 import { orNull } from '@/transport-api/transport';
 

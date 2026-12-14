@@ -29,6 +29,22 @@ function setup(first: LiveStreamFrame) {
 }
 
 describe('FrameFanout', () => {
+    test('a failed start cannot remove the replacement that already took its place', async () => {
+        const { fanout, heard, toEvent } = setup({ sequence: 4, width: 2, height: 2, data: new Uint8Array([4]) });
+        const first = fanout.start('page', 'gone', 'client-1', toEvent);
+        const replacement = fanout.start('page', 'stream', 'client-1', toEvent);
+
+        await expect(first).rejects.toThrow('Live stream does not exist');
+
+        await replacement;
+
+        fanout.resend('page', 'client-1');
+        fanout.stop('page', 'client-1');
+        fanout.resend('page', 'client-1');
+
+        expect(heard['client-1']).toEqual([4, 4]);
+    });
+
     test('sends one client the picture its stream stands on again, and no other client', async () => {
         const { fanout, heard, toEvent } = setup({ sequence: 4, width: 2, height: 2, data: new Uint8Array([4]) });
         await fanout.start('page', 'stream', 'client-1', toEvent);

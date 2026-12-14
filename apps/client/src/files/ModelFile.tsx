@@ -1,6 +1,6 @@
 import { ButtonGroup, EmptyState, IconButton, messageOf, ScrollArea } from '@adecore/ui';
 import { formatBytes, formatNumber } from '@adecore/ui/format';
-import { BYTES_READ_MAX_BYTES, type FsReadBinary } from '@ruimte/contracts';
+import type { FsReadBinary } from '@ruimte/contracts';
 import clsx from 'clsx';
 import { Box, Cuboid, Grid3x3, Pause, Play, RotateCcw, Spotlight } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
@@ -54,13 +54,13 @@ export function ModelFile({ source, name, read }: { source: FileSource; name: st
         if (host === null || !canDrawWebgl()) {
             return;
         }
-        let cancelled = false;
+        const controller = new AbortController();
         // Made once the bytes are in, so a slow machine does not hold a context for a canvas nobody sees yet.
         let viewer: ModelViewer | null = null;
         const located = JSON.parse(locator) as { source: FileSource; version: { mtime: number; size: number } };
-        readSourceBytes(endpointId, located.source, located.version, BYTES_READ_MAX_BYTES)
+        readSourceBytes(endpointId, located.source, located.version, controller.signal)
             .then((bytes) => {
-                if (cancelled) {
+                if (controller.signal.aborted) {
                     return null;
                 }
                 viewer = new ModelViewer(host);
@@ -69,20 +69,20 @@ export function ModelFile({ source, name, read }: { source: FileSource; name: st
             })
             .then(
                 (model) => {
-                    if (model !== null && !cancelled) {
+                    if (model !== null && !controller.signal.aborted) {
                         setHeld({ key, phase: { kind: 'ready', model } });
                     }
                 },
                 (e: unknown) => {
                     // Nothing left to draw, so the context goes back now rather than when the tab closes.
                     viewer?.dispose();
-                    if (!cancelled) {
+                    if (!controller.signal.aborted) {
                         setHeld({ key, phase: { kind: 'failed', reason: messageOf(e) } });
                     }
                 }
             );
         return () => {
-            cancelled = true;
+            controller.abort();
             viewer?.dispose();
             if (viewerRef.current === viewer) {
                 viewerRef.current = null;

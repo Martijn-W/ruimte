@@ -109,17 +109,33 @@ export function indexTree(sample: RawSample, roots: TreeRoots, argsOf: (process:
         nodeRoots.set(chat.pid, { id: `chat:${chat.id}`, kind: 'chat', nodeId: chat.id });
     }
 
-    const walk = (root: RawProcess, skip: (process: RawProcess) => boolean): TreeEntry[] => {
+    const ruimte = new Set<string>();
+    const boundaries = new Set<number>([roots.daemonPid, ...nodeRoots.keys()]);
+    const walk = (root: RawProcess): TreeEntry[] => {
         const entries: TreeEntry[] = [];
-        const visit = (process: RawProcess, depth: number): void => {
-            entries.push({ process, identity: identityOf(process.pid, process.startTime), depth });
-            for (const child of children.get(process.pid) ?? []) {
-                if (!skip(child)) {
-                    visit(child, depth + 1);
+        const pending = [{ process: root, identity: identityOf(root.pid, root.startTime), depth: 0 }];
+
+        while (pending.length > 0) {
+            const entry = pending.pop()!;
+
+            // A stale parent can lead back into the same group while processes exit.
+            if (ruimte.has(entry.identity)) {
+                continue;
+            }
+
+            ruimte.add(entry.identity);
+            entries.push(entry);
+            const descendants = children.get(entry.process.pid) ?? [];
+
+            for (let i = descendants.length - 1; i >= 0; i--) {
+                const child = descendants[i]!;
+
+                if (!boundaries.has(child.pid)) {
+                    pending.push({ process: child, identity: identityOf(child.pid, child.startTime), depth: entry.depth + 1 });
                 }
             }
-        };
-        visit(root, 0);
+        }
+
         return entries;
     };
 
@@ -127,26 +143,19 @@ export function indexTree(sample: RawSample, roots: TreeRoots, argsOf: (process:
     for (const [pid, root] of nodeRoots) {
         const process = byPid.get(pid);
         if (process) {
-            groups.push({ ...root, entries: walk(process, () => false) });
+            groups.push({ ...root, entries: walk(process) });
         }
     }
     const daemon = byPid.get(roots.daemonPid);
     const parent = daemon ? byPid.get(daemon.ppid) : undefined;
-    if (parent && parent.pid > 1 && looksLikeDesktopApp(parent)) {
-        groups.push({ id: 'app', kind: 'app', nodeId: null, entries: walk(parent, (process) => process.pid === roots.daemonPid) });
+    if (parent && parent.pid > 1 && !boundaries.has(parent.pid) && looksLikeDesktopApp(parent)) {
+        groups.push({ id: 'app', kind: 'app', nodeId: null, entries: walk(parent) });
     }
     if (daemon) {
-        groups.push({ id: 'daemon', kind: 'daemon', nodeId: null, entries: walk(daemon, (process) => nodeRoots.has(process.pid)) });
+        groups.push({ id: 'daemon', kind: 'daemon', nodeId: null, entries: walk(daemon) });
     }
 
-    const ruimte = new Set<string>();
-    const boundaries = new Set<number>([roots.daemonPid, ...nodeRoots.keys()]);
     const ownFamily = new Map<string, string | null>();
-    for (const group of groups) {
-        for (const entry of group.entries) {
-            ruimte.add(entry.identity);
-        }
-    }
     const own = (process: RawProcess, identity: string): string | null => {
         let family = ownFamily.get(identity);
         if (family === undefined) {

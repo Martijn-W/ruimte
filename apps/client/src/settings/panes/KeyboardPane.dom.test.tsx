@@ -179,7 +179,8 @@ describe('the keys the editor shares with the menu, on Windows', () => {
         await page.render(<KeyboardPane />);
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await page.unmount();
         removeOverrideOf(['matchBrace', 'goToSymbol']);
         removeDesktop();
     });

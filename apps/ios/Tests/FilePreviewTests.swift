@@ -22,6 +22,7 @@ final class FilePreviewTests: XCTestCase {
             ("clip.mov", "file", "file-play"), ("backup.zip", "file", "file-archive"),
             ("table.csv", "file", "file-spreadsheet"), ("manual.pdf", "file", "file-text"),
             ("README.md", "file", "file-text"), ("fix.patch", "file", "file-diff"), ("Font.woff2", "file", "file-type"),
+            ("chair.usdz", "file", "box"), ("part.STL", "file", "box"), ("scene.glb", "file", "box"),
             ("Makefile", "file", "file"), ("notes.unknownext", "file", "file"),
         ]
         for (name, kind, icon) in expected {
@@ -61,7 +62,11 @@ final class FilePreviewTests: XCTestCase {
     }
 
     func testOnlyWhatTheMachineServesAndMemoryHoldsIsFetchedWhole() {
-        for mime in ["image/heic", "video/mp4", "audio/ogg", "application/pdf"] {
+        let served = [
+            "image/heic", "video/mp4", "audio/ogg", "application/pdf", "model/stl", "model/vnd.usdz+zip",
+            "model/gltf-binary",
+        ]
+        for mime in served {
             XCTAssertTrue(FileKinds.machineServes(mime: mime), mime)
         }
         for mime in ["application/zip", "application/octet-stream", "text/plain"] {

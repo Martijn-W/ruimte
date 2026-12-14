@@ -225,16 +225,19 @@ describe('focused chat text', () => {
         const there = new FakeMachine();
         there.answer('provider.list', () => ({ providers: [claudeProvider({ chat: true })] }));
         there.answer('chat.attach', ({ chatId }) => ({ info: chatInfoOf(chatId), items: [] }));
-        useEndpoints.getState().add({
-            id: remote,
-            label: 'Remote',
-            httpBaseUrl: 'http://127.0.0.1:2',
-            wsBaseUrl: 'ws://127.0.0.1:2',
-            reachability: 'lan',
-            daemonId: null,
-            daemonPublicKey: null
+        const disconnect = await act(async () => {
+            useEndpoints.getState().add({
+                id: remote,
+                label: 'Remote',
+                httpBaseUrl: 'http://127.0.0.1:2',
+                wsBaseUrl: 'ws://127.0.0.1:2',
+                reachability: 'lan',
+                daemonId: null,
+                daemonPublicKey: null
+            });
+
+            return connectFakeMachine(there, remote);
         });
-        const disconnect = connectFakeMachine(there, remote);
 
         try {
             await focus(OTHER.id);

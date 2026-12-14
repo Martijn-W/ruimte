@@ -13,12 +13,13 @@ type Listener = (event: string, filename: string | null) => void;
 interface Subscriber {
     path: string;
     listener: Listener;
+    errors: Set<(error: Error) => void>;
 }
 
 interface PlatformWatch {
     path: string;
     recursive: boolean;
-    handle: DirectoryWatcher;
+    handle: DirectoryWatcher | null;
     subscribers: Set<Subscriber>;
 }
 
@@ -49,25 +50,43 @@ export class SharedWatch implements WatchSeams {
 
     watch(path: string, options: { recursive: boolean }, listener: Listener): DirectoryWatcher {
         const target = resolve(path);
-        const shared = this.find(target, options.recursive) ?? this.start(target, options.recursive);
-        const subscriber: Subscriber = { path: target, listener };
+        const existing = this.find(target, options.recursive);
+        const shared: PlatformWatch = existing ?? { path: target, recursive: options.recursive, handle: null, subscribers: new Set() };
+
+        // A new request also restores any subscribers left on a failed platform watch.
+        if (shared.handle === null) {
+            this.start(shared);
+        }
+
+        if (!existing) {
+            this.watches.push(shared);
+        }
+
+        const subscriber: Subscriber = { path: target, listener, errors: new Set() };
         shared.subscribers.add(subscriber);
-        let closed = false;
+
         const handle: DirectoryWatcher = {
-            // The platform watcher swallows its own errors; nobody here acts on one.
-            on: () => handle,
+            on: (_event, fail) => {
+                subscriber.errors.add(fail);
+
+                return handle;
+            },
             close: () => {
-                if (closed) {
+                if (!shared.subscribers.delete(subscriber)) {
                     return;
                 }
-                closed = true;
-                shared.subscribers.delete(subscriber);
+
+                subscriber.errors.clear();
+
                 if (shared.subscribers.size === 0) {
-                    shared.handle.close();
+                    const platform = shared.handle;
+                    shared.handle = null;
                     this.watches.splice(this.watches.indexOf(shared), 1);
+                    platform?.close();
                 }
             }
         };
+
         return handle;
     }
 
@@ -90,13 +109,34 @@ export class SharedWatch implements WatchSeams {
         return this.watches.find((watch) => watch.recursive && isWithin(watch.path, path));
     }
 
-    private start(path: string, recursive: boolean): PlatformWatch {
-        // The platform reports a change only after this call returned, so `shared` is there by then.
-        const handle = this.seams.watch(path, { recursive }, (event, filename) => this.heard(shared, event, filename));
-        handle.on('error', () => undefined);
-        const shared: PlatformWatch = { path, recursive, handle, subscribers: new Set() };
-        this.watches.push(shared);
-        return shared;
+    private start(shared: PlatformWatch): void {
+        const handle = this.seams.watch(shared.path, { recursive: shared.recursive }, (event, filename) => {
+            if (shared.handle === handle) {
+                this.heard(shared, event, filename);
+            }
+        });
+
+        shared.handle = handle;
+
+        handle.on('error', (error) => {
+            if (shared.handle !== handle) {
+                return;
+            }
+
+            shared.handle = null;
+            handle.close();
+
+            // A subscriber may close its own watch or ask for another one in its error handler.
+            for (const subscriber of [...shared.subscribers]) {
+                for (const fail of [...subscriber.errors]) {
+                    fail(error);
+                }
+            }
+        });
+
+        if (shared.handle === null) {
+            throw new Error('The directory watch failed while opening');
+        }
     }
 
     private heard(shared: PlatformWatch, event: string, filename: string | null): void {

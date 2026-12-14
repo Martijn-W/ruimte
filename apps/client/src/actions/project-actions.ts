@@ -15,7 +15,9 @@ import { asRefusal, refusing } from '@/actions/refusal';
 import { plural } from '@/actions/words';
 import type { ProjectClient } from '@/clients/project/project-client';
 import { sessionNodesOf } from '@/clients/project/project-sessions';
+import { closingProject, deleteProject, openFolderOn, openProject, projectSwitch } from '@/project/open';
 import type { SwitchOutcome } from '@/project/project-switch';
+import { closeProjectOn } from '@/project/windows';
 import { currentEndpointId } from '@/state/current-endpoint';
 import type { DocumentState } from '@/state/document';
 import { useEndpoints } from '@/state/endpoints';
@@ -87,12 +89,12 @@ async function changeProject(project: ListedProject, here: (projects: ProjectCli
 
 const LIVE_MACHINE: ProjectMachine = {
     projects: listedProjects,
-    switching: async () => !['idle', 'failed'].includes((await import('@/project/open')).projectSwitch.store.getState().kind),
-    open: async (endpointId, projectId) => (await import('@/project/open')).openProject(endpointId, projectId),
-    openFolder: async (endpointId, folder, createFolder) => (await import('@/project/open')).openFolderOn(endpointId, folder, createFolder),
-    closing: async (endpointId, summary, local) => (await import('@/project/open')).closingProject(endpointId, summary, local),
-    close: async (endpointId, summary) => (await import('@/project/open')).closeProjectOn(endpointId, summary),
-    remove: async (endpointId, projectId, removeFiles) => (await import('@/project/open')).deleteProject(endpointId, projectId, removeFiles),
+    switching: async () => projectSwitch.busy,
+    open: openProject,
+    openFolder: openFolderOn,
+    closing: closingProject,
+    close: closeProjectOn,
+    remove: deleteProject,
     rename: (project, name) =>
         changeProject(
             project,

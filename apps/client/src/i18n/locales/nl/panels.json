@@ -93,7 +93,6 @@
         },
         "image": {
             "actual": "Werkelijke grootte (1:1)",
-            "grid": "Raster",
             "failed": "Kon {{name}} niet tonen. {{reason}}",
             "fit": "Passend",
             "maybeChanged": "Het bestand is misschien veranderd tijdens het laden.",
@@ -134,6 +133,7 @@
         "model": {
             "crashed": "Kon het 3D-model niet tonen",
             "failed": "Kon {{name}} niet tonen. {{reason}}",
+            "grid": "Raster",
             "nestedRoot": "Deze app kan geen model openen dat in een submap van het bestand staat.",
             "noWebgl": "{{name}} is een 3D-model, en dit venster kan geen 3D tonen.",
             "pause": "Animatie pauzeren",

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
-import { blobTypeFor, type BytesReadPayload } from '@ruimte/contracts';
+import { blobTypeFor, BYTES_READ_MAX_BYTES, CHAT_MODEL_MAX_BYTES, type BytesReadPayload } from '@ruimte/contracts';
 import type { BytesPiece } from '../transport-api/piece';
-import { readResource } from './byte-transfer';
+import { previewByteLimit, readResource, readResourceBuffer } from './byte-transfer';
 
 const RESOURCE = { kind: 'file', path: '/tmp/picture.gif' } as const;
 
@@ -32,6 +32,49 @@ function random(size: number): Uint8Array<ArrayBuffer> {
     }
     return bytes;
 }
+
+describe('binary previews', () => {
+    test('only files and Output previews get the larger budget', () => {
+        expect(previewByteLimit(RESOURCE)).toBe(256 * 1024 * 1024);
+        expect(previewByteLimit({ kind: 'artifact', artifactId: 'item', versionId: 'first', file: 0 })).toBe(previewByteLimit(RESOURCE));
+        expect(previewByteLimit({ ...RESOURCE, entry: 'a.png' })).toBe(BYTES_READ_MAX_BYTES);
+        expect(previewByteLimit({ kind: 'attachment', chatId: 'chat', attachmentId: 'model' })).toBe(CHAT_MODEL_MAX_BYTES);
+    });
+
+    test('a change halfway starts a fresh buffer at the new size', async () => {
+        const fake = daemon(random(4_000));
+        const next = random(1_500).reverse();
+        const body = await readResourceBuffer(
+            async (payload) => {
+                if (fake.asked.length === 1) {
+                    fake.change(next);
+                }
+                return fake.read(payload);
+            },
+            RESOURCE,
+            { chunkBytes: 1_000 }
+        );
+        expect(new Uint8Array(body)).toEqual(next);
+    });
+
+    test('closing a preview stops the next batch of requests', async () => {
+        const fake = daemon(random(10_000));
+        const controller = new AbortController();
+        const body = readResourceBuffer(
+            async (payload) => {
+                const piece = await fake.read(payload);
+                if (payload.offset > 0) {
+                    controller.abort(new Error('Closed'));
+                }
+                return { ...piece, binary: true };
+            },
+            RESOURCE,
+            { chunkBytes: 1_000, signal: controller.signal }
+        );
+        await expect(body).rejects.toThrow('Closed');
+        expect(fake.asked.map((payload) => payload.offset)).toEqual([0, 1_000, 2_000, 3_000]);
+    });
+});
 
 describe('readResource', () => {
     test('the pieces arrive one after the other and join into the whole file', async () => {

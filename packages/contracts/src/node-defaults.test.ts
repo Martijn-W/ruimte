@@ -201,3 +201,10 @@ describe('spreading frames apart', () => {
         expect(spreadRects(touching)[1]).toEqual({ x: 240, y: 0, w: 200, h: 100 });
     });
 });
+
+test('large groups fit their members without passing every coordinate on the call stack', () => {
+    const rect = { x: 25, y: 30, w: 70, h: 90 };
+    const repeated = Array<typeof rect>(1_000_000).fill(rect);
+
+    expect(groupFrame(repeated)).toEqual(groupFrame([rect]));
+});

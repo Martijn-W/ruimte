@@ -68,9 +68,8 @@ export function startBroker(config: BrokerConfig, meter: BrokerMeter = NO_METER)
             open(ws) {
                 ws.data.peer = broker.open(
                     {
-                        send: (frame) => {
-                            ws.send(frame);
-                        },
+                        // Zero means dropped. A buffered frame (-1) is still accepted.
+                        send: (frame) => ws.send(frame) !== 0,
                         close: (code, reason) => ws.close(code, reason),
                         ping: () => {
                             ws.ping();

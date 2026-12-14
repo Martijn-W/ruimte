@@ -93,7 +93,8 @@ function eventSessionId(frame: ServerFrame): string | null {
 function sliceEnd(data: string, start: number, sliceChars: number): number {
     const end = Math.min(start + sliceChars, data.length);
     const code = data.charCodeAt(end - 1);
-    return end < data.length && end - start > 1 && code >= 0xd800 && code <= 0xdbff ? end - 1 : end;
+
+    return end < data.length && code >= 0xd800 && code <= 0xdbff ? end - 1 : end;
 }
 
 function outputFrame(sessionId: string, data: string): string {
@@ -160,6 +161,11 @@ export class OutputGate {
             return;
         }
         const output = outputOf(frame);
+
+        if (output?.data === '') {
+            return;
+        }
+
         const sessionId = output?.sessionId ?? null;
         if (sessionId !== null && (this.paused || this.stale.has(sessionId))) {
             this.markStale(sessionId);
@@ -319,7 +325,8 @@ export class OutputGate {
             last.data += data.slice(0, start);
         }
         while (start < data.length) {
-            const end = sliceEnd(data, start, share.sliceChars);
+            // A fresh slice must always fit at least one whole character.
+            const end = sliceEnd(data, start, Math.max(2, share.sliceChars));
             queue.entries.push({ kind: 'output', data: data.slice(start, end) });
             start = end;
         }

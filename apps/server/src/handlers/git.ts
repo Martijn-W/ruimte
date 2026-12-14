@@ -148,8 +148,7 @@ function registerRequests(dispatcher: Dispatcher, deps: GitDeps): void {
     });
 
     dispatcher.register('git.watch', async (payload, client) => {
-        await refuse(payload.cwd);
-        await statuses.watch(client.id, payload.cwd);
+        await statuses.watch(client.id, payload.cwd, refuse(payload.cwd));
         if (client.closed) {
             statuses.detachAll(client.id);
             return {};

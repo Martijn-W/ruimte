@@ -575,14 +575,6 @@ test('canvas render benchmark', async () => {
     // xterm logs every focus it gets, into the JSON this prints.
     const log = console.log;
     console.log = () => {};
-    // The highlighter unpacks its grammar engine with `Response.bytes`, which happy-dom's response lacks; without it no file is colored.
-    const response = Response.prototype as { bytes?: () => Promise<Uint8Array> };
-    const lacksBytes = response.bytes === undefined;
-    if (lacksBytes) {
-        response.bytes = async function (this: Response) {
-            return new Uint8Array(await this.arrayBuffer());
-        };
-    }
     const restoreTimers = holdTimers();
     try {
         // Once unmeasured, so no measured mount pays for a module's first load.
@@ -659,9 +651,6 @@ test('canvas render benchmark', async () => {
     } finally {
         restoreTimers();
         console.log = log;
-        if (lacksBytes) {
-            delete response.bytes;
-        }
         restoreLayout();
         useSettings.getState().update({ canvasMinimap: settings.canvasMinimap, canvasRenderDistance: settings.canvasRenderDistance });
     }

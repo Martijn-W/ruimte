@@ -321,8 +321,8 @@ describe('a design view', () => {
 
 describe('a design view on a machine that builds its pages', () => {
     async function showAgain(): Promise<void> {
-        machine.answersOnly(EVERY_REQUEST);
         await mounted.unmount();
+        machine.answersOnly(EVERY_REQUEST);
         mounted = mount();
         await mounted.renderApp();
     }

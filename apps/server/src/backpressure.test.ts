@@ -454,6 +454,24 @@ describe('OutputGate with a share', () => {
         expect(outputs()).toEqual(['busy:abcdefghij', 'busy:k\u{1F600}lmn']);
     });
 
+    test('a surrogate pair starts its own slice when the last one has one unit left', () => {
+        const { socket, gate, drain, outputs } = shared();
+        socket.buffered = share.budget;
+        gate.send(output('busy', 'abcdefghi'));
+        gate.send(output('busy', '\u{1F600}j'));
+        drain();
+
+        expect(outputs()).toEqual(['busy:abcdefghi', 'busy:\u{1F600}j']);
+    });
+
+    test('an empty chunk leaves no queue entry for the next turn', () => {
+        const { gate, outputs } = shared();
+        gate.send(output('quiet', ''));
+
+        expect(gate.waitingSessions()).toEqual([]);
+        expect(outputs()).toEqual([]);
+    });
+
     test('a session past its backlog loses its output, repaints from a screen and streams on, while another keeps its own', async () => {
         const { socket, gate, drain, outputs } = shared();
         socket.buffered = share.budget;

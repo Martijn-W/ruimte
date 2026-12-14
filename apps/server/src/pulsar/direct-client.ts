@@ -24,7 +24,7 @@ import {
 } from '@ruimte/contracts';
 import type { IceServer, SignalEnvelope, SignalOfferAccess } from '@ruimte/pulsar';
 import { verifySignature } from '@ruimte/pulsar/verify-node';
-import { RTCPeerConnection, type RTCDataChannel } from 'werift';
+import { RTCPeerConnection, type RTCDataChannel, type RTCIceCandidateInit } from 'werift';
 import { signMessage } from '../auth/keys.ts';
 import { bestEffort } from '../best-effort.ts';
 import { AUTHENTICATED_FRAME_CHARS, directChannel, fromWerift, UNAUTHENTICATED_FRAME_CHARS, type DirectChannel } from './data-channel.ts';
@@ -79,6 +79,7 @@ export class DirectClient {
     private raw: RTCDataChannel | null = null;
     private closing = false;
     private offerSdp: string | null = null;
+    private pendingCandidates: RTCIceCandidateInit[] | null = [];
     private answered: (sdp: string) => void = () => undefined;
     private refused: (reason: string) => void = () => undefined;
     private nextId = 1;
@@ -88,18 +89,32 @@ export class DirectClient {
 
     constructor(options: DirectClientOptions) {
         this.options = options;
-        this.peer = new RTCPeerConnection({ iceServers: options.iceServers ?? options.stunServers.map((urls) => ({ urls })) });
+
+        this.peer = new RTCPeerConnection({
+            iceServers: options.iceServers ?? options.stunServers.map((urls) => ({ urls })),
+            iceUseDefaultStunServer: false
+        });
     }
 
-    receiveSignal(envelope: SignalEnvelope): void {
-        if (envelope.connectionId !== this.connectionId) {
+    receiveSignal({ connectionId, signal }: SignalEnvelope): void {
+        if (this.closing || connectionId !== this.connectionId) {
             return;
         }
-        if (envelope.signal.kind === 'answer') {
-            this.answered(envelope.signal.sdp);
+
+        if (signal.kind === 'answer') {
+            this.answered(signal.sdp);
         }
-        if (envelope.signal.kind === 'close') {
-            this.refused(envelope.signal.reason);
+
+        if (signal.kind === 'candidate' && signal.candidate) {
+            if (this.pendingCandidates) {
+                this.pendingCandidates.push(signal);
+            } else {
+                void bestEffort('peer.addIceCandidate', this.peer.addIceCandidate(signal));
+            }
+        }
+
+        if (signal.kind === 'close') {
+            this.refused(signal.reason);
             this.close();
         }
     }
@@ -130,6 +145,12 @@ export class DirectClient {
         const timeoutMs = this.options.timeoutMs ?? DIRECT_ATTEMPT_TIMEOUT_MS;
         const answerSdp = await withTimeout(answer, timeoutMs, 'The machine did not answer the offer');
         await this.peer.setRemoteDescription({ type: 'answer', sdp: answerSdp });
+
+        for (const candidate of this.pendingCandidates ?? []) {
+            void bestEffort('peer.addIceCandidate', this.peer.addIceCandidate(candidate));
+        }
+
+        this.pendingCandidates = null;
         const binding = channelBinding(this.offerSdp, answerSdp);
         // Listening before the channel opens, since the daemon speaks first the moment it does.
         const handshake = this.handshake(channel, binding);

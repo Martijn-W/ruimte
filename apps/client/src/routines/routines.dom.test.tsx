@@ -404,7 +404,7 @@ describe('Routines', () => {
     });
 
     test('a machine without routines shows no clock', async () => {
-        machine.answersOnly((Object.keys(REQUEST_SCHEMAS) as RequestType[]).filter((type) => !type.startsWith('routine.')));
+        await act(async () => machine.answersOnly((Object.keys(REQUEST_SCHEMAS) as RequestType[]).filter((type) => !type.startsWith('routine.'))));
         await until(() => document.body.querySelector('nav[aria-label="Tools"] button[aria-label="Search"]') !== null);
         await act(async () => {
             await new Promise((resolve) => setTimeout(resolve, 0));

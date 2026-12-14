@@ -187,7 +187,7 @@ export interface CanvasState extends CameraSlice {
         at?: Point
     ): string | null;
     updateExtensionNode(id: string, patch: Record<string, unknown>): void;
-    groupSelection(): string | null;
+    groupSelection(ids?: readonly string[]): string | null;
     /* Tidies the members that stand directly in a group into a grid, as one undo step; the ids of what moved, or why not. */
     arrangeGroup(id: string): { moved: string[] } | { refused: ArrangeRefusal };
     addText(at: Point): string;

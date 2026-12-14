@@ -46,9 +46,9 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+    await page.unmount();
     // The stores outlive the page, and the next file would open on these settings.
     useUi.getState().setSettings({ open: false, section: 'appearance', target: null });
-    await page.unmount();
     workspace.close();
 });
 

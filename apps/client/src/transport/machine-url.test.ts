@@ -105,10 +105,16 @@ describe('reading a file whole over HTTP', () => {
         expect(body.pulled()).toBeLessThan(2);
     });
 
-    test('hands back a body within the limit whole', async () => {
+    test.each([true, false])('hands back a body within the limit whole (content length declared: %s)', async (declared) => {
         useEndpoints.getState().add(studio);
-        serve(3, false);
+        serve(3, declared);
 
         expect((await readMachineFile(studio.id, file, 4 * MB)).byteLength).toBe(3 * MB);
+    });
+
+    test.each([2, 4])('refuses a response that claims %i bytes but sends three', async (declared) => {
+        useEndpoints.getState().add(studio);
+        globalThis.fetch = (async () => new Response('abc', { headers: { 'content-length': String(declared) } })) as unknown as typeof fetch;
+        await expect(readMachineFile(studio.id, file, MB)).rejects.toThrow('The file changed while it was loading');
     });
 });

@@ -20,13 +20,12 @@ import {
     type DeviceLinkPollResult,
     type DeviceLinkStartResult,
     type DeviceLinkStatus,
-    type MachineIcon,
     type ProviderId
 } from '@ruimte/pulsar';
 import { verifySignature } from '@ruimte/pulsar/verify-web';
 import type { Env } from './env.ts';
 import { clientIp, failure, json, noContent, readBody } from './http.ts';
-import { storeMachine } from './machines.ts';
+import { storedMachineIcon, storeMachine } from './machines.ts';
 import { bodyWithinLimit, LIMITS, sessionWithinLimits } from './rate-limit.ts';
 import { accountDisplayNameSql, accountLoginSql, accountProviderSql, type SessionContext } from './sessions.ts';
 
@@ -52,13 +51,9 @@ interface LinkRow {
 
 const LINK_COLUMNS = 'machine_id, name, icon, broker_url, public_key, status, account_id, expires_at';
 
-function iconOf(row: LinkRow): MachineIcon | null {
-    return row.icon ? (JSON.parse(row.icon) as MachineIcon) : null;
-}
-
 function lookupResult(row: LinkRow): DeviceLinkLookupResult {
     return {
-        machine: { id: row.machine_id, name: row.name, icon: iconOf(row), publicKey: row.public_key },
+        machine: { id: row.machine_id, name: row.name, icon: storedMachineIcon(row.icon), publicKey: row.public_key },
         expiresAt: row.expires_at
     };
 }
@@ -257,7 +252,7 @@ export async function completeDeviceLink(request: Request, env: Env): Promise<Re
     const stored = await storeMachine(
         env.DB,
         row.account_id,
-        { id: row.machine_id, name: row.name, icon: iconOf(row), brokerUrl: row.broker_url, publicKey: row.public_key },
+        { id: row.machine_id, name: row.name, icon: storedMachineIcon(row.icon), brokerUrl: row.broker_url, publicKey: row.public_key },
         true,
         now
     );

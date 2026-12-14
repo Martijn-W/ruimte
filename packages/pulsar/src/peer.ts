@@ -110,7 +110,11 @@ export class BrokerPeer {
                     return;
                 }
                 const signature = await this.options.sign(brokerHelloMessage(frame.broker, this.options.role, this.options.publicKey, frame.nonce));
-                this.write({ type: 'prove', signature });
+
+                if (this.state === 'announced') {
+                    this.write({ type: 'prove', signature });
+                }
+
                 return;
             }
             case 'ready':
@@ -146,6 +150,11 @@ export class BrokerPeer {
         }
         const id = `relay-${this.nextId++}`;
         const signature = await this.options.sign(signalMessage(this.options.publicKey, to, envelope));
+
+        if (!this.isReady) {
+            return null;
+        }
+
         this.write({ type: 'relay', id, to, envelope, signature });
         return id;
     }

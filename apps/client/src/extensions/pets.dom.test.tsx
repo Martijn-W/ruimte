@@ -283,8 +283,8 @@ describe('pets on a canvas', () => {
 });
 
 describe('a figure per agent', () => {
-    afterEach(() => {
-        usePetSettings.getState().update({ petsByAgent: {} });
+    afterEach(async () => {
+        await act(async () => usePetSettings.getState().update({ petsByAgent: {} }));
     });
 
     test('a person gives each CLI on the machine a figure of its own in Settings, Pets, and Default takes it back', async () => {

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { DeviceInfo, DeviceInput, LiveFrame, LiveFrameHeader, LiveStreamFrame } from '@ruimte/contracts';
+import { DeviceListResultSchema, type DeviceInfo, type DeviceInput, type LiveFrame, type LiveFrameHeader, type LiveStreamFrame } from '@ruimte/contracts';
 import { MachineHome } from '../disk/machine-home.ts';
 import { DeviceError } from './device-error.ts';
 import { DeviceManager, type DeviceBackend, type DeviceSource } from './manager.ts';
@@ -118,6 +118,19 @@ describe('DeviceManager', () => {
         await expect(manager.boot('coredevice', 'ios', 'physical-1')).rejects.toEqual(
             new DeviceError('device-action-unavailable', 'This device cannot be started by Ruimte')
         );
+    });
+
+    test('long tool diagnostics still let the client read devices from other backends', async () => {
+        const unavailable: DeviceBackend = {
+            id: 'coredevice',
+            platform: 'ios',
+            list: () => Promise.reject(new DeviceError('devicectl-failed', 'CoreDevice failed. '.repeat(100)))
+        };
+        const manager = new DeviceManager([new FakeBackend(), unavailable]);
+        const result = DeviceListResultSchema.parse(await manager.survey());
+
+        expect(result.devices).toEqual([phone]);
+        expect(result.unavailable?.[0]?.message).toStartWith('CoreDevice failed.');
     });
 
     test('refuses a stream to a client that cannot draw its format', async () => {

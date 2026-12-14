@@ -14,7 +14,7 @@ import { FILE_FOOTER } from '@/surface/panels/classes';
 import { machineResourceOf, revealablePath, sourceKey, useEndpointIdOf, wireResourceOf, type FileSource } from '@/surface/panels/file-source';
 import { readPiece } from '@/transport-api/piece';
 import { fireAndForget } from '@/transport-api/transport';
-import { readResource } from '@/transport/byte-transfer';
+import { previewByteLimit, readResourceBuffer } from '@/transport/byte-transfer';
 import { bytesWorkerReady } from '@/transport/bytes-worker-host';
 import { machineTransport } from '@/transport/index';
 import { useMachineUrl } from '@/transport/machine-url';
@@ -58,17 +58,15 @@ function usePdfSource(origin: FileSource, read: FsReadBinary): Source | null {
         if (!whole) {
             return;
         }
-        let cancelled = false;
+        const controller = new AbortController();
         const resource = JSON.parse(wire) as ByteResource;
         const transport = resource.kind === 'artifact' ? machineTransport(endpointId) : own;
-        readResource((piece) => readPiece(transport, piece), resource)
-            .then((blob) => blob.arrayBuffer())
-            .then(
-                (data) => !cancelled && setHeld({ key, source: { kind: 'data', data } }),
-                (e: unknown) => !cancelled && setHeld({ key, source: { kind: 'failed', reason: messageOf(e) } })
-            );
+        readResourceBuffer((piece) => readPiece(transport, piece), resource, { maxBytes: previewByteLimit(resource), signal: controller.signal }).then(
+            (data) => !controller.signal.aborted && setHeld({ key, source: { kind: 'data', data } }),
+            (e: unknown) => !controller.signal.aborted && setHeld({ key, source: { kind: 'failed', reason: messageOf(e) } })
+        );
         return () => {
-            cancelled = true;
+            controller.abort();
         };
     }, [whole, own, endpointId, wire, key]);
 

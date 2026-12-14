@@ -67,7 +67,7 @@ describe('looking for agent CLIs again', () => {
     });
 
     test('a machine that does not answer provider.detect is asked for its list instead', async () => {
-        machine.answersOnly(['provider.list']);
+        await act(async () => machine.answersOnly(['provider.list']));
         const lists = machine.requests('provider.list').length;
         await act(async () => {
             window.dispatchEvent(new Event('focus'));

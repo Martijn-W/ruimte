@@ -4,6 +4,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { isNotFound } from '@adecore/utils/errors';
 import { writeAtomic } from '@adecore/utils/fs';
 import { UNKNOWN_KIND, ViewImageSchema, viewImageOf, type ProjectView, type ViewImage, type ViewImageVariant } from '@ruimte/contracts';
+import { bestEffort } from '../best-effort.ts';
 import { ProjectError } from './project-error.ts';
 import { ICON_EXTENSION_BY_MIME, privateDirOf } from './project-files.ts';
 import { ICON_MAX_BYTES, readImage, sniffIconMime } from './project-identity.ts';
@@ -72,12 +73,17 @@ export interface ViewIconSides {
 /* Every image file the views name, as `<side>:<file>`, with the views that name it there. */
 function viewIconUses({ views, shared }: ViewIconSides): Map<string, string[]> {
     const uses = new Map<string, string[]>();
+    const sharedIds = new Set(shared);
+
     for (const view of views) {
         for (const variant of variantsOf(storedImageOf(view))) {
-            const key = keyOf(sideOf(view.id, shared), variant);
-            uses.set(key, [...(uses.get(key) ?? []), view.id]);
+            const key = keyOf(sharedIds.has(view.id) ? 'shared' : 'private', variant);
+            const ids = uses.get(key) ?? [];
+            ids.push(view.id);
+            uses.set(key, ids);
         }
     }
+
     return uses;
 }
 
@@ -244,14 +250,6 @@ export async function servedViewIcon(
     return readViewIcon(documentPath, side, variant);
 }
 
-/* The views that changed sides in a write, which is what makes a file leave its old side at once. */
-function movedViews(before: ViewIconSides, after: ViewIconSides): Set<string> {
-    const present = new Set(before.views.map((view) => view.id));
-    return new Set(
-        after.views.filter((view) => present.has(view.id) && before.shared.includes(view.id) !== after.shared.includes(view.id)).map((view) => view.id)
-    );
-}
-
 export interface PlacedViewIcon {
     side: ViewIconSide;
     variant: ViewImageVariant;
@@ -272,19 +270,32 @@ export async function placeViewIcons(
 ): Promise<PlacedViewIcon[]> {
     const had = viewIconUses(before);
     const placed: PlacedViewIcon[] = [];
-    for (const [key, viewIds] of viewIconUses(after)) {
-        const parsed = had.has(key) ? null : parseKey(key);
-        if (parsed === null || (await readViewIcon(documentPath, parsed.side, parsed.variant)) !== null) {
-            continue;
+
+    try {
+        for (const [key, viewIds] of viewIconUses(after)) {
+            const parsed = had.has(key) ? null : parseKey(key);
+
+            if (parsed === null || (await readViewIcon(documentPath, parsed.side, parsed.variant)) !== null) {
+                continue;
+            }
+
+            if (parsed.side === 'shared' && !viewIds.some((id) => toShared.has(id))) {
+                continue;
+            }
+
+            const source = await readViewIcon(documentPath, otherSide(parsed.side), parsed.variant);
+
+            if (source !== null && (await writeViewIcon(documentPath, parsed.side, { ...source, variant: parsed.variant }))) {
+                placed.push({ side: parsed.side, variant: parsed.variant });
+            }
         }
-        if (parsed.side === 'shared' && !viewIds.some((id) => toShared.has(id))) {
-            continue;
-        }
-        const source = await readViewIcon(documentPath, otherSide(parsed.side), parsed.variant);
-        if (source !== null && (await writeViewIcon(documentPath, parsed.side, { ...source, variant: parsed.variant }))) {
-            placed.push({ side: parsed.side, variant: parsed.variant });
-        }
+    } catch (error) {
+        // A later variant can fail before the caller gets the list to roll back.
+        await bestEffort('unplaceViewIcons', unplaceViewIcons(documentPath, placed));
+
+        throw error;
     }
+
     return placed;
 }
 
@@ -303,8 +314,13 @@ export async function unplaceViewIcons(documentPath: string, placed: readonly Pl
  */
 export async function letGoViewIcons(documentPath: string, before: ViewIconSides, after: ViewIconSides, now: number): Promise<void> {
     const had = viewIconUses(before);
+
+    if (had.size === 0) {
+        return;
+    }
+
     const has = viewIconUses(after);
-    const moved = movedViews(before, after);
+
     for (const [key, viewIds] of had) {
         const parsed = has.has(key) ? null : parseKey(key);
         if (parsed === null) {
@@ -324,7 +340,10 @@ export async function letGoViewIcons(documentPath: string, before: ViewIconSides
             }
             continue;
         }
-        const followed = viewIds.some((id) => moved.has(id) && (has.get(other) ?? []).includes(id));
+        // A view that named this private file before and names its shared copy now took it along.
+        const shared = new Set(has.get(other));
+        const followed = viewIds.some((id) => shared.has(id));
+
         if (followed && (await readViewIcon(documentPath, 'shared', parsed.variant)) !== null) {
             await removeViewIcon(documentPath, 'private', parsed.variant);
         } else {

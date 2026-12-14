@@ -14,7 +14,7 @@ import { logTail } from '../extensions/log-tail.ts';
 import { buildExtension, packExtension, readManifest } from '../extensions/pack.ts';
 import { scaffoldFiles, scaffoldFolder, scaffoldProblem, type ScaffoldAnswers } from '../extensions/scaffold.ts';
 import { isLeftOut, sourceSignature } from '../extensions/source-signature.ts';
-import { DOM_PRELOAD, hasDomTests, missingDom, reactWarning } from '../extensions/test-setup.ts';
+import { DOM_PRELOAD, hasDomTests, linkedUiPreloads, missingDom, reactWarning } from '../extensions/test-setup.ts';
 import { bunRuntime } from '../language/runtime.ts';
 import { askLocalDaemon, homeSecret, startFirst, type LocalDaemonOptions } from './local-daemon.ts';
 
@@ -282,12 +282,14 @@ async function test(args: string[]): Promise<number> {
         console.warn(warning);
     }
 
+    const linked = linkedUiPreloads(project);
+
     // Inside the project, so the fakes import the project's own React.
     await mkdir(join('node_modules', '.cache'), { recursive: true });
 
     const folder = mkdtempSync(join('node_modules', '.cache', 'ruimte-extension-test-'));
     const preload = resolve(folder, 'preload.js');
-    const preloads = ['--preload', preload];
+    const preloads = [...linked, preload].flatMap((path) => ['--preload', path]);
 
     await writeFile(preload, testRuntime);
 

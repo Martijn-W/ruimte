@@ -142,7 +142,7 @@ final class SignalingRaceTests: XCTestCase {
             return socket
         })
 
-        func race(addresses: [String], broker: URL?) throws -> SignalingRace {
+        func race(addresses: [String], broker: URL?, cellular: Bool = false) throws -> SignalingRace {
             let lan = addresses.isEmpty ? nil : LanDoorAddress(port: 4220, addresses: addresses)
             let signaling = MachineSignaling(
                 machineID: machine.id, machineKey: machine.key.publicKey, signer: client, lan: lan, brokerURL: broker,
@@ -159,7 +159,7 @@ final class SignalingRaceTests: XCTestCase {
                     signal: { [unowned self] in signals.append($0) },
                     failed: { [unowned self] in failures.append($0.localizedDescription) }))
             races.append(race)
-            race.start()
+            race.start(onCellular: cellular)
             return race
         }
 
@@ -224,6 +224,27 @@ final class SignalingRaceTests: XCTestCase {
         try harness.brokerReady()
         XCTAssertEqual(harness.routes, [.broker])
         XCTAssertTrue(harness.doors["192.168.1.20"]!.closed)
+    }
+
+    @MainActor func testCellularStartsTheBrokerAlongsideTheRememberedDoor() throws {
+        let harness = Harness()
+        _ = try harness.race(addresses: ["192.168.1.20"], broker: broker, cellular: true)
+        XCTAssertEqual(harness.scheduler.delays, [])
+        XCTAssertEqual(harness.brokerSockets.count, 1)
+        try harness.brokerReady()
+        XCTAssertEqual(harness.routes, [.broker])
+        XCTAssertTrue(try XCTUnwrap(harness.doors["192.168.1.20"]).closed)
+    }
+
+    @MainActor func testCellularStillLetsALocalRouteWinWithOrWithoutABroker() throws {
+        for url in [broker, nil] {
+            let harness = Harness()
+            _ = try harness.race(addresses: ["192.168.1.20"], broker: url, cellular: true)
+            try harness.prove("192.168.1.20")
+            XCTAssertEqual(harness.routes, [.localNetwork])
+            XCTAssertTrue(harness.brokerSockets.allSatisfy(\.closed))
+            XCTAssertTrue(harness.failures.isEmpty)
+        }
     }
 
     @MainActor func testADoorReadyAfterTheBrokerJoinedStillWins() throws {

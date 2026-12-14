@@ -34,8 +34,9 @@ export function splitTrash(views: ProjectView[], trashed: TrashedView[]): { view
         return { views, trashed };
     }
     const byId = new Map(views.map((view) => [view.id, view]));
+    const hidden = new Set(trashed.map((entry) => entry.view.id));
     return {
-        views: views.filter((view) => !trashed.some((entry) => entry.view.id === view.id)),
+        views: views.filter((view) => !hidden.has(view.id)),
         // A view another writer deleted meanwhile has nothing left to come back to.
         trashed: trashed.flatMap((entry) => {
             const current = byId.get(entry.view.id);

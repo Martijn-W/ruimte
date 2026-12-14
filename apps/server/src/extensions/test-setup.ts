@@ -2,8 +2,9 @@
  * What `ruimte extension test` checks of a project before it runs `bun test`: whether a test draws into a page, which
  * needs happy-dom, and whether the project's React is the one Ruimte draws extensions with.
  */
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join, sep } from 'node:path';
 import { CLIENT_REACT_MAJOR } from './scaffold.ts';
 
 const HAPPY_DOM = '@happy-dom/global-registrator';
@@ -46,6 +47,26 @@ export function missingDom(folder: string): string | null {
     return installed(folder, HAPPY_DOM) === null
         ? `A *.dom.test.tsx file draws into a page, which needs ${HAPPY_DOM}. Add it with: bun add -d ${HAPPY_DOM}`
         : null;
+}
+
+export function linkedUiPreloads(folder: string): string[] {
+    if (installed(folder, 'react') === null) {
+        return [];
+    }
+
+    // An isolated install keeps the UI beside @ruimte/extension, as in test-react.ts.
+    const extension = installed(folder, '@ruimte/extension');
+    const ui = (extension === null ? null : installed(dirname(realpathSync(extension)), '@adecore/ui')) ?? installed(folder, '@adecore/ui');
+    const manifest = ui === null ? null : realpathSync(ui);
+
+    if (manifest === null || manifest.split(sep).includes('node_modules')) {
+        return [];
+    }
+
+    const linked = createRequire(manifest);
+
+    // Bun must finish loading the dedupe plugin's React alias before a component can require it synchronously.
+    return [linked.resolve('@adecore/ui/testing/dedupe'), linked.resolve('react')];
 }
 
 /* A warning when the project tests with another major of React than Ruimte draws its extensions with. */

@@ -105,10 +105,22 @@ export function groupFrame(members: readonly NodeRect[]): NodeRect | null {
     if (members.length === 0) {
         return null;
     }
-    const left = Math.min(...members.map((member) => member.x));
-    const top = Math.min(...members.map((member) => member.y));
-    const width = Math.max(...members.map((member) => member.x + member.w)) - left;
-    const height = Math.max(...members.map((member) => member.y + member.h)) - top;
+
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+
+    for (const member of members) {
+        left = Math.min(left, member.x);
+        top = Math.min(top, member.y);
+        right = Math.max(right, member.x + member.w);
+        bottom = Math.max(bottom, member.y + member.h);
+    }
+
+    const width = right - left;
+    const height = bottom - top;
+
     return {
         x: snap(left - GROUP_PADDING),
         y: snap(top - GROUP_PADDING - GROUP_HEADER),
@@ -268,18 +280,22 @@ export function arrangeRects(rects: readonly NodeRect[], layout: ArrangeLayout, 
     const gap = options.gap ?? PLACEMENT_GAP;
     const inset = (room: number): number => (options.align === 'center' ? room / 2 : options.align === 'end' ? room : 0);
     const columns = layout === 'row' ? rects.length : layout === 'column' ? 1 : Math.min(cols ?? gridColumns(rects.length), rects.length);
-    const origin = {
-        x: Math.round(Math.min(...rects.map((rect) => rect.x))),
-        y: Math.round(Math.min(...rects.map((rect) => rect.y)))
-    };
+    let minX = Infinity;
+    let minY = Infinity;
     const columnOf = (index: number): number => index % columns;
     const rowOf = (index: number): number => Math.floor(index / columns);
     const widths: number[] = [];
     const heights: number[] = [];
+
     for (const [index, rect] of rects.entries()) {
+        minX = Math.min(minX, rect.x);
+        minY = Math.min(minY, rect.y);
         widths[columnOf(index)] = Math.max(widths[columnOf(index)] ?? 0, rect.w);
         heights[rowOf(index)] = Math.max(heights[rowOf(index)] ?? 0, rect.h);
     }
+
+    const origin = { x: Math.round(minX), y: Math.round(minY) };
+
     const offsets = (sizes: readonly number[]): number[] => {
         const places: number[] = [];
         let at = 0;

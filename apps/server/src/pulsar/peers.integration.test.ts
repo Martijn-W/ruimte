@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { createSocket } from 'node:dgram';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,6 +14,7 @@ import {
     type SignalEnvelope
 } from '@ruimte/pulsar';
 import { verifySignature } from '@ruimte/pulsar/verify-node';
+import { classes, Message, methods, parseMessage, RTCPeerConnection } from 'werift';
 import { AuthStore } from '../auth/auth-store.ts';
 import { Handshake } from '../auth/handshake.ts';
 import { generateKeyPair, signMessage } from '../auth/keys.ts';
@@ -140,6 +142,75 @@ async function pairedKey() {
 }
 
 describe('a direct connection', () => {
+    test('a route discovered after the answer can be the only way to open the channel', async () => {
+        const stun = createSocket('udp4');
+        await new Promise<void>((resolve) => stun.bind(0, '127.0.0.1', resolve));
+        const answerSent = Promise.withResolvers<void>();
+
+        stun.once('message', async (packet, remote) => {
+            const request = parseMessage(packet);
+
+            if (!request) {
+                return;
+            }
+
+            const response = new Message(methods.BINDING, classes.RESPONSE, request.transactionId, [['XOR-MAPPED-ADDRESS', [remote.address, remote.port]]]);
+            await answerSent.promise;
+            stun.send(response.bytes, remote.port, remote.address);
+        });
+
+        const answering = new DirectPeers({
+            iceServers: () => [{ urls: `stun:127.0.0.1:${stun.address().port}` }],
+            portRange: null,
+            hostAddresses: [],
+            createPeer: (config) => new RTCPeerConnection({ ...config, iceInterfaceAddresses: { udp4: '127.0.0.1' }, iceUseIpv6: false }),
+            log: logger,
+            authenticate: (channel, binding) =>
+                authenticateChannel({
+                    channel,
+                    binding,
+                    handshake,
+                    daemonId: DAEMON_ID,
+                    localSecret: LOCAL_SECRET,
+                    reachability: 'lan',
+                    timeoutMs: 5_000
+                }),
+            open: () => undefined
+        });
+
+        // Hide the host routes in both directions so an early connectivity check cannot teach either side the other address.
+        const hideHosts = (sdp: string) => sdp.replace(/^a=candidate:.* typ host.*\r?\n/gm, '');
+        const signals: string[] = [];
+
+        const client = connect({ kind: 'secret', secret: LOCAL_SECRET, daemonId: DAEMON_ID }, (caller, offer) => {
+            if (offer.signal.kind === 'offer') {
+                offer.signal.sdp = hideHosts(offer.signal.sdp).replace(/^a=end-of-candidates\r?\n/gm, '');
+            }
+
+            answering.receive(offer, (reply) => {
+                signals.push(reply.signal.kind);
+
+                if (reply.signal.kind === 'answer') {
+                    reply.signal.sdp = hideHosts(reply.signal.sdp);
+                    answerSent.resolve();
+                }
+
+                caller.receiveSignal(reply);
+            });
+        });
+
+        try {
+            await client.open();
+
+            expect(client.isOpen).toBe(true);
+            expect(signals).toEqual(['answer', 'candidate']);
+        } finally {
+            client.close();
+            answering.closeAll();
+            stun.close();
+        }
+    }, 20_000);
+
     test('a paired key passes the handshake and its requests reach the dispatcher', async () => {
         const key = await pairedKey();
         const client = connect({
@@ -150,6 +221,9 @@ describe('a direct connection', () => {
             daemonPublicKey: daemonKey.publicKey
         });
         const verdict = await client.open();
+
+        const opening = logged.find((line) => line.startsWith(`Direct connection ${client.connectionId.slice(0, 8)} opened`));
+        expect(opening).toMatch(/answer \d+ ms, channel \d+ ms, handshake \d+ ms/);
         expect(verdict.ticket).not.toBeNull();
         expect(client.compression).toBe(DIRECT_STREAM_COMPRESSION);
         expect(opened.at(-1)?.channel.compression).toBe(DIRECT_STREAM_COMPRESSION);

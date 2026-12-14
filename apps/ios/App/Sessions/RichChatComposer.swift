@@ -30,6 +30,7 @@ struct RichChatComposer: UIViewRepresentable {
         view.textContainer.lineFragmentPadding = 0
         view.adjustsFontForContentSizeCategory = true
         view.keyboardDismissMode = .interactive
+        view.inputAccessoryView = ComposerKeyboardEdge()
         view.alwaysBounceVertical = false
         view.contentInsetAdjustmentBehavior = .never
         view.delegate = context.coordinator
@@ -135,6 +136,31 @@ struct RichChatComposer: UIViewRepresentable {
             view.typingAttributes = [.font: font, .foregroundColor: MobileStyle.textColor]
             view.selectedRange = selected
             view.setContentOffset(offset, animated: false)
+        }
+    }
+}
+
+/// The composer's input accessory view, without a height: the keyboard carries it on its top edge, also while a
+/// finger drags the keyboard away. A chat's keyboard layout guide can stay at the bottom under a keyboard, so the
+/// timeline reads a dragged keyboard's place here.
+final class ComposerKeyboardEdge: UIView {
+    /// The one the keyboard carries, which is that of the composer being typed in.
+    private(set) static weak var onKeyboard: ComposerKeyboardEdge?
+
+    init() {
+        super.init(frame: .zero)
+        autoresizingMask = .flexibleWidth
+        isUserInteractionEnabled = false
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is unavailable") }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window != nil {
+            Self.onKeyboard = self
+        } else if Self.onKeyboard === self {
+            Self.onKeyboard = nil
         }
     }
 }

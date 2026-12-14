@@ -63,6 +63,21 @@ describe('ScrcpyVideoReader', () => {
         expect(frames).toEqual([{ width: 572, height: 1280, keyFrame: true, data: new Uint8Array([...sps, ...idr]) }]);
     });
 
+    test('a fragment spanning two packets preserves earlier frames and the original socket bytes', () => {
+        const reader = new ScrcpyVideoReader({ dummyByte: false });
+        const payloads = [13, 4096, 750, 19, 2100].map((size, index) => Array<number>(size).fill(index));
+        const stream = concatBytes(codecH264, session(572, 1280), packet(0x40, sps), ...payloads.map((bytes) => packet(0x20, bytes)));
+        const original = stream.slice();
+        const frames = [];
+
+        for (let offset = 0; offset < stream.length; offset += 73) {
+            frames.push(...reader.push(stream.subarray(offset, offset + 73)));
+        }
+
+        expect(frames.map((frame) => frame.data)).toEqual(payloads.map((bytes) => new Uint8Array([...sps, ...bytes])));
+        expect(stream).toEqual(original);
+    });
+
     test('takes the size of a new capture session and drops the old configuration', () => {
         const reader = new ScrcpyVideoReader({ dummyByte: false });
         reader.push(concatBytes(codecH264, session(916, 2048), packet(0x40, sps), packet(0x20, idr)));

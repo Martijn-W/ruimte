@@ -131,7 +131,9 @@ function sorted(values: ReadonlySet<number>): number[] {
 
 export function parseCron(expression: string): CronParse {
     const trimmed = expression.trim();
-    const fields = (MACROS[trimmed.toLowerCase()] ?? trimmed).split(/\s+/);
+    const macro = trimmed.startsWith('@') ? MACROS[trimmed.toLowerCase()] : undefined;
+    const fields = (macro ?? trimmed).split(/\s+/);
+
     if (fields.length !== FIELDS.length) {
         return { ok: false, problem: { kind: 'shape' } };
     }

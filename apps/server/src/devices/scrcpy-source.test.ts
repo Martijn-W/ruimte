@@ -33,8 +33,11 @@ class FakeHost implements ScrcpyHost {
     readonly adbCalls: string[][] = [];
     readonly spawned: string[][] = [];
     readonly control: Uint8Array[] = [];
+    readonly closed: number[] = [];
     connections = 0;
     killed = false;
+    disconnectAt = 0;
+    failWrite = false;
     /* Holds the video until `sendVideo`, as a device does that is slow with its first frame. */
     holdVideo = false;
     /* What `sleep` answers once the source started, so a test decides when a wait runs out. */
@@ -82,14 +85,22 @@ class FakeHost implements ScrcpyHost {
                     handlers.data(opening);
                 }
             }
+
+            if (attempt === this.disconnectAt) {
+                handlers.close();
+            }
         });
         return Promise.resolve({
             write: (bytes: Uint8Array) => {
+                if (this.failWrite) {
+                    throw new Error('Write failed');
+                }
+
                 if (attempt === 3) {
                     this.control.push(bytes);
                 }
             },
-            close: () => undefined
+            close: () => this.closed.push(attempt)
         });
     }
 
@@ -122,6 +133,61 @@ class FakeHost implements ScrcpyHost {
 }
 
 describe('ScrcpySource', () => {
+    test('a server that fails to launch leaves no forward or temporary server file', async () => {
+        const host = new FakeHost();
+        host.spawn = () => {
+            throw new Error('Could not launch adb');
+        };
+        const source = new ScrcpySource(host, () => Promise.resolve('/native/scrcpy-server'));
+
+        await expect(source.start(() => undefined)).rejects.toThrow('Could not launch adb');
+        expect(host.adbCalls.slice(2)).toEqual([
+            ['forward', '--remove', 'tcp:27183'],
+            ['shell', 'rm', '-f', host.adbCalls[0]![2]!]
+        ]);
+    });
+
+    test('a server that exits before answering leaves no forward or temporary server file', async () => {
+        const host = new FakeHost();
+        host.spawn = () => ({ exited: Promise.resolve(1), output: () => 'Could not load the server', kill: () => undefined });
+        const source = new ScrcpySource(host, () => Promise.resolve('/native/scrcpy-server'));
+
+        await expect(source.start(() => undefined)).rejects.toThrow('Could not load the server');
+        expect(host.adbCalls.slice(2)).toEqual([
+            ['forward', '--remove', 'tcp:27183'],
+            ['shell', 'rm', '-f', host.adbCalls[0]![2]!]
+        ]);
+    });
+
+    test.each([2, 3])('a disconnect while opening socket %i closes every connection and rejects the start', async (attempt) => {
+        const host = new FakeHost();
+        host.disconnectAt = attempt;
+        const source = new ScrcpySource(host, () => Promise.resolve('/native/scrcpy-server'));
+
+        await expect(source.start(() => undefined)).rejects.toMatchObject({ code: 'scrcpy-failed' });
+        expect(host.killed).toBe(true);
+        expect(host.closed).toEqual(attempt === 2 ? [1, 2] : [1, 2, 3]);
+        expect(host.adbCalls.slice(2)).toEqual([
+            ['forward', '--remove', 'tcp:27183'],
+            ['shell', 'rm', '-f', host.adbCalls[0]![2]!]
+        ]);
+    });
+
+    test('a failed clipboard request cannot take the answer to the next read', async () => {
+        const host = new FakeHost();
+        const source = new ScrcpySource(host, () => Promise.resolve('/native/scrcpy-server'));
+        await source.start(() => undefined);
+        host.failWrite = true;
+        await expect(source.readClipboard()).rejects.toThrow('Write failed');
+
+        host.failWrite = false;
+        const next = source.readClipboard();
+        host.sendClipboard('current');
+
+        expect(await next).toBe('current');
+        await source.stop();
+    });
+
     test('pushes the server, retries until it answers and publishes H.264 with its configuration', async () => {
         const host = new FakeHost();
         const source = new ScrcpySource(host, () => Promise.resolve('/native/scrcpy-server'));

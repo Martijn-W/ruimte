@@ -50,6 +50,7 @@ import { useCellHasFocus } from '@/state/document';
 import { useEndpointIdOfMachine } from '@/state/endpoints';
 import { useEndpointOfNode } from '@/state/keys';
 import { useProject } from '@/state/project';
+import { selectedIds } from '@/state/selection';
 import { useChildTask } from '@/state/tasks';
 import { useToasts } from '@/state/toasts';
 import { KindIcon } from '@/surface/canvas/KindIcon';
@@ -266,7 +267,7 @@ function NodeFrameContent({ id, z }: { id: string; z: number }) {
     // The delete question asks about the project's worktrees, which are the workspace's whichever machine the node runs on.
     const transport = useWorkspace()?.connection.transport ?? null;
     const node = useCanvas((s) => s.nodes[id]);
-    const selected = useCanvas((s) => s.selection.includes(id));
+    const selected = useCanvas((s) => selectedIds(s.selection).has(id));
     /* The line being drawn would land here: the node that is about to be connected says so, never the
        one the line is being pulled from. */
     const linkTarget = useCanvas((s) => s.linkDraft?.over === id);

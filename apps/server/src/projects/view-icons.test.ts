@@ -163,6 +163,21 @@ describe('placing and letting go', () => {
         expect(await readViewIcon(documentPath, 'private', image.variant)).not.toBeNull();
     });
 
+    test('a dark variant that cannot be placed takes back the light one too', async () => {
+        const light = upload(png(1));
+        const dark = upload(png(2));
+        const views = [canvas('a', light, dark)];
+        await writeViewIcon(documentPath, 'private', light);
+        await writeViewIcon(documentPath, 'private', dark);
+        await mkdir(viewIconPathOf(documentPath, 'shared', dark.variant), { recursive: true });
+
+        await expect(placeViewIcons(documentPath, sides(views), sides(views, ['a']), new Set(['a']))).rejects.toThrow();
+
+        expect(await readViewIcon(documentPath, 'shared', light.variant)).toBeNull();
+        expect(await readViewIcon(documentPath, 'private', light.variant)).not.toBeNull();
+        expect(await readViewIcon(documentPath, 'private', dark.variant)).not.toBeNull();
+    });
+
     test('a duplicate on the same side shares the file and copies nothing', async () => {
         const image = upload(png(9));
         await writeViewIcon(documentPath, 'shared', image);

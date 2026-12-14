@@ -138,17 +138,17 @@ function DesktopWebviewParking() {
            camera wrote its transform, on every frame of a pan or a zoom. */
         let rootBox: DOMRect | null = null;
         const cellBoxes = new Map<HTMLElement, CellBox>();
-        const observed = new Set<HTMLElement>();
         const forgetBoxes = (): void => {
             rootBox = null;
             cellBoxes.clear();
         };
-        const boxesObserver = new ResizeObserver(() => {
+        // SplitGrid observes each cell for subscribeCells and releases it on a switch. Only the root lives here.
+        const rootObserver = new ResizeObserver(() => {
             forgetBoxes();
             schedule();
         });
         if (root.current !== null) {
-            boxesObserver.observe(root.current);
+            rootObserver.observe(root.current);
         }
         pageSnapshots.judge((key) => wantsFar.get(key) === true);
         /* A page that goes far while it still had the keyboard hands it back to the canvas of its own cell. */
@@ -196,10 +196,6 @@ function DesktopWebviewParking() {
                 }
                 const view = pageViewOf(nodeId, open);
                 const element = view === null ? null : cellElement(view.viewId);
-                if (element !== null && !observed.has(element)) {
-                    observed.add(element);
-                    boxesObserver.observe(element);
-                }
                 return [{ key, host, clip, nodeId, view, cell: cellBoxOf(cellBoxes, element) }];
             });
             for (const { key, host, clip, nodeId, view, cell } of pages) {
@@ -408,7 +404,7 @@ function DesktopWebviewParking() {
         window.addEventListener('resize', relayout);
         return () => {
             frame.dispose();
-            boxesObserver.disconnect();
+            rootObserver.disconnect();
             offCanvas();
             offDocument();
             offCells();

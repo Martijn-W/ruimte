@@ -9,6 +9,7 @@ import { useProject } from '@/state/project';
 import { useSettings } from '@/state/settings';
 import { openCanvasPage, type CanvasPage } from '../../../testing/canvas-page';
 import { until } from '../../../testing/dom';
+import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { FakeMachine } from '../../../testing/fake-machine';
 
 const HTML = '<!doctype html><title>Home</title><p>Home</p>';
@@ -51,6 +52,71 @@ afterEach(async () => {
     await canvas.close();
     useHtmlSnapshots.setState({ byKey: {} });
     useSettings.setState({ canvasRenderDistance: 'standard' });
+});
+
+test('a desktop preview loads during a pan and stays transparent until the page finishes loading', async () => {
+    const state = canvasOfNode(FILE.id)!.getState();
+    const request = globalThis.requestAnimationFrame;
+    const frames: FrameRequestCallback[] = [];
+    const { endpoints, activeId } = useEndpoints.getState();
+    installDesktop();
+
+    try {
+        await act(async () => {
+            useEndpoints.setState({
+                endpoints: endpoints.map((endpoint) => (endpoint.id === activeId ? { ...endpoint, reachability: 'loopback' } : endpoint))
+            });
+        });
+        await act(async () => state.setCamera({ x: -3000, y: 0, zoom: 1 }));
+        await act(async () => {
+            state.setPanning(true);
+            state.panBy(2800, 0);
+        });
+        await until(() => Boolean(node()?.querySelector('webview')));
+        const page = node()!.querySelector<HTMLElement & { executeJavaScript(): Promise<void> }>('webview')!;
+        page.executeJavaScript = async () => undefined;
+        expect(page.getAttribute('src')).toEndWith('/screens/home.html');
+        expect(page.style.opacity).toBe('0');
+
+        globalThis.requestAnimationFrame = (callback) => frames.push(callback);
+        page.dispatchEvent(new Event('did-navigate'));
+        expect(frames).toHaveLength(0);
+        await act(async () => {
+            page.dispatchEvent(new Event('did-stop-loading'));
+        });
+        expect(page.style.opacity).toBe('0');
+        for (let i = 0; i < 3; i++) {
+            frames.shift()!(0);
+            await Promise.resolve();
+        }
+        await Promise.resolve();
+        expect(page.style.opacity).toBe('');
+    } finally {
+        globalThis.requestAnimationFrame = request;
+        removeDesktop();
+        await act(async () => {
+            useEndpoints.setState({ endpoints });
+            state.setPanning(false);
+        });
+    }
+});
+
+test('an HTML file entering the viewport opens while the pan is still in progress', async () => {
+    const store = canvasOfNode(FILE.id)!;
+    await act(async () => store.getState().setCamera({ x: -3000, y: 0, zoom: 1 }));
+    await act(async () => {
+        store.getState().setPanning(true);
+        store.getState().panBy(2800, 0);
+    });
+    await until(() => Boolean(node()?.querySelector('iframe')));
+
+    const preview = node()!.querySelector('iframe')!;
+    preview.dispatchEvent(new Event('load'));
+    await until(() => preview.style.opacity === '');
+    await act(async () => store.getState().panBy(90, 0));
+    expect(store.getState().panning).toBe(true);
+    await act(async () => store.getState().setPanning(false));
+    expect(node()?.querySelector('iframe') === preview).toBe(true);
 });
 
 describe('the plate of an HTML file past the render distance', () => {

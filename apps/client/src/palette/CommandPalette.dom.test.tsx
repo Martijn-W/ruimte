@@ -112,7 +112,7 @@ describe('the command palette with an extension', () => {
 
             expect(groupLabels()).toEqual(['Actions', 'From extensions']);
         } finally {
-            removes.forEach((remove) => remove());
+            await act(async () => removes.forEach((remove) => remove()));
         }
     });
 
@@ -156,7 +156,7 @@ describe('the command palette with an extension', () => {
             expect(failures).toEqual(['It broke']);
             expect(useToasts.getState().toasts.some((toast) => toast.title === 'Late qqzz' && toast.description === 'It broke')).toBe(true);
         } finally {
-            removes.forEach((remove) => remove());
+            await act(async () => removes.forEach((remove) => remove()));
         }
     });
 });
@@ -249,7 +249,8 @@ describe('browsing the folders of a machine', () => {
         );
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await page.unmount();
         disconnect();
         useEndpoints.getState().setActive(LOCAL_ENDPOINT_ID);
         useEndpoints.getState().remove('machine-b');
@@ -300,7 +301,8 @@ describe('browsing the folders of a Windows machine', () => {
         useEndpoints.getState().setActive('machine-w');
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await page.unmount();
         disconnect();
         useEndpoints.getState().setActive(LOCAL_ENDPOINT_ID);
         useEndpoints.getState().remove('machine-w');
@@ -361,7 +363,8 @@ describe('choosing a machine to browse', () => {
         );
     });
 
-    afterEach(() => {
+    afterEach(async () => {
+        await page.unmount();
         useEndpoints.getState().setActive(LOCAL_ENDPOINT_ID);
         useEndpoints.getState().remove('machine-b');
         useEndpoints.getState().remove('machine-c');

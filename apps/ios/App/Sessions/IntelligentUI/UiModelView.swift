@@ -12,7 +12,7 @@ enum UiModelFormat: Equatable {
     case usdz
     case stl
 
-    /// ModelIO reads STL and USDZ; glTF has no reader on the system and the app adds none.
+    /// ModelIO reads STL and USDZ; glTF has no reader on the system and goes to the desktop's viewer in a web view.
     var opens: Bool { self != .gltfBinary }
 
     /// ModelIO picks its importer by the extension of the file it reads.
@@ -232,8 +232,9 @@ final class UiModelScene: @unchecked Sendable {
 enum UiModelPhase {
     case waiting
     case ready(UiModelScene)
-    /// A format the app does not draw, like glTF, with what went wrong when something did.
-    case row(problem: String?)
+    /// A binary glTF, for the web viewer.
+    case page(Data)
+    case row(problem: String)
 
     @MainActor static func load(attachment: String, chat: ChatContentContext) async -> Self {
         guard
@@ -243,7 +244,7 @@ enum UiModelPhase {
         guard let format = UiModelFormat.of(bytes.data) else {
             return .row(problem: String(localized: "Could not open the model"))
         }
-        guard format.opens else { return .row(problem: nil) }
+        guard format.opens else { return .page(bytes.data) }
         let data = bytes.data
         let scene = await Task.detached(priority: .userInitiated) { UiModelScene.open(data, format: format) }.value
         return scene.map { .ready($0) } ?? .row(problem: String(localized: "Could not open the model"))
@@ -258,6 +259,9 @@ struct UiModelView: View {
     @Environment(\.colorScheme) private var colorScheme
     @State private var phase: UiModelPhase = .waiting
     @State private var resets = 0
+    @State private var drawn = false
+    @State private var animated = false
+    @State private var playing = false
 
     static let height: CGFloat = 320
 
@@ -269,20 +273,28 @@ struct UiModelView: View {
         VStack(alignment: .leading, spacing: 6) {
             switch phase {
             case .ready(let model):
-                UiSceneView(model: model, label: label, dark: colorScheme == .dark, resets: resets)
-                    .frame(maxWidth: .infinity).frame(height: Self.height)
-                    .background(UiTileStyle.tile)
-                    .clipShape(RoundedRectangle(cornerRadius: UiTileStyle.radius))
-                    .overlay(alignment: .topTrailing) {
-                        Button {
-                            resets += 1
-                        } label: {
-                            Image(lucide: "rotate-ccw", size: 14).foregroundStyle(MobileStyle.muted)
-                                .frame(width: 44, height: 44).contentShape(Rectangle())
+                tile {
+                    UiSceneView(model: model, label: label, dark: colorScheme == .dark, resets: resets)
+                }
+                .overlay(alignment: .topTrailing) { UiModelTools(iconSize: 14) { resets += 1 } }
+            case .page(let data):
+                tile {
+                    UiModelWebView(
+                        model: data, label: label, dark: colorScheme == .dark, resets: resets, playing: playing
+                    ) { report in
+                        switch report {
+                        case .ready(let moves):
+                            drawn = true
+                            animated = moves
+                        case .failed:
+                            phase = .row(problem: String(localized: "Could not open the model"))
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "Reset camera"))
                     }
+                }
+                .overlay { if !drawn { Spinner(size: 16).foregroundStyle(MobileStyle.faint) } }
+                .overlay(alignment: .topTrailing) {
+                    if drawn { UiModelTools(iconSize: 14, playing: animated ? $playing : nil) { resets += 1 } }
+                }
             case .waiting:
                 UiModelRow(name: alt ?? attachment ?? label, loading: true, problem: nil)
             case .row(let problem):
@@ -302,8 +314,19 @@ struct UiModelView: View {
             if !Task.isCancelled { phase = loaded }
         }
         .onDisappear {
-            if case .ready = phase { phase = .waiting }
+            if case .row = phase { return }
+            phase = .waiting
+            drawn = false
+            animated = false
+            playing = false
         }
+    }
+
+    private func tile(@ViewBuilder _ model: () -> some View) -> some View {
+        model()
+            .frame(maxWidth: .infinity).frame(height: Self.height)
+            .background(UiTileStyle.tile)
+            .clipShape(RoundedRectangle(cornerRadius: UiTileStyle.radius))
     }
 }
 
@@ -336,7 +359,7 @@ private struct UiModelRow: View {
     }
 }
 
-private struct UiSceneView: UIViewRepresentable {
+struct UiSceneView: UIViewRepresentable {
     let model: UiModelScene
     let label: String
     let dark: Bool

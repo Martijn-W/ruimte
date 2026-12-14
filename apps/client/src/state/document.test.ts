@@ -48,6 +48,23 @@ beforeEach(() => {
 });
 
 describe('loading a project', () => {
+    test('a reload keeps local state only for views still in the list and the latest copies in the trash', () => {
+        const local = useDocument.getState().exportLocal();
+        useDocument.getState().trashView('b');
+        useDocument.getState().trashView('a');
+        const renamed = { ...view('b'), name: 'Renamed' };
+        const camera = { camera: { center: { x: 70, y: 30 }, zoom: 2 }, focusedNodeId: null };
+        useDocument.getState().reload(document([view('c'), renamed, view('d')]), {
+            activeViewId: 'd',
+            views: { ...local.views, c: camera, gone: camera }
+        });
+
+        const state = useDocument.getState();
+        expect(state.views.map((entry) => entry.id)).toEqual(['c', 'd']);
+        expect(state.viewLocal).toEqual({ c: camera });
+        expect(state.trashed.map((entry) => entry.view)).toEqual([renamed]);
+    });
+
     test('an empty project stays empty until its first canvas is added', () => {
         useDocument.getState().load(document([]), { activeViewId: null, views: {} });
         expect(useDocument.getState().views).toEqual([]);

@@ -82,6 +82,9 @@ export class FakeLanguageTransport implements Transport {
         type: string,
         payload: { path: string; text: string; languageId: string; baseVersion: number; version?: number; changes: ContentChange[]; method?: string }
     ): unknown {
+        if (type === 'language.status') {
+            return { servers: [] };
+        }
         if (type === 'language.document.open') {
             const held = this.documents.get(payload.path);
             if (!held) {

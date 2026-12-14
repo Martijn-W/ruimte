@@ -309,17 +309,42 @@ export function withMembersWritten(placement: Placement): Record<string, CanvasN
 }
 
 /*
- * The groups with `id` taken out of each one that holds it and written into `targetId`, if any. A group that held it by position writes its members out first.
- * What `id` carries leaves those groups with it: positions, and what 0.29 wrote on a fold, put a nested group's members in the group around it as well.
+ * The groups after a drop, either in the new frame made for the selection or in the smallest open group under each item.
+ * The frames stay put. Only the membership changes, so even a large selection needs just one copy of the node table.
  */
-export function movedToGroup(placement: Placement, id: string, targetId: string | null): Record<string, CanvasNode> {
+export function droppedIntoGroups(placement: Placement, ids: readonly string[], frameId?: string): Record<string, CanvasNode> {
+    const groups = Object.values(placement.nodes).filter((node) => node.kind === 'group');
+    if (groups.length === 0 || ids.length === 0) {
+        return placement.nodes;
+    }
+
     const nodes = { ...placement.nodes };
-    const carried = carriedByGroups(placement.nodes, placement.texts, [id], placement.lines);
-    for (const group of Object.values(placement.nodes)) {
-        if (group.kind !== 'group' || group.id === id) {
+    const next = { ...placement, nodes };
+    const hidden = hiddenIn(nodes, placement.texts, placement.lines);
+    for (const id of ids) {
+        const at = anchorOf(id, placement);
+        if (at === null) {
             continue;
         }
-        const members = membersOf(group, placement.nodes, placement.texts, placement.lines);
+        const carried = carriedByGroups(nodes, placement.texts, [id], placement.lines);
+        const excluded = nodes[id]?.kind === 'group' ? new Set([id, ...hidden, ...carried]) : hidden;
+        const targetId = frameId ?? groupUnder(groups, at, excluded)?.id;
+        moveMember(next, groups, id, carried, targetId);
+    }
+    return nodes;
+}
+
+/*
+ * A group that held the member by position writes its members out first.
+ * What `id` carries leaves those groups with it: positions, and what 0.29 wrote on a fold, put a nested group's members in the group around it as well.
+ */
+function moveMember({ nodes, texts, lines }: Placement, groups: CanvasNode[], id: string, carried: Set<string>, targetId: string | undefined): void {
+    for (const { id: groupId } of groups) {
+        if (groupId === id) {
+            continue;
+        }
+        const group = nodes[groupId]!;
+        const members = membersOf(group, nodes, texts, lines);
         const holds = members.includes(id);
         if (group.id === targetId) {
             if (!holds || !spellsOutMembers(group)) {
@@ -332,7 +357,6 @@ export function movedToGroup(placement: Placement, id: string, targetId: string 
             );
         }
     }
-    return nodes;
 }
 
 /* The groups after `id` was resized: an open group lets go of what no longer stands in its frame, and takes in nothing. */
@@ -346,25 +370,6 @@ export function withoutMembersOutside(placement: Placement, id: string): Record<
         return at === null || contains(group, at);
     });
     return kept.length === group.memberIds.length ? placement.nodes : { ...placement.nodes, [id]: withMemberIds(group, kept) };
-}
-
-/*
- * The groups after these ids were dropped where they stand: each joins the smallest open group under it
- * and leaves the one it was in. A group never joins itself, a group it holds or one out of sight.
- */
-export function droppedIntoGroups(placement: Placement, ids: readonly string[]): Record<string, CanvasNode> {
-    const hidden = hiddenIn(placement.nodes, placement.texts, placement.lines);
-    let nodes = placement.nodes;
-    for (const id of ids) {
-        const at = anchorOf(id, placement);
-        if (at === null) {
-            continue;
-        }
-        const excluded = new Set([id, ...hidden, ...carriedByGroups(nodes, placement.texts, [id], placement.lines)]);
-        const target = groupUnder(Object.values(nodes), at, excluded);
-        nodes = movedToGroup({ ...placement, nodes }, id, target?.id ?? null);
-    }
-    return nodes;
 }
 
 // Ids double as daemon session ids and end up in a shared file, so they must not repeat across machines.

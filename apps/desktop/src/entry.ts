@@ -467,7 +467,7 @@ if (!app.requestSingleInstanceLock()) {
                 return false;
             }
             await machine.settleBeforeQuit();
-            machine.controller.quit(machine.stopsOnQuit());
+            await machine.controller.quit(machine.stopsOnQuit());
             return true;
         }
     });

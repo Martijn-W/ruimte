@@ -97,36 +97,33 @@ export class LiveStreamHub {
             viewer(frame);
         };
 
+        const release = (): void => {
+            if (entry.viewers.delete(sink) && entry.viewers.size === 0 && entry.started) {
+                void bestEffort('reconcile', this.reconcile(entry));
+            }
+        };
+
         entry.viewers.add(sink);
 
         try {
             await this.reconcile(entry);
-        } catch (error) {
-            entry.viewers.delete(sink);
-            throw error;
-        }
 
-        // A viewer joining a running video would otherwise wait for the encoder's next key frame.
-        if (running) {
-            entry.source.requestKeyFrame?.();
-        }
-
-        // A viewer joining a static picture stream would otherwise wait on an unchanged screen.
-        if (!received && entry.lastFrame !== null) {
-            viewer(entry.lastFrame);
-        }
-
-        let subscribed = true;
-
-        return () => {
-            if (!subscribed) {
-                return;
+            // A viewer joining a running video would otherwise wait for the encoder's next key frame.
+            if (running) {
+                entry.source.requestKeyFrame?.();
             }
 
-            subscribed = false;
-            entry.viewers.delete(sink);
-            void bestEffort('reconcile', this.reconcile(entry));
-        };
+            // A viewer joining a static picture stream would otherwise wait on an unchanged screen.
+            if (!received && entry.lastFrame !== null) {
+                viewer(entry.lastFrame);
+            }
+
+            return release;
+        } catch (error) {
+            release();
+
+            throw error;
+        }
     }
 
     private reconcile(entry: Entry): Promise<void> {

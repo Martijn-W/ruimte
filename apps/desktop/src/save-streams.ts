@@ -5,13 +5,19 @@ import { basename, dirname, join } from 'node:path';
 /* Four times the largest piece of a `bytes.read`, so a page cannot hand the main process a whole file at once. */
 export const SAVE_STREAM_PIECE_MAX = 1024 * 1024;
 
+type SaveFile = Pick<FileHandle, 'close' | 'writeFile'>;
+
 interface OpenSave {
     owner: number;
     target: string;
     partial: string;
-    file: FileHandle;
+    file: Promise<SaveFile>;
     /* Every write, end and abort waits on the one before, so pieces land in the order they were sent. */
-    tail: Promise<void>;
+    tail: Promise<SaveFile>;
+}
+
+function reportDiscardFailure(error: unknown): void {
+    console.warn('Could not discard an unfinished save', error);
 }
 
 /*
@@ -21,12 +27,31 @@ interface OpenSave {
  */
 export class SaveStreams {
     private readonly saves = new Map<string, OpenSave>();
+    private readonly create: (path: string) => Promise<SaveFile>;
+
+    constructor(create: (path: string) => Promise<SaveFile> = (path) => open(path, 'wx')) {
+        this.create = create;
+    }
 
     async begin(owner: number, target: string): Promise<string> {
         const id = randomUUID();
         const partial = join(dirname(target), `.${basename(target)}.${id}.part`);
-        const file = await open(partial, 'wx');
-        this.saves.set(id, { owner, target, partial, file, tail: Promise.resolve() });
+        // A window can close before the disk answers. Its cleanup must see the pending open too.
+        const file = this.create(partial);
+        this.saves.set(id, { owner, target, partial, file, tail: file });
+
+        try {
+            await file;
+        } catch (error) {
+            this.saves.delete(id);
+
+            throw error;
+        }
+
+        if (!this.saves.has(id)) {
+            throw new Error('Save canceled');
+        }
+
         return id;
     }
 
@@ -37,21 +62,28 @@ export class SaveStreams {
                 throw new Error(`A piece holds at most ${SAVE_STREAM_PIECE_MAX} bytes`);
             });
         }
-        return this.after(save, async () => {
-            await save.file.write(bytes);
+
+        // writeFile handles short writes. Keep failures on the chain so a queued end cannot rename a partial file.
+        save.tail = save.tail.then(async (file) => {
+            await file.writeFile(bytes);
+
+            return file;
         });
+
+        return save.tail.then(() => undefined);
     }
 
     async end(owner: number, id: string): Promise<string> {
         const save = this.owned(owner, id);
         this.saves.delete(id);
         try {
-            await this.after(save, async () => {
-                await save.file.close();
-                await rename(save.partial, save.target);
-            });
+            const file = await save.tail;
+            await file.close();
+            await rename(save.partial, save.target);
         } catch (error: unknown) {
-            await rm(save.partial, { force: true });
+            // The caller needs the write or rename failure even if cleanup failed too.
+            await this.discard(save).catch(reportDiscardFailure);
+
             throw error;
         }
         return save.target;
@@ -83,15 +115,63 @@ export class SaveStreams {
         return save;
     }
 
-    private after(save: OpenSave, step: () => Promise<void>): Promise<void> {
-        const next = save.tail.then(step);
-        save.tail = next.catch(() => undefined);
-        return next;
-    }
-
     private async discard(save: OpenSave): Promise<void> {
-        await save.tail;
-        await save.file.close().catch(() => undefined);
-        await rm(save.partial, { force: true });
+        const file = await save.file.catch(() => null);
+
+        if (file === null) {
+            // An exclusive open that failed never gave us a file to remove.
+            return;
+        }
+
+        await Promise.allSettled([save.tail]);
+
+        try {
+            await file.close();
+        } finally {
+            await rm(save.partial, { force: true });
+        }
     }
+}
+
+interface SavePage {
+    readonly id: number;
+    isDestroyed(): boolean;
+    on(event: 'did-navigate', listener: () => void): void;
+    once(event: 'destroyed', listener: () => void): void;
+}
+
+/* A reload keeps the window but loses the caller, even while the dialog is up. */
+export function createSaveDialog(streams: SaveStreams) {
+    const pages = new Map<number, symbol>();
+
+    return async (contents: SavePage, choosePath: () => Promise<string | null>): Promise<string | null> => {
+        if (contents.isDestroyed()) {
+            return null;
+        }
+
+        const owner = contents.id;
+
+        if (!pages.has(owner)) {
+            pages.set(owner, Symbol());
+
+            contents.on('did-navigate', () => {
+                pages.set(owner, Symbol());
+                void streams.abortOwner(owner).catch(reportDiscardFailure);
+            });
+
+            contents.once('destroyed', () => {
+                pages.delete(owner);
+                void streams.abortOwner(owner).catch(reportDiscardFailure);
+            });
+        }
+
+        const page = pages.get(owner);
+        const path = await choosePath();
+
+        if (path === null || contents.isDestroyed() || pages.get(owner) !== page) {
+            return null;
+        }
+
+        return streams.begin(owner, path);
+    };
 }
