@@ -14,8 +14,8 @@ import { field, orNote, referencedBy, type AgentHost } from '../agent-calls/host
 import type { BrowserDriveHost } from '../browser/agent-host.ts';
 import type { DriveOutcome } from '../browser/drive.ts';
 import { arrangedCanvas, isChatView, notOnView, viewRequired } from '../canvas/chat-view.ts';
-import { checkUrl } from '../canvas/nodes.ts';
 import { refuseOtherMachine } from '../canvas/remote-node.ts';
+import { checkUrl } from '../projects/urls.ts';
 import { hostService, type ServerActionContext } from './context.ts';
 
 /* Where a page is now when somebody holds it, else the address stored on its node. Reading it wakes nobody. */

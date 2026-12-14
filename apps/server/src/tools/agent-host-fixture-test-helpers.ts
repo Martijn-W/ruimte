@@ -442,7 +442,7 @@ export class CanvasFixture {
 }
 
 /* One fixture, for a test to make in `beforeEach` and `dispose` in `afterEach`. */
-export function canvasFixture(): Promise<CanvasFixture> {
+export function agentHostFixture(): Promise<CanvasFixture> {
     return CanvasFixture.create();
 }
 

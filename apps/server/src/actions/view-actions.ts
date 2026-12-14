@@ -20,7 +20,8 @@ import {
 } from '@ruimte/contracts';
 import { orNote } from '../agent-calls/host.ts';
 import { checkPath } from '../agent-calls/project-paths.ts';
-import { checkUrl, newId } from '../canvas/nodes.ts';
+import { newId } from '../projects/ids.ts';
+import { checkUrl } from '../projects/urls.ts';
 import {
     ID_PREFIX,
     MAX_PROJECT_VIEWS,
@@ -34,7 +35,7 @@ import {
     type TableParts,
     viewLines,
     viewNamed
-} from '../canvas/views.ts';
+} from '../views/views.ts';
 import type { ServerActionContext } from './context.ts';
 import { databasesOf } from './database-actions.ts';
 

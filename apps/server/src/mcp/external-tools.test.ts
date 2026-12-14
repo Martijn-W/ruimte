@@ -6,7 +6,7 @@ import type { AgentHost } from '../agent-calls/host.ts';
 import { ContextRefusal } from '../context/context-store.ts';
 import type { StartAgentEntry } from '../outbox/outbox.ts';
 import { agentChatOpening, startAgentWork } from '../outbox/start-agent.ts';
-import { canvasFixture, type CanvasFixture } from '../tools/canvas-fixture-test-helpers.ts';
+import { agentHostFixture, type CanvasFixture } from '../tools/agent-host-fixture-test-helpers.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import { visibleExternalTools } from './external-catalog.ts';
 import { callExternalTool } from './external-route.ts';
@@ -17,7 +17,7 @@ let projectId: string;
 let folder: string;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
     projectId = fx.projectId;
     folder = fx.folder;
 });

@@ -3,12 +3,12 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type AgentHost } from '../agent-calls/host.ts';
 import { projectReach } from '../agent-calls/reach.ts';
-import { canvasFixture, type CanvasFixture, madeId } from './canvas-fixture-test-helpers.ts';
+import { agentHostFixture, type CanvasFixture, madeId } from './agent-host-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
 });
 
 afterEach(async () => {

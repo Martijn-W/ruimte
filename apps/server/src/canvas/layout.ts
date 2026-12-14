@@ -19,8 +19,8 @@ import {
     type ProjectContent,
     type ProjectNode
 } from '@ruimte/contracts';
+import { refuseMissingNodes } from '../views/own-view.ts';
 import { nodeLines } from './nodes.ts';
-import { refuseMissingNodes } from './own-view.ts';
 import { containersOf, type Rect } from './placement.ts';
 
 const SIZE_LINES: readonly string[] = [`w\t${NODE_SIZE_MIN.w} to ${NODE_SIZE_MAX}`, `h\t${NODE_SIZE_MIN.h} to ${NODE_SIZE_MAX}`];

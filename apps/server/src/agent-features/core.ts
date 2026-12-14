@@ -2,8 +2,8 @@ import { agentMessages } from '../wiring/agent-messages.ts';
 import { defineAgentFeature } from './feature.ts';
 
 /* What every tool stands on: the projects, who made which node, the machine's switches and the messages between nodes. */
-export const canvasFeature = defineAgentFeature({
-    name: 'canvas',
+export const coreFeature = defineAgentFeature({
+    name: 'core',
     host: ({ identity, stores, agents, projects, git, work, store, enqueue, later }) => ({
         projects: store,
         hiddenAgents: store.hiddenAgents,

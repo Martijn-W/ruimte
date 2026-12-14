@@ -14,18 +14,18 @@ import {
     type ProjectCanvasView
 } from '@ruimte/contracts';
 import { AgentFiles } from '../agent-files/files.ts';
-import { MAX_PROJECT_VIEWS, VIEW_KINDS } from '../canvas/views.ts';
 import { TIER_TOOLS } from '../mcp/external-tiers.ts';
 import { peerCanvasId } from '../projects/peer-links.ts';
 import { rawPrivateViews, setPrivateViews } from '../projects/project-file-test-helpers.ts';
-import { canvasFixture, type CanvasFixture, content, madeId, TOKENS } from './canvas-fixture-test-helpers.ts';
+import { MAX_PROJECT_VIEWS, VIEW_KINDS } from '../views/views.ts';
+import { agentHostFixture, type CanvasFixture, content, madeId, TOKENS } from './agent-host-fixture-test-helpers.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 import { DIAGRAM_EXAMPLE, viewToolkit } from './view-tools.ts';
 
 let fx: CanvasFixture;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
 });
 
 afterEach(async () => {

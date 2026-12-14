@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ProjectCanvasView, ProjectContent } from '@ruimte/contracts';
-import { box, canvasFixture, content, type CanvasFixture } from './canvas-fixture-test-helpers.ts';
+import { box, agentHostFixture, content, type CanvasFixture } from './agent-host-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
 });
 
 afterEach(async () => {

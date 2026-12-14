@@ -1,8 +1,8 @@
-import { randomBytes } from 'node:crypto';
 import { ToolRefusal } from '@adecore/agents/context';
-import { idsInViews, isAgentKind, type ProjectCanvasView, type ProjectContent, type ProjectEdge, type ProjectNode } from '@ruimte/contracts';
+import { isAgentKind, type ProjectCanvasView, type ProjectContent, type ProjectEdge, type ProjectNode } from '@ruimte/contracts';
 import { field, orNote } from '../agent-calls/host.ts';
-import { refuseMissingNodes } from './own-view.ts';
+import { newId } from '../projects/ids.ts';
+import { refuseMissingNodes } from '../views/own-view.ts';
 
 // A ceiling, not a budget: it is there to stop an agent in a loop long before a canvas stops drawing.
 export const MAX_CANVAS_NODES = 500;
@@ -71,35 +71,6 @@ export function nodesNamed(
         throw refuseMissingNodes(content, missing, canvas.id, options.cannot ?? 'there is no node under that id', nodeLines(canvas, options));
     }
     return ids.map((id) => canvas.nodes.find((node) => node.id === id)!);
-}
-
-/* A fresh id in the shape the client's `nextId` gives: a prefix, a dash, eight base-36 characters.
-   `also` is what the same mutation already handed out and has not written down yet. Every id the
-   project uses is taken, a later chat of a design too, since a node id is also a session id. */
-export function newId(prefix: string, content: ProjectContent, also: readonly string[] = []): string {
-    const taken = idsInViews(content.views);
-    for (const id of also) {
-        taken.add(id);
-    }
-    for (;;) {
-        const id = `${prefix}-${Array.from(randomBytes(8), (byte) => (byte % 36).toString(36)).join('')}`;
-        if (!taken.has(id)) {
-            return id;
-        }
-    }
-}
-
-export function checkUrl(url: string): string {
-    let parsed: URL;
-    try {
-        parsed = new URL(url);
-    } catch {
-        throw new ToolRefusal('bad-url', `${url} is not a URL; url takes a whole http or https address, scheme and all`);
-    }
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        throw new ToolRefusal('bad-url', `${url} is not an http or https address; a browser node opens nothing else`);
-    }
-    return parsed.href;
 }
 
 /*

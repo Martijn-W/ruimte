@@ -3,9 +3,10 @@ import type { ActionHandlers, ActionOutput } from '@ruimte/actions';
 import { EDGE_ROLES, isAgentKind, lineEndOf, type EdgeRole, type ProjectEdge, type ProjectNode } from '@ruimte/contracts';
 import { canvasNamed } from '../canvas/canvases.ts';
 import { MAX_LINKS, ROLE_LINES, edgeLines, ownEnd } from '../canvas/links.ts';
-import { newId, nodeLines } from '../canvas/nodes.ts';
-import { refuseMissingNodes } from '../canvas/own-view.ts';
+import { nodeLines } from '../canvas/nodes.ts';
 import { refuseOtherMachine } from '../canvas/remote-node.ts';
+import { newId } from '../projects/ids.ts';
+import { refuseMissingNodes } from '../views/own-view.ts';
 import { agentCallOf, type ServerActionCall, type ServerActionContext } from './context.ts';
 
 type DrawnEdge = ActionOutput<'link.create'>['edges'][number];

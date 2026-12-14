@@ -14,13 +14,13 @@ import { MAX_LINKS } from '../canvas/links.ts';
 import { NEW_NODE } from '../canvas/nodes.ts';
 import { createAntigravityProvider } from '../providers/acp-providers.ts';
 import { createProviders } from '../providers/table.ts';
+import { agentHostFixture, type CanvasFixture, content, madeId, TOKENS } from './agent-host-fixture-test-helpers.ts';
 import { MAX_ROLES, ROLES_SHAPE } from './agent-tools.ts';
-import { canvasFixture, type CanvasFixture, content, madeId, TOKENS } from './canvas-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
 });
 
 afterEach(async () => {

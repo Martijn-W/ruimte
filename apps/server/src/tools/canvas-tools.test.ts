@@ -9,12 +9,12 @@ import { projectOverlays } from '../projects/overlays.ts';
 import { projectLinks } from '../projects/project-file-test-helpers.ts';
 import { ProjectStore } from '../projects/project-store.ts';
 import type { SessionEvent } from '../wire.ts';
-import { CANVAS_LINES, canvasFixture, type CanvasFixture, content, madeId, revisionOf } from './canvas-fixture-test-helpers.ts';
+import { CANVAS_LINES, agentHostFixture, type CanvasFixture, content, madeId, revisionOf } from './agent-host-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
 });
 
 afterEach(async () => {
@@ -68,7 +68,7 @@ describe('refusals', () => {
     test('say what is allowed where no set can be listed', async () => {
         const cases: Array<{ input: Record<string, unknown>; code: string; says: string }> = [
             { input: { kind: 'browser', url: 'not a url' }, code: 'bad-url', says: 'http or https address' },
-            { input: { kind: 'browser', url: 'file:///etc/passwd' }, code: 'bad-url', says: 'browser node opens nothing else' },
+            { input: { kind: 'browser', url: 'file:///etc/passwd' }, code: 'bad-url', says: 'browser opens nothing else' },
             { input: { kind: 'file', path: 'src/missing.ts' }, code: 'bad-path', says: 'resolved against the project folder' },
             { input: { kind: 'terminal', cwd: 'nope' }, code: 'bad-cwd', says: 'resolved against the project folder' }
         ];

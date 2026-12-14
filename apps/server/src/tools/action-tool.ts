@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { externalActionCall, serverActionCall } from '../actions/context.ts';
 import { PROJECT_WRITES } from '../actions/revision.ts';
 import { placeOf, type AgentCall } from '../agent-calls/host.ts';
-import { canvasLines } from '../canvas/canvases.ts';
+import { OFF_CANVAS, canvasLines } from '../canvas/canvases.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 import { defineTool, REVISION_INPUT, type Tool, type ToolCaller, type ToolSpec } from './tool.ts';
 
@@ -52,12 +52,7 @@ export async function runAction<Name extends ActionName>(call: ToolCaller, name:
  * The canvas a call means: the one `view` names, else the one the caller is a node on. The action
  * checks that the id is a canvas; only a caller on no canvas at all is the tool's to answer.
  */
-export async function canvasIdFor(
-    call: Pick<AgentCall, 'host'>,
-    place: IndexedPlace,
-    view: string | undefined,
-    offCanvas = 'This session is not on a canvas; name one with view'
-): Promise<string> {
+export async function canvasIdFor(call: Pick<AgentCall, 'host'>, place: IndexedPlace, view: string | undefined, offCanvas = OFF_CANVAS): Promise<string> {
     if (view !== undefined) {
         return view;
     }

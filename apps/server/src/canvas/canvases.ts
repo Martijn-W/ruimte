@@ -12,6 +12,8 @@ export function canvasLines(content: ProjectContent): string[] {
     );
 }
 
+export const OFF_CANVAS = 'This session is not on a canvas; name one with view';
+
 /* What `node_new`, `agent_start` and `agent_team` say when the caller is on no canvas: where the node goes is not all that changes. */
 export const OPENING_OFF_CANVAS =
     'A node opens on a canvas; name which one with view (view_list lists them). A line only joins two nodes of one canvas, so the edge column shows -';
@@ -29,12 +31,7 @@ export function canvasNamed(content: ProjectContent, viewId: string): ProjectCan
  * The canvas a tool works on: the one `view` names, else the one the caller is a node on. Ids
  * only, never names, so an agent cannot aim at a canvas by naming something else after it.
  */
-export function canvasFor(
-    content: ProjectContent,
-    place: IndexedPlace,
-    view: string | undefined,
-    offCanvas = 'This session is not on a canvas; name one with view'
-): ProjectCanvasView {
+export function canvasFor(content: ProjectContent, place: IndexedPlace, view: string | undefined, offCanvas = OFF_CANVAS): ProjectCanvasView {
     if (view !== undefined) {
         return canvasNamed(content, view);
     }

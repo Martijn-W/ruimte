@@ -17,12 +17,12 @@ import { MAX_CANVAS_NODES, NEW_NODE } from '../canvas/nodes.ts';
 import { PLACEMENT_GAP } from '../canvas/placement.ts';
 import { SIMULATOR } from '../devices/device-test-helpers.ts';
 import { rawPrivateViews, setPrivateViews } from '../projects/project-file-test-helpers.ts';
-import { box, canvasFixture, type CanvasFixture, content, madeId } from './canvas-fixture-test-helpers.ts';
+import { box, agentHostFixture, type CanvasFixture, content, madeId } from './agent-host-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
 });
 
 afterEach(async () => {

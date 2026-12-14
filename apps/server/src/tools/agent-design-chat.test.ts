@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { designNodeChats, type ProjectDesignView } from '@ruimte/contracts';
-import { canvasFixture, type CanvasFixture } from './canvas-fixture-test-helpers.ts';
+import { agentHostFixture, type CanvasFixture } from './agent-host-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;
 
 const DESKTOP: ProjectDesignView = { kind: 'design', id: 'desktop', name: 'Desktop', node: { provider: 'claude' }, path: 'designs/desktop' };
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
     const current = await fx.store.read(fx.projectId);
     await fx.replaceContent({ ...current, views: [...current.views, DESKTOP] });
 });

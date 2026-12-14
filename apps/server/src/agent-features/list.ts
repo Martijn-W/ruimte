@@ -3,10 +3,10 @@ import { agentFeature } from './agent.ts';
 import { alertFeature } from './alert.ts';
 import { artifactFeature } from './artifact.ts';
 import { browserFeature } from './browser.ts';
-import { canvasFeature } from './canvas.ts';
 import { chatFeature } from './chat.ts';
 import { computerFeature } from './computer.ts';
 import { contextFeature } from './context.ts';
+import { coreFeature } from './core.ts';
 import { databaseFeature } from './database.ts';
 import { deviceFeature } from './device.ts';
 import { toolkitsOf, type ComposedHost } from './feature.ts';
@@ -37,7 +37,7 @@ import { worktreeFeature } from './worktree.ts';
  * they reach the daemon through are all read from it. A new feature is a file in this folder and a line here.
  */
 export const AGENT_FEATURES = [
-    canvasFeature,
+    coreFeature,
     nodeFeature,
     linkFeature,
     viewFeature,

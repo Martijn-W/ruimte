@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import type { ProjectCanvasView, ProjectNode } from '@ruimte/contracts';
 import { groupMemberIds } from '@ruimte/contracts/node-defaults';
-import { box, canvasFixture, type CanvasFixture, madeId } from './canvas-fixture-test-helpers.ts';
+import { box, agentHostFixture, type CanvasFixture, madeId } from './agent-host-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;
 
 beforeEach(async () => {
-    fx = await canvasFixture();
+    fx = await agentHostFixture();
 });
 
 afterEach(async () => {

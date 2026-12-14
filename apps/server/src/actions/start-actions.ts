@@ -35,16 +35,17 @@ import { MAX_TASK_PROMPT_LENGTH, requireChatParent, taskFirstPrompt } from '../a
 import { branchSlug, makeWorktrees, requireRepository } from '../agent-calls/worktree.ts';
 import { agentNode, groupLines, grownGroup, readsOf } from '../canvas/agent-nodes.ts';
 import { OPENING_OFF_CANVAS, canvasFor, canvasLines } from '../canvas/canvases.ts';
-import { MAX_CANVAS_NODES, NEW_NODE, canvasFull, newId, newNode, nodeLines, nodesNamed } from '../canvas/nodes.ts';
-import { refuseMissingNodes } from '../canvas/own-view.ts';
+import { MAX_CANVAS_NODES, NEW_NODE, canvasFull, newNode, nodeLines, nodesNamed } from '../canvas/nodes.ts';
 import { groupMembers, placeBeside, placeFree, placeInGroup, placeTeam } from '../canvas/placement.ts';
-import { MAX_PROJECT_VIEWS } from '../canvas/views.ts';
 import { designTaskNote } from '../context/context-note.ts';
 import { errorText } from '../error-text.ts';
 import type { WorktreeWant } from '../git/worktree-host.ts';
+import { newId } from '../projects/ids.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 import { untrustedStartProblem } from '../projects/untrusted.ts';
 import { opensAsChat } from '../providers/table.ts';
+import { refuseMissingNodes } from '../views/own-view.ts';
+import { MAX_PROJECT_VIEWS } from '../views/views.ts';
 import { agentCallOf, type ServerActionContext } from './context.ts';
 import { operationIdOf } from './operation-actions.ts';
 

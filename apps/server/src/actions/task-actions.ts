@@ -4,7 +4,7 @@ import { deriveNodeTitle, isAgentKind, isCanvasView, type ProjectContent, type P
 import { field, orNote } from '../agent-calls/host.ts';
 import { readPromptFile, readResultFile } from '../agent-calls/project-paths.ts';
 import { MAX_RESULT_LENGTH, MAX_TASK_PROMPT_LENGTH, requireChatParent, taskLine } from '../agent-calls/tasks.ts';
-import { ownViewOf, refuseOwnView } from '../canvas/own-view.ts';
+import { ownViewOf, refuseOwnView } from '../views/own-view.ts';
 import type { ServerActionContext } from './context.ts';
 
 const NEEDS_RESULT = 'result needs what came of the task, in quotes';

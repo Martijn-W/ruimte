@@ -999,7 +999,7 @@
     "apps/server/src/sessions/shell-prompt.test.ts": 1,
     "apps/server/src/tasks/parked-note.test.ts": 1,
     "apps/server/src/tasks/words.test.ts": 1,
-    "apps/server/src/canvas/own-view.test.ts": 1,
+    "apps/server/src/views/own-view.test.ts": 1,
     "apps/server/src/tools/project-tools.test.ts": 1,
     "apps/server/src/tools/tool-tools.test.ts": 1,
     "apps/server/src/usage/session-accounts.test.ts": 1,

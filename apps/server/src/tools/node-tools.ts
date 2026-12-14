@@ -17,17 +17,13 @@ import {
 import { z } from 'zod';
 import { COLOR_LINES } from '../actions/node-actions.ts';
 import { field, placeOf, requiredField, titleField } from '../agent-calls/host.ts';
+import { OFF_CANVAS, OPENING_OFF_CANVAS } from '../canvas/canvases.ts';
 import { JSON_NODE_KINDS, NODE_NEW_KINDS, kindLine } from '../canvas/node-kinds.ts';
 import { idList } from '../canvas/nodes.ts';
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from '../canvas/placement.ts';
 import { canvasIdFor, defineActionTool, pointedCanvas, runAction } from './action-tool.ts';
 import { ONE_WRITE, idsInput, jsonBatch, oneWrite } from './batch.ts';
 import { defineTool, defineToolkit, PROJECT_INPUT, REVISION_INPUT, VIEW_INPUT } from './tool.ts';
-
-const OFF_CANVAS = 'This session is not on a canvas; name one with view';
-
-const OPENING_OFF_CANVAS =
-    'A node opens on a canvas; name which one with view (view_list lists them). A line only joins two nodes of one canvas, so the edge column shows -';
 
 const KIND_MESSAGE = `node_new needs a kind: ${NODE_NEW_KINDS.join(', ')}`;
 

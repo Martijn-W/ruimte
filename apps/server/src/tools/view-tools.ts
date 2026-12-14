@@ -4,8 +4,8 @@ import { DRAWING_EDIT_LIMITS, DrawingElementPatchSchema, NewDrawingElementSchema
 import { DIAGRAM_LIMITS, DRAWING_COLORS, DiagramEdgeSchema, DiagramGroupSchema, DiagramMetaSchema, DiagramNodeSchema } from '@ruimte/contracts';
 import { z } from 'zod';
 import { field, titleField } from '../agent-calls/host.ts';
-import { VIEW_KINDS } from '../canvas/views.ts';
 import { ICON_MAX_BYTES } from '../projects/project-identity.ts';
+import { VIEW_KINDS } from '../views/views.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { oneWrite } from './batch.ts';
 import { fieldLines, typeOf } from './schema-lines.ts';

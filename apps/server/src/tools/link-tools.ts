@@ -1,11 +1,10 @@
 import { z } from 'zod';
 import { field, placeOf, titleField } from '../agent-calls/host.ts';
+import { OFF_CANVAS } from '../canvas/canvases.ts';
 import { idList } from '../canvas/nodes.ts';
 import { canvasIdFor, defineActionTool, runAction } from './action-tool.ts';
 import { idsInput } from './batch.ts';
 import { defineToolkit, PROJECT_INPUT, VIEW_INPUT } from './tool.ts';
-
-const OFF_CANVAS = 'This session is not on a canvas; name one with view';
 
 const linkList = defineActionTool('link', {
     name: 'link_list',
