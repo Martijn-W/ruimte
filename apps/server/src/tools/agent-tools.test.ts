@@ -139,7 +139,16 @@ describe('agent', () => {
         expect(fx.held).toEqual([{ projectId: fx.projectId, nodeId: id!, prompt: 'say hello' }]);
         // Started by the daemon, not by whichever client shows it first, where a client would start it.
         expect(fx.started).toEqual([
-            { projectId: fx.projectId, nodeId: id!, openedBy: 'term-1', node: 'terminal', provider: 'claude', cwd: fx.folder, runtimeMode: 'full-access' }
+            {
+                projectId: fx.projectId,
+                nodeId: id!,
+                openedBy: 'term-1',
+                node: 'terminal',
+                provider: 'claude',
+                cwd: fx.folder,
+                runtimeMode: 'full-access',
+                ceiling: 'full-access'
+            }
         ]);
         // The mode is on the node, so a client that starts it again after a reload starts the same line.
         expect(node.runtimeMode).toBe('full-access');
@@ -152,7 +161,9 @@ describe('agent', () => {
         const node = (await fx.nodeOnDisk(id))!;
         expect([node.provider, node.providerFixed, node.title, node.titleSource]).toEqual(['codex', true, 'Reviewer', 'user']);
         // Without a prompt it is still started: a chat registers and waits, a terminal runs its CLI at its own prompt.
-        expect(fx.started).toEqual([{ projectId: fx.projectId, nodeId: id!, openedBy: 'term-1', node: 'chat', provider: 'codex', cwd: fx.folder }]);
+        expect(fx.started).toEqual([
+            { projectId: fx.projectId, nodeId: id!, openedBy: 'term-1', node: 'chat', provider: 'codex', cwd: fx.folder, ceiling: 'full-access' }
+        ]);
     });
 
     test('Antigravity on an agy too old for chats here still opens as a chat, alone and in a team', async () => {
@@ -468,6 +479,32 @@ describe('the mode ceiling', () => {
         expect(fx.started.map((start) => [start.node, start.runtimeMode])).toEqual([
             ['terminal', 'supervised'],
             ['chat', 'supervised']
+        ]);
+    });
+    // RP-204: the ceiling the tool read is the one the lineage keeps, and the start carries that same value.
+    test('every start carries the ceiling its lineage has, alone and in a team, a chat and a terminal', async () => {
+        fx.knobs.modes = { 'term-1': 'auto' };
+        const chat = await fx.invoke('agent_start', { cli: 'claude' });
+        const narrower = await fx.invoke('agent_start', { cli: 'claude', mode: 'supervised' });
+        const terminal = await fx.invoke('agent_start', { cli: 'codex', terminal: true });
+        const team = await fx.invoke('agent_team', {
+            label: 'Crew',
+            roles: JSON.stringify([
+                { provider: 'claude', title: 'One', prompt: 'a' },
+                { provider: 'claude', title: 'Two', prompt: 'b', terminal: true }
+            ])
+        });
+        const ids = [chat, narrower, terminal].map((answer) => answer.lines[0]!.split('\t')[0]!);
+        ids.push(...team.lines.slice(1).map((line) => line.split('\t')[0]!));
+
+        expect(fx.started.map((start) => start.nodeId)).toEqual(ids);
+        expect(ids.map((id) => fx.lineage.ceilingOf(id))).toEqual(['auto', 'auto', 'auto', 'auto', 'auto']);
+        expect(fx.started.map((start) => [start.node, start.runtimeMode, start.ceiling])).toEqual([
+            ['chat', undefined, 'auto'],
+            ['chat', 'supervised', 'auto'],
+            ['terminal', 'auto', 'auto'],
+            ['chat', undefined, 'auto'],
+            ['terminal', 'auto', 'auto']
         ]);
     });
 });

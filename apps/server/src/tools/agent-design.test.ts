@@ -77,6 +77,41 @@ describe('a design agent', () => {
     });
 });
 
+describe('the mode of a design agent', () => {
+    // RP-204: a design agent goes through the same start as any agent, so it carries the ceiling its lineage has.
+    test('carries the ceiling its lineage has, with and without mode', async () => {
+        fx.knobs.modes = { 'chat-1': 'auto' };
+        const plain = await fx.invoke('agent_start', DESIGN_START, 'chat');
+        const narrower = await fx.invoke('agent_start', { ...DESIGN_START, mode: 'auto-accept-edits' }, 'chat');
+        const ids = [plain, narrower].map((answer) => answer.lines[0]!.split('\t')[0]!);
+
+        expect(ids.map((id) => fx.lineage.ceilingOf(id))).toEqual(['auto', 'auto']);
+        expect(fx.started.map((start) => [start.nodeId, start.runtimeMode, start.ceiling])).toEqual([
+            [ids[0], undefined, 'auto'],
+            [ids[1], 'auto-accept-edits', 'auto']
+        ]);
+    });
+
+    test('in full access from a chat in full access starts in full access with that ceiling', async () => {
+        fx.knobs.modes = { 'chat-1': 'full-access' };
+        const { lines } = await fx.invoke('agent_start', { ...DESIGN_START, mode: 'full-access' }, 'chat');
+        const nodeId = lines[0]!.split('\t')[0]!;
+
+        expect(fx.lineage.ceilingOf(nodeId)).toBe('full-access');
+        expect(fx.started.at(-1)).toMatchObject({ nodeId, runtimeMode: 'full-access', ceiling: 'full-access' });
+    });
+
+    test('wider than its chat is refused and makes no design agent', async () => {
+        fx.knobs.modes = { 'chat-1': 'supervised' };
+        const { lines } = await fx.invoke('agent_start', { ...DESIGN_START, mode: 'full-access' }, 'chat');
+
+        expect(lines[0]).toStartWith('refused\tmode-above-parent\t');
+        expect(fx.started).toEqual([]);
+        expect(fx.held).toEqual([]);
+        expect(fx.store.hiddenAgents.all()).toEqual([]);
+    });
+});
+
 describe('a design agent of a chat node on a canvas', () => {
     beforeEach(async () => {
         await fx.store.mutate(fx.projectId, (current) => ({

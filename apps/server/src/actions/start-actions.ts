@@ -423,6 +423,7 @@ async function startDesignChat(input: StartInput, call: Parameters<StartHandler>
                     ...(selection ? { selection } : {}),
                     cwd: place.folder,
                     ...(runtimeMode === undefined ? {} : { runtimeMode }),
+                    ceiling,
                     ...(account === undefined ? {} : { account })
                 });
             };
@@ -748,7 +749,7 @@ const startAgentNow: StartHandler = async (input, call) => {
                     ...(selection ? { selection } : {}),
                     cwd: cwd ?? place.folder,
                     ...(runtimeMode === undefined ? {} : { runtimeMode }),
-                    ...(bounded ? { ceiling } : {}),
+                    ceiling,
                     ...(account === undefined ? {} : { account })
                 });
             };
@@ -1081,6 +1082,7 @@ async function startTeam(...[input, call]: Parameters<TeamHandler>): Promise<Awa
                         ...(selections[index] ? { selection: selections[index] } : {}),
                         cwd: roleCwds[index] ?? place.folder,
                         ...(modes[index] === undefined ? {} : { runtimeMode: modes[index] }),
+                        ceiling,
                         ...(accounts[index] === undefined ? {} : { account: accounts[index] })
                     });
                 }

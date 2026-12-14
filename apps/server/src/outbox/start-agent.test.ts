@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, readdir, rm, symlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AttachmentStore, ChatStore } from '@adecore/agents/chat';
+import { AttachmentStore, ChatStore, type ChatSession } from '@adecore/agents/chat';
 import { AgentLineageStore, OutboxWorker, type Clock } from '@adecore/agents/coordination';
 import { fakeClaude, fakeCodex, inProcess, type InProcessCli } from '@adecore/agents/testing';
-import { NODE_SIZE, type ChatItem, type ProjectContent } from '@ruimte/contracts';
+import { NODE_SIZE, type AgentKind, type ChatInfo, type ChatItem, type ProjectContent, type RuntimeMode } from '@ruimte/contracts';
 import type { AgentStart, CanvasHost } from '../canvas/host.ts';
 import { PendingPromptStore } from '../canvas/pending-prompts.ts';
 import { startCwdGuard } from '../canvas/project-paths.ts';
@@ -16,13 +16,14 @@ import { ProviderRegistry } from '../providers/registry.ts';
 import { FakePtyAdapter } from '../pty/fake-pty.ts';
 import { SessionManager } from '../sessions/manager.ts';
 import { OPEN_BOUNDS } from '../sessions/open-bounds-test-helpers.ts';
+import type { Session } from '../sessions/session.ts';
 import { releasedProject } from '../testing/test-daemon.ts';
 import { toolAnswer, toolCall } from '../tools/tool-test-helpers.ts';
 import { untilChecked } from '../until-test-helpers.ts';
 import { outboxRetries } from './kinds/index.ts';
 import { refusingHandlers } from './outbox-test-helpers.ts';
 import { OutboxStore, type OutboxWork, type StartAgentEntry } from './outbox.ts';
-import { HEADLESS_TERMINAL, nodeMode, startAgentHandler, startAgentWork, type StartAgentDeps } from './start-agent.ts';
+import { agentStartHost, chatInfoOf, HEADLESS_TERMINAL, nodeMode, startAgentHandler, startAgentWork, type StartAgentDeps } from './start-agent.ts';
 
 /* Nothing here fails, so no retry is ever timed; the clock only has to say one moment. */
 const stillClock: Clock = { now: () => 1, setTimeout: () => null, clearTimeout: () => undefined };
@@ -167,8 +168,9 @@ async function boot(): Promise<Daemon> {
     const unused = (): never => {
         throw new Error('not used by agent and team');
     };
+    const chatInfo = chatInfoOf({ chats: chats.core, sessions });
     const modes = {
-        chatMode: (id: string) => chats.core.get(id)?.info.runtimeMode,
+        chatMode: (id: string) => chatInfo(id)?.runtimeMode,
         launch: (id: string) => sessions.get(id)?.launch,
         reportedMode: (id: string) => sessions.get(id)?.reportedMode,
         ceiling: (id: string) => lineage.ceilingOf(id)
@@ -444,7 +446,7 @@ describe('the start of one agent node', () => {
         ]);
     });
 
-    test('the entry a tool owes carries the opener as the ceiling, a chat its mode and a terminal what it runs', () => {
+    test("the entry a tool owes carries the ceiling the tool decided as it is, and a chat its opener's mode", () => {
         const modes = {
             chatMode: (id: string) => (id === 'lead' ? ('auto' as const) : undefined),
             launch: (id: string) =>
@@ -457,18 +459,19 @@ describe('the start of one agent node', () => {
             ceiling: () => null
         };
         const start = { projectId: 'p', nodeId: 'n', node: 'chat' as const, provider: 'claude' as const, cwd: null };
-        expect(startAgentWork({ ...start, openedBy: 'lead' }, modes).payload).toEqual({
+        // The ceiling is the lineage's, never worked out again from the opener, which may read otherwise by now.
+        expect(startAgentWork({ ...start, openedBy: 'lead', ceiling: 'full-access' }, modes).payload).toEqual({
             node: 'chat',
             provider: 'claude',
             cwd: null,
             runtimeMode: 'auto',
-            ceiling: 'auto'
+            ceiling: 'full-access'
         });
-        expect(startAgentWork({ ...start, openedBy: 'shell' }, modes).payload).toEqual({
+        expect(startAgentWork({ ...start, openedBy: 'shell', ceiling: 'supervised' }, modes).payload).toEqual({
             node: 'chat',
             provider: 'claude',
             cwd: null,
-            ceiling: 'auto-accept-edits'
+            ceiling: 'supervised'
         });
         // A CLI typed into a plain shell, or a node the daemon runs nothing for, counts as the strictest.
         expect(nodeMode(modes)('plain')).toBe('supervised');
@@ -484,6 +487,89 @@ describe('the start of one agent node', () => {
         expect(nodeMode({ chatMode: () => undefined, launch: () => null, reportedMode: () => 'full-access', ceiling: () => 'auto' })('x')).toBe('auto');
     });
 
+    test('a chat that left memory counts in the mode it stored, never above its ceiling, and an unknown node as the strictest', () => {
+        const stored = (chatId: string, runtimeMode: RuntimeMode) => ({ chatId, runtimeMode }) as ChatInfo;
+        const shells = new Set(['shell']);
+        const chatInfo = chatInfoOf({
+            chats: {
+                get: (id: string) => (id === 'loaded' ? ({ info: stored('loaded', 'auto') } as ChatSession) : undefined),
+                list: () => [stored('loaded', 'full-access'), stored('away', 'full-access'), stored('shell', 'full-access')]
+            },
+            sessions: { get: (id: string) => (shells.has(id) ? ({ launch: null } as Session) : undefined) }
+        });
+        const modes = (ceiling: RuntimeMode | null) => ({
+            chatMode: (id: string) => chatInfo(id)?.runtimeMode,
+            launch: () => null,
+            reportedMode: () => undefined,
+            ceiling: () => ceiling
+        });
+        expect(nodeMode(modes(null))('away')).toBe('full-access');
+        expect(nodeMode(modes('supervised'))('away')).toBe('supervised');
+        expect(nodeMode(modes(null))('nobody')).toBe('supervised');
+        // A loaded chat answers for itself, and a node with a terminal session, a plain shell too, through that session.
+        expect(nodeMode(modes(null))('loaded')).toBe('auto');
+        expect(nodeMode(modes(null))('shell')).toBe('supervised');
+    });
+
+    test('the account of a chat that left memory is the one it ran on, and a node with a terminal session answers through it', () => {
+        const stored = (chatId: string, provider: AgentKind, account: string) => ({ chatId, provider, account }) as ChatInfo;
+        const unused = (): never => {
+            throw new Error('not used for an account');
+        };
+        const host = agentStartHost({
+            installed: async () => [],
+            providers: { get: unused, kinds: () => [] },
+            prompts: { put: unused },
+            enqueue: unused,
+            chats: {
+                get: (id: string) => (id === 'loaded' ? ({ info: stored('loaded', 'codex', 'work') } as ChatSession) : undefined),
+                list: () => [stored('loaded', 'claude', 'stale'), stored('away', 'claude', 'second'), stored('shell', 'claude', 'second')]
+            } as unknown as Parameters<typeof agentStartHost>[0]['chats'],
+            sessions: { get: (id: string) => (id === 'shell' ? ({ launch: null, agent: null } as Session) : undefined) },
+            lineage: { ceilingOf: () => null },
+            openedCount: () => 0
+        });
+        expect(host.accountOf!('away')).toEqual({ kind: 'claude', account: 'second' });
+        expect(host.accountOf!('loaded')).toEqual({ kind: 'codex', account: 'work' });
+        // A plain shell runs no CLI this machine knows, whatever a chat of the same id once kept.
+        expect(host.accountOf!('shell')).toBeNull();
+        expect(host.accountOf!('nobody')).toBeNull();
+    });
+
+    test('an opener that is no node is read as no chat and no session, whatever node carries its id', () => {
+        const ids = ['external-cred-1', 'voice:session-1', 'routine:nightly', 'extension:pets', 'peer:mac-2:chat-1'];
+        const info = (chatId: string) => ({ chatId, provider: 'claude', account: 'second', runtimeMode: 'full-access' }) as ChatInfo;
+        const chats = {
+            get: (id: string) => (id === 'external-cred-1' ? ({ info: info(id) } as ChatSession) : undefined),
+            list: () => ids.map(info)
+        };
+        const sessions = {
+            get: (id: string) =>
+                id === 'voice:session-1'
+                    ? ({ launch: { kind: 'claude', runtimeMode: 'full-access' }, reportedMode: 'full-access', agent: null } as Session)
+                    : undefined
+        };
+        const unused = (): never => {
+            throw new Error('not used for a mode or an account');
+        };
+        const host = agentStartHost({
+            installed: async () => [],
+            providers: { get: unused, kinds: () => [] },
+            prompts: { put: unused },
+            enqueue: unused,
+            chats: chats as unknown as Parameters<typeof agentStartHost>[0]['chats'],
+            sessions,
+            lineage: { ceilingOf: () => null },
+            openedCount: () => 0
+        });
+        const chatInfo = chatInfoOf({ chats, sessions });
+        for (const id of ids) {
+            expect(chatInfo(id)).toBeUndefined();
+            expect(host.modeOf(id)).toBe('supervised');
+            expect(host.accountOf!(id)).toBeNull();
+        }
+    });
+
     test('an explicit model survives the durable outbox and overrides the composer preference', async () => {
         const selection = { model: 'gpt-5.6-sol', options: { effort: 'low', serviceTier: false } };
         const work = startAgentWork(
@@ -494,9 +580,10 @@ describe('the start of one agent node', () => {
                 node: 'chat',
                 provider: 'codex',
                 cwd: '/work',
+                ceiling: 'supervised',
                 selection
             },
-            { chatMode: () => 'supervised', launch: () => null, reportedMode: () => null, ceiling: () => null }
+            { chatMode: () => 'supervised' }
         );
         const outbox = new OutboxStore(home);
         await outbox.load();

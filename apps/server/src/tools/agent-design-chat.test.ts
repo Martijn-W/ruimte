@@ -97,3 +97,43 @@ describe('a further chat of a design', () => {
         expect(await chatsOf('desktop')).toEqual([]);
     });
 });
+
+describe('the mode of a further chat of a design', () => {
+    // RP-204: `startDesignChat` writes the ceiling to the lineage, and its start has to carry the same one.
+    test('carries the ceiling its lineage has, with and without mode', async () => {
+        fx.knobs.modes = { 'chat-1': 'auto' };
+        await fx.pointAt('chat-1', ['desktop']);
+
+        const plain = await fx.invoke('agent_start', { cli: 'claude', view: 'desktop', prompt: 'A darker sidebar' }, 'chat');
+        const narrower = await fx.invoke('agent_start', { cli: 'claude', view: 'desktop', prompt: 'A lighter header', mode: 'supervised' }, 'chat');
+        const ids = [plain, narrower].map((answer) => answer.lines[0]!.split('\t')[0]!);
+
+        expect(ids.map((id) => fx.lineage.ceilingOf(id))).toEqual(['auto', 'auto']);
+        expect(fx.started.map((start) => [start.nodeId, start.runtimeMode, start.ceiling])).toEqual([
+            [ids[0], undefined, 'auto'],
+            [ids[1], 'supervised', 'auto']
+        ]);
+    });
+
+    test('in full access from a chat in full access starts in full access with that ceiling', async () => {
+        fx.knobs.modes = { 'chat-1': 'full-access' };
+        await fx.pointAt('chat-1', ['desktop']);
+
+        const { lines } = await fx.invoke('agent_start', { cli: 'claude', view: 'desktop', prompt: 'A darker sidebar', mode: 'full-access' }, 'chat');
+        const nodeId = lines[0]!.split('\t')[0]!;
+
+        expect(fx.lineage.ceilingOf(nodeId)).toBe('full-access');
+        expect(fx.started.at(-1)).toMatchObject({ nodeId, runtimeMode: 'full-access', ceiling: 'full-access' });
+    });
+
+    test('wider than its chat is refused and adds no chat to the design', async () => {
+        fx.knobs.modes = { 'chat-1': 'supervised' };
+        await fx.pointAt('chat-1', ['desktop']);
+
+        const { lines } = await fx.invoke('agent_start', { cli: 'claude', view: 'desktop', prompt: 'A darker sidebar', mode: 'full-access' }, 'chat');
+
+        expect(lines[0]).toStartWith('refused\tmode-above-parent\t');
+        expect(await chatsOf('desktop')).toEqual([]);
+        expect(fx.started).toEqual([]);
+    });
+});
