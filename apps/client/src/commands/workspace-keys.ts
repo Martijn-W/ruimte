@@ -1,7 +1,7 @@
 /*
  * Keys of the workspace that are more than a row of the command table: a press that must be held, a
  * release, Escape stepping out of what a feature opened. Each feature that has some contributes a
- * listener of its own; the workspace binds them on `window` once (`shell/canvas-shortcuts.ts`).
+ * listener of its own; the workspace binds them on `window` once (`shell/workspace-shortcuts.ts`).
  */
 export interface WorkspaceKeys {
     /* The capture phase, before any other listener hears the key; true stops it. */

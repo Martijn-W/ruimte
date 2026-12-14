@@ -6,7 +6,7 @@ import i18next from 'i18next';
 import { desktop } from '@/desktop/bridge';
 import { DRAWING_SHORTCUTS } from '@/drawing/shortcuts';
 import { sameKey } from '@/settings/shortcut-refusal';
-import { CANVAS_SHORTCUTS, VIEW_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { WORKSPACE_SHORTCUTS, VIEW_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { shortcutFor } from '@/surface/editor-keymap';
 import { keyIn, overridesSnapshot, type OverrideSnapshot, type RowId } from '@/surface/shortcut-overrides';
 import { CLEAR_SHORTCUT, LEAVE_NODE_SHORTCUT, platformShortcut, TERMINAL_FIND_SHORTCUT } from '@/surface/terminal-keymap';
@@ -120,13 +120,13 @@ export function shortcutGroups(apple: boolean, snapshot: OverrideSnapshot = over
                 { keys: shortcut('Alt'), then: i18next.t('settings:gesture.drag'), label: say('canvas.gaps') },
                 { keys: KEY_SHORTCUTS.enter, label: say('canvas.enterNode') },
                 { keys: MOD_HELD, then: i18next.t('settings:gesture.scroll'), label: say('canvas.zoomPointer') },
-                { keys: CANVAS_SHORTCUTS.zoomIn, label: say('canvas.zoomIn') },
-                { keys: CANVAS_SHORTCUTS.zoomOut, label: say('canvas.zoomOut') },
+                { keys: WORKSPACE_SHORTCUTS.zoomIn, label: say('canvas.zoomIn') },
+                { keys: WORKSPACE_SHORTCUTS.zoomOut, label: say('canvas.zoomOut') },
                 { id: 'edit-undo', keys: keyIn(snapshot, 'edit-undo'), label: say('canvas.undo') },
                 { id: 'edit-redo', keys: keyIn(snapshot, 'edit-redo'), label: say('canvas.redo') },
-                { keys: CANVAS_SHORTCUTS.selectAll, label: say('selection.selectAll') },
+                { keys: WORKSPACE_SHORTCUTS.selectAll, label: say('selection.selectAll') },
                 { keys: KEY_SHORTCUTS.shift, then: i18next.t('settings:gesture.click'), label: say('selection.add') },
-                { keys: CANVAS_SHORTCUTS.deleteSelection, label: say('selection.delete') },
+                { keys: WORKSPACE_SHORTCUTS.deleteSelection, label: say('selection.delete') },
                 { keys: KEY_SHORTCUTS.escape, label: say('selection.escape') },
                 { keys: shortcut('Tab'), label: say('nodes.nextNode') },
                 { keys: KEY_SHORTCUTS.enter, label: say('nodes.select') },
@@ -205,8 +205,8 @@ export function shortcutGroups(apple: boolean, snapshot: OverrideSnapshot = over
                 { id: 'chat-text-larger', keys: keyIn(snapshot, 'chat-text-larger'), label: say('chat.textLarger') },
                 { id: 'chat-text-smaller', keys: keyIn(snapshot, 'chat-text-smaller'), label: say('chat.textSmaller') },
                 { id: 'zoom-reset', keys: keyIn(snapshot, 'zoom-reset'), label: say('chat.textReset') },
-                { keys: CANVAS_SHORTCUTS.previousMessage, label: say('chat.previousMessage') },
-                { keys: CANVAS_SHORTCUTS.nextMessage, label: say('chat.nextMessage') },
+                { keys: WORKSPACE_SHORTCUTS.previousMessage, label: say('chat.previousMessage') },
+                { keys: WORKSPACE_SHORTCUTS.nextMessage, label: say('chat.nextMessage') },
                 { keys: SEND_AND_NEW_SHORTCUT, label: say('chat.sendAndNewChat') }
             ]
         },
@@ -214,8 +214,8 @@ export function shortcutGroups(apple: boolean, snapshot: OverrideSnapshot = over
             id: 'browser',
             title: areaTitle('browser'),
             shortcuts: [
-                { keys: CANVAS_SHORTCUTS.browserBack, label: say('browser.back') },
-                { keys: CANVAS_SHORTCUTS.browserForward, label: say('browser.forward') }
+                { keys: WORKSPACE_SHORTCUTS.browserBack, label: say('browser.back') },
+                { keys: WORKSPACE_SHORTCUTS.browserForward, label: say('browser.forward') }
             ]
         },
         {

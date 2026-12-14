@@ -14,12 +14,12 @@ import { ProjectBanner } from '@/project/ProjectBanner';
 import { ProjectSwitchScreen } from '@/project/ProjectSwitchScreen';
 import { workspaceDialogs } from '@/registry/dialogs';
 import { workspaceEffects } from '@/registry/workspace-effects';
-import { useCanvasShortcuts } from '@/shell/canvas-shortcuts';
 import { StationMenu } from '@/shell/menu/StationMenu';
 import { Panel } from '@/shell/Panel';
 import { ShellRail } from '@/shell/ShellRail';
 import { TopRow } from '@/shell/TopRow';
 import { ViewHost } from '@/shell/ViewHost';
+import { useWorkspaceShortcuts } from '@/shell/workspace-shortcuts';
 import { Sidebar } from '@/sidebar/Sidebar';
 import { shownFolderOf, useProject } from '@/state/project';
 import { setProjectAccent, useSettings } from '@/state/settings';
@@ -45,7 +45,7 @@ startBytesWorker();
  */
 export function WorkspaceShell({ workspace }: { workspace: Workspace }) {
     /* Once for the whole project rather than once per cell, since a grid draws up to nine canvases. */
-    useCanvasShortcuts();
+    useWorkspaceShortcuts();
     const dialogs = workspaceDialogs.useAll();
     useRemoteHolds(workspace.connection.endpointId);
     useServerPrompts(workspace.connection.transport);

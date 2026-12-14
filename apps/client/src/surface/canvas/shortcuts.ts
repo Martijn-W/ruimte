@@ -7,7 +7,7 @@ import type { DefaultKeyId } from '@/surface/default-keys';
  * the terminal keymap can print or test them without loading the stores behind the handler. A key a person may rebind is
  * a row of the command table (`commands/registry.ts`) with its default in `surface/default-keys.ts`.
  */
-export const CANVAS_SHORTCUTS = {
+export const WORKSPACE_SHORTCUTS = {
     browserBack: shortcut('Mod+['),
     browserForward: shortcut('Mod+]'),
     selectAll: shortcut('Mod+A'),

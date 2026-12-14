@@ -1,5 +1,5 @@
 import { isInFloatingLayer, isApplePlatform } from '@adecore/ui';
-import { onStandaloneView } from '@/commands/key-context';
+import { onNonCanvasView } from '@/commands/key-context';
 import type { WorkspaceKeys } from '@/commands/workspace-keys';
 import { focusViewRow } from '@/sidebar/sidebar-focus';
 import { activeViewOf, useDocument } from '@/state/document';
@@ -33,7 +33,7 @@ function leaveStandaloneView(event: KeyboardEvent): void {
 export function sidebarKeys(): WorkspaceKeys {
     return {
         keydown(event) {
-            if (event.key !== 'Escape' || isInFloatingLayer(event.target) || !onStandaloneView()) {
+            if (event.key !== 'Escape' || isInFloatingLayer(event.target) || !onNonCanvasView()) {
                 return false;
             }
             leaveStandaloneView(event);

@@ -6,13 +6,13 @@ import { deleteSelectionAsking } from '@/canvas/delete-selection';
 import { cancelCanvasGesture } from '@/canvas/gesture-cancel';
 import { pointerInWorld } from '@/canvas/pointer';
 import type { KeyHandler } from '@/commands/behavior';
-import { keyboardOnCanvas, onStandaloneView } from '@/commands/key-context';
+import { keyboardOnCanvas, onNonCanvasView } from '@/commands/key-context';
 import { isPlainEscape, type WorkspaceKeys } from '@/commands/workspace-keys';
 import { focusedCanvas, type CanvasState } from '@/state/canvas';
 import { activeViewOf, useDocument } from '@/state/document';
 import { setGapModifierDown } from '@/surface/canvas/gap-modifier';
 import { isInPromptStack, leavePromptStack } from '@/surface/canvas/prompt-stack';
-import { CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { followSpaceRelease, holdSpace, releaseSpace, spaceWorksTarget } from '@/surface/canvas/space-pan';
 import { isTypingTarget } from '@/surface/canvas/typing-target';
 import { transportFor } from '@/transport/index';
@@ -99,7 +99,7 @@ export function canvasKeys(): WorkspaceKeys {
                 return true;
             }
             // A view of its own has no canvas to step out to; leaving it is the sidebar's (`sidebar/workspace-keys.ts`), whichever listens first.
-            if (onStandaloneView()) {
+            if (onNonCanvasView()) {
                 return false;
             }
             escapeCanvas(focusedCanvas().getState());
@@ -149,7 +149,7 @@ export const CANVAS_KEY_HANDLERS: readonly KeyHandler[] = [
 
             return true;
         }
-        if (press.is(CANVAS_SHORTCUTS.selectAll)) {
+        if (press.is(WORKSPACE_SHORTCUTS.selectAll)) {
             event.preventDefault();
             selectAllAction(focusedCanvas());
 

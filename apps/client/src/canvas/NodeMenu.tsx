@@ -65,7 +65,7 @@ import { useSettings } from '@/state/settings';
 import { useToasts } from '@/state/toasts';
 import { useUi } from '@/state/ui';
 import { useViewNodes } from '@/state/view-nodes';
-import { CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { RowKbd } from '@/surface/RowKbd';
 import { fireAndForget } from '@/transport-api/transport';
 import { useWorkspace } from '@/workspace/connections';
@@ -457,7 +457,7 @@ function NodeMenuContent({ id, viewId: targetViewId, node, onRename, snooze, cre
                 </ContextMenu.Item>
             )}
             <ContextMenu.Item className="text-status-error" onClick={remove}>
-                <Icon icon={Trash} size={14} /> {t('common:action.delete')} <Kbd shortcut={CANVAS_SHORTCUTS.deleteSelection} />
+                <Icon icon={Trash} size={14} /> {t('common:action.delete')} <Kbd shortcut={WORKSPACE_SHORTCUTS.deleteSelection} />
             </ContextMenu.Item>
         </>
     );
@@ -514,7 +514,7 @@ function UnknownNodeMenuItems({ onZoom, onDelete }: { onZoom(): void; onDelete()
             </ContextMenu.Item>
             <ContextMenu.Separator />
             <ContextMenu.Item className="text-status-error" onClick={onDelete}>
-                <Icon icon={Trash} size={14} /> {t('common:action.delete')} <Kbd shortcut={CANVAS_SHORTCUTS.deleteSelection} />
+                <Icon icon={Trash} size={14} /> {t('common:action.delete')} <Kbd shortcut={WORKSPACE_SHORTCUTS.deleteSelection} />
             </ContextMenu.Item>
         </>
     );

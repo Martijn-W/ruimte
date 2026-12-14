@@ -7,8 +7,8 @@ import { useUi } from '@/state/ui';
 import { isInNodeBody } from '@/surface/canvas/node-body';
 import { isTypingTarget } from '@/surface/canvas/typing-target';
 
-/* The canvas keeps its own keys to itself while a view of its own has the focus; a loose view is one, and is no project view. */
-export function onStandaloneView(): boolean {
+/* The canvas keeps its own keys to itself while a view that is no canvas has the focus; a loose view is one, and is no project view. */
+export function onNonCanvasView(): boolean {
     const state = useDocument.getState();
     if (state.activeViewId === null) {
         return false;
@@ -46,7 +46,7 @@ export function keyboardOnCanvas(target: EventTarget | null, canvas: CanvasState
         canvas.gesturing ||
         isInFloatingLayer(target) ||
         useUi.getState().settings.open ||
-        onStandaloneView()
+        onNonCanvasView()
     );
 }
 

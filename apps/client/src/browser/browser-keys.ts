@@ -4,7 +4,7 @@ import type { KeyHandler } from '@/commands/behavior';
 import { focusedCanvas } from '@/state/canvas';
 import { activeViewOf, useDocument } from '@/state/document';
 import { endpointKey } from '@/state/keys';
-import { CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { windowWorkspace } from '@/workspace/window';
 
 /* The page the keyboard means: a browser view in the focused cell, or the active browser node on its canvas. */
@@ -28,8 +28,8 @@ function focusedBrowserKey(): string | null {
  */
 export const BROWSER_KEY_HANDLERS: readonly KeyHandler[] = [
     (press) => {
-        const forward = press.is(CANVAS_SHORTCUTS.browserForward);
-        if (!forward && !press.is(CANVAS_SHORTCUTS.browserBack)) {
+        const forward = press.is(WORKSPACE_SHORTCUTS.browserForward);
+        if (!forward && !press.is(WORKSPACE_SHORTCUTS.browserBack)) {
             return false;
         }
         const key = focusedBrowserKey();

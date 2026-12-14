@@ -1,7 +1,7 @@
 import i18next from 'i18next';
 import { closeCellAction, closeCellsRightOfAction, closeOtherCellsAction, closeTabAction, focusCellAction, splitAction } from '@/action-port/person-actions';
 import { defineBehaviors, type KeyPress } from '@/commands/behavior';
-import { focusedClosableTab, focusedHostTab, onStandaloneView } from '@/commands/key-context';
+import { focusedClosableTab, focusedHostTab, onNonCanvasView } from '@/commands/key-context';
 import { cellAt, canSplit, cellCount, cellsRightOf, focusDirection, isTabHost, maximizedCell, type SplitDirection } from '@/layout/split';
 import { stepView, viewStepTarget } from '@/project/views';
 import { focusedCanvas, maximizeTargetOf } from '@/state/canvas';
@@ -164,7 +164,7 @@ export const GRID_BEHAVIORS = defineBehaviors({
         /* A node on the canvas goes first; without one the key is the grid's, and with one cell and nothing maximized it is let go, since there is nothing to fill. */
         key: (press) => {
             const canvas = focusedCanvas().getState();
-            const node = onStandaloneView() ? null : maximizeTargetOf(canvas);
+            const node = onNonCanvasView() ? null : maximizeTargetOf(canvas);
             if (node !== null) {
                 return takeKey(press, () => canvas.toggleMaximizedNode(node));
             }

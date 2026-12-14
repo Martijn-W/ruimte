@@ -18,7 +18,7 @@ import { askMoveToNewCanvas, moveToCanvas, stepHistory } from '@/canvas/move-to'
 import { isNotePreviewLocked, setNotePreviewLocked } from '@/canvas/note-previews';
 import { focusedChatTextSize, resetChatTextSize } from '@/chat/text-size';
 import { defineBehaviors, type Command, type CommandBehavior, type KeyPress } from '@/commands/behavior';
-import { keyboardOnCanvas, keyFree, onStandaloneView } from '@/commands/key-context';
+import { keyboardOnCanvas, keyFree, onNonCanvasView } from '@/commands/key-context';
 import type { CommandMoment } from '@/commands/moment';
 import type { SplitDirection } from '@/layout/split';
 import { undoLatestDeletion } from '@/project/view-trash';
@@ -104,7 +104,7 @@ function steppingCamera(delta: -1 | 1): CommandBehavior {
         // Mod+Alt+[ and ] because Mod+[ and ] belong to a page, the editor's history and a drawing's order.
         key: (press) => {
             const canvas = focusedCanvas().getState();
-            if (keyFree(press.event.target) && !onStandaloneView() && cameraHistoryStep(canvas, delta) !== null) {
+            if (keyFree(press.event.target) && !onNonCanvasView() && cameraHistoryStep(canvas, delta) !== null) {
                 takeKey(press, () => canvas.stepCamera(delta));
             }
 
@@ -212,7 +212,7 @@ export const CANVAS_BEHAVIORS = defineBehaviors({
         offered: (moment) => moment.onCanvas && zoomNodeTargetOf(moment.canvas) !== null,
         key: (press) => {
             const canvas = focusedCanvas().getState();
-            if (!onStandaloneView() && keyFree(press.event.target) && zoomNodeTargetOf(canvas) !== null) {
+            if (!onNonCanvasView() && keyFree(press.event.target) && zoomNodeTargetOf(canvas) !== null) {
                 takeKey(press, () => canvas.zoomToNode());
             }
 

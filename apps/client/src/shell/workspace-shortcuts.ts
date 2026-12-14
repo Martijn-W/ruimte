@@ -9,7 +9,7 @@ import { isShortcutRecording } from '@/surface/shortcut-overrides';
  * that bind here answer through their feature's behavior (`commands/key-dispatch.ts`), and a feature's
  * held or released keys come in as `WorkspaceKeys` (`commands/workspace-keys.ts`).
  */
-export function useCanvasShortcuts(): void {
+export function useWorkspaceShortcuts(): void {
     useEffect(() => {
         const keys = createWorkspaceKeys();
         const onKeyDownCapture = (e: KeyboardEvent): void => {

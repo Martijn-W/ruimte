@@ -216,7 +216,7 @@ window.addEventListener('mouseup', (event) => {
 /*
  * Cmd+[ and Cmd+] (Ctrl off macOS) with the keyboard inside the page, which never reaches the client.
  * Chrome lets a page claim them first, the way an editor outdents on Cmd+[, so a prevented press
- * stays the page's. Mirrors `CANVAS_SHORTCUTS.browserBack` in `apps/client/src/canvas/shortcuts.ts`.
+ * stays the page's. Mirrors `WORKSPACE_SHORTCUTS.browserBack` in `apps/client/src/surface/canvas/shortcuts.ts`.
  */
 window.addEventListener('keydown', (event) => {
     if (event.defaultPrevented || event.shiftKey || event.altKey || event.metaKey !== APPLE || event.ctrlKey === APPLE) {

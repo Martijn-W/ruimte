@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { keyOf } from '@adecore/editor-react/testing';
 import { KEYMAP_IDS, type KeymapId } from '@adecore/editor/keymap';
 import { matchesShortcut, shortcut, type Shortcut } from '@adecore/ui';
-import { CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { DEFAULT_KEYS } from '@/surface/default-keys';
 import { shortcutFor, RUIMTE_EDITOR_KEYMAP as KEYMAP } from '@/surface/editor-keymap';
 import { shellShortcuts } from '@/surface/terminal-keymap';
@@ -53,7 +53,7 @@ describe('the editor key table', () => {
 describe('the zoom keys of the code', () => {
     for (const apple of [true, false]) {
         test(`take no key of the canvas or of a command row on ${apple ? 'macOS' : 'the other platforms'}`, () => {
-            const taken = [...Object.values(CANVAS_SHORTCUTS), ...Object.values(DEFAULT_KEYS)].map((candidate) => signature(candidate, apple));
+            const taken = [...Object.values(WORKSPACE_SHORTCUTS), ...Object.values(DEFAULT_KEYS)].map((candidate) => signature(candidate, apple));
             for (const id of ['increaseFontSize', 'decreaseFontSize', 'resetFontSize'] as const) {
                 expect(taken).not.toContain(signature(shortcutFor(id, apple)!, apple));
             }

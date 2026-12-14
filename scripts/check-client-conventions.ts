@@ -24,7 +24,7 @@ function clientSources(): Array<{ path: string; text: string }> {
 // focus rings, icon sizes) are not Ruimte's: a model's badge is in capitals, and the pets draw their own focus.
 export const DESIGN_OPTIONS: DesignOptions = {
     rules: ['keyListeners', 'typeSize', 'tooltip', 'intl', 'color', 'fractionalPixel'],
-    keyListeners: ['apps/client/src/shell/app-shortcuts.ts', 'apps/client/src/shell/canvas-shortcuts.ts', 'apps/client/src/drawing/use-drawing-keys.ts'],
+    keyListeners: ['apps/client/src/shell/app-shortcuts.ts', 'apps/client/src/shell/workspace-shortcuts.ts', 'apps/client/src/drawing/use-drawing-keys.ts'],
     // The speech model needs a fixed date format; no person reads it.
     intlExempt: ['apps/client/src/voice/controller.ts'],
     // The places a color is written down as paint rather than read from a token: the syntax palettes, the

@@ -12,7 +12,7 @@ import { loadDrawingFont } from '@/drawing/fonts';
 import { SlotMenuItems } from '@/extensions/SlotSurfaces';
 import { useCanvas, useCanvasStore } from '@/state/canvas';
 import { selectedIds } from '@/state/selection';
-import { CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 
 // Kept by hand: a row of a long list.
 export const TextElementView = memo(function TextElementView({ id }: { id: string }) {
@@ -134,7 +134,7 @@ export const TextElementView = memo(function TextElementView({ id }: { id: strin
                 <MoveToSubmenu clickedId={id} />
                 <ContextMenu.Separator />
                 <ContextMenu.Item className="text-status-error" onClick={() => deleteNodesAction(canvasStore, [id])}>
-                    <Icon icon={Trash} size={14} /> {t('common:action.delete')} <Kbd shortcut={CANVAS_SHORTCUTS.deleteSelection} />
+                    <Icon icon={Trash} size={14} /> {t('common:action.delete')} <Kbd shortcut={WORKSPACE_SHORTCUTS.deleteSelection} />
                 </ContextMenu.Item>
                 <SlotMenuItems place="textMenu" context={{ text: { id } }} />
             </ContextMenu.Popup>

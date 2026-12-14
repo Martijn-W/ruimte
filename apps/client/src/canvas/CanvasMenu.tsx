@@ -13,7 +13,7 @@ import { useCanvas, useCanvasStore } from '@/state/canvas';
 import { shownFolderOf, useProject } from '@/state/project';
 import { useUi } from '@/state/ui';
 import { NODE_KIND_ICONS } from '@/surface/canvas/node-icons';
-import { ADD_NODE_ROWS, CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { ADD_NODE_ROWS, WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { RowKbd } from '@/surface/RowKbd';
 
 function AddItem({ kind, at }: { kind: keyof typeof ADD_NODE_ROWS; at: () => Point }) {
@@ -38,7 +38,7 @@ export function CanvasMenuPopup({ at }: { at: () => Point }) {
             <ContextMenu.Separator />
             <ContextMenu.Group>
                 <ContextMenu.Item onClick={() => selectAllAction(canvasStore)}>
-                    <Icon icon={Scan} size={14} /> {t('common:action.selectAll')} <Kbd shortcut={CANVAS_SHORTCUTS.selectAll} />
+                    <Icon icon={Scan} size={14} /> {t('common:action.selectAll')} <Kbd shortcut={WORKSPACE_SHORTCUTS.selectAll} />
                 </ContextMenu.Item>
                 <ContextMenu.Item disabled={!hasSelection} onClick={() => groupSelectionAction()}>
                     <Icon icon={SquareDashedMousePointer} size={14} /> {t('canvasMenu.groupSelection')} <RowKbd row="group-selection" />

@@ -9,7 +9,7 @@ import { moveChatDialog } from '@/project/dialogs';
 import { endpointKey } from '@/state/keys';
 import { endpointOfNodeId } from '@/state/node-endpoint';
 import { useUi } from '@/state/ui';
-import { CANVAS_SHORTCUTS } from '@/surface/canvas/shortcuts';
+import { WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { activeViewFacts } from '@/views/active-view';
 
 /* The chat the commands mean: the chat view in the focused cell, or the chat node with the keyboard or selected alone. */
@@ -111,8 +111,8 @@ export const CHAT_BEHAVIORS = defineBehaviors({
 /* From the thread only: the composer keeps these for its prompt recall. Nothing is taken when the chat has no message that way, so the canvas still moves between nodes. */
 export const CHAT_KEY_HANDLERS: readonly KeyHandler[] = [
     (press) => {
-        const previous = press.is(CANVAS_SHORTCUTS.previousMessage);
-        if (!previous && !press.is(CANVAS_SHORTCUTS.nextMessage)) {
+        const previous = press.is(WORKSPACE_SHORTCUTS.previousMessage);
+        if (!previous && !press.is(WORKSPACE_SHORTCUTS.nextMessage)) {
             return false;
         }
         const key = keyboardChatKey();
