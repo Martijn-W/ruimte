@@ -124,7 +124,7 @@ beforeEach(async () => {
     published = [];
     host = {
         projects: {
-            locate: (id: string) => (id === 'chat-1' || id === 'term-1' ? { projectId: 'p1', folder, canvasId: null } : null),
+            locate: (id: string) => (id === 'chat-1' || id === 'term-1' ? { projectId: 'p1', folder, standing: 'view', canvasId: null } : null),
             read: async () => CONTENT
         },
         starts: { modeOf: () => mode },
@@ -275,7 +275,7 @@ describe('database tools', () => {
                 : undefined;
 
         const sql = { connection: 'local', sql: 'DELETE FROM orders' };
-        const elsewhere = (ceiling: RuntimeMode) => externalToolCall(host, { projectId: 'p1', folder, canvasId: null }, ceiling);
+        const elsewhere = (ceiling: RuntimeMode) => externalToolCall(host, { projectId: 'p1', folder, standing: 'outside', canvasId: null }, ceiling);
 
         // No node carries the id of a credential, so what a node would run in says nothing about it.
         mode = 'supervised';
@@ -401,7 +401,10 @@ describe('database tools', () => {
             'connection\taway\tAway',
             'connection\tlinked\tLinked'
         ]);
-        host = { ...host, projects: { ...host.projects, locate: () => ({ projectId: 'scratch', folder: join(root, 'home', 'scratch'), canvasId: null }) } };
+        host = {
+            ...host,
+            projects: { ...host.projects, locate: () => ({ projectId: 'scratch', folder: join(root, 'home', 'scratch'), standing: 'view', canvasId: null }) }
+        };
         expect((await run('database_list'))[0]).toStartWith('refused\tdatabase-no-project\tYou are a chat in the Chats project');
     });
 });

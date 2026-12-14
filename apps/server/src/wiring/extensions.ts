@@ -63,7 +63,7 @@ export function wireExtensions(home: string, later: ExtensionsLater): Extensions
         startChat: async (...args) => startChat(...args),
         runAction: async (id, projectId, action, input) => {
             const folder = folderOfProject(projectId);
-            const call = extensionActionCall(later.agentHost(), { projectId, folder, canvasId: null }, id);
+            const call = extensionActionCall(later.agentHost(), { projectId, folder, standing: 'outside', canvasId: null }, id);
 
             return runMachineAction(
                 action,

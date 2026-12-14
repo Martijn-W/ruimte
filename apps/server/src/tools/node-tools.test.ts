@@ -40,7 +40,7 @@ describe('node new', () => {
         expect(document.rev).toBe(2);
         const node = await fx.nodeOnDisk(id);
         expect(node).toEqual({ id: id!, kind: 'note', title: 'Note', x: 560 + PLACEMENT_GAP, y: 0, ...NODE_SIZE.note, body: 'hello' });
-        expect(fx.store.index.locate(id!)).toEqual({ projectId: fx.projectId, folder: fx.folder, canvasId: 'main' });
+        expect(fx.store.index.locate(id!)).toEqual({ projectId: fx.projectId, folder: fx.folder, standing: 'node', canvasId: 'main' });
     });
 
     test('a node placed inside a frame that spells out its members joins it, as a drop would', async () => {

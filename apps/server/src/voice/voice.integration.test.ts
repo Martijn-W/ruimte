@@ -86,7 +86,7 @@ interface Daemon {
 function daemon(home: string, openAiUrl: string, threads: Map<string, ChatItem[]>, holds: string[]): Daemon {
     const host = {
         projects: {
-            locate: (id: string) => (id === 'chat-1' ? { projectId: 'project-1', folder: '/work/app', canvasId: 'main' } : null),
+            locate: (id: string) => (id === 'chat-1' ? { projectId: 'project-1', folder: '/work/app', standing: 'node', canvasId: 'main' } : null),
             machineOfNode: () => null,
             read: async () => CONTENT
         },

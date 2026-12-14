@@ -12,7 +12,7 @@ beforeEach(() => {
     answer = { proposalId: 'prop-1', outcome: 'waiting' };
     host = {
         projects: {
-            locate: (id: string) => ({ projectId: 'chats', folder: '/home/.ruimte/scratch', canvasId: null, id }),
+            locate: (id: string) => ({ projectId: 'chats', folder: '/home/.ruimte/scratch', standing: 'view', canvasId: null, id }),
             read: async () => ({ views: [] })
         },
         proposals: {

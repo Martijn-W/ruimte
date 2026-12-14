@@ -41,7 +41,7 @@ export async function externalPlace(host: Pick<AgentHost, 'reach'>, grant: Exter
     const open = projects.open.find((project) => project.projectId === projectId);
 
     if (open !== undefined) {
-        return { projectId: open.projectId, folder: open.folder, canvasId: null };
+        return { projectId: open.projectId, folder: open.folder, standing: 'outside', canvasId: null };
     }
 
     if (projects.recent.some((project) => project.projectId === projectId)) {

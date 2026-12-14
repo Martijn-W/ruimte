@@ -85,7 +85,7 @@ beforeEach(() => {
     refreshed = [];
     accounts = new Map([['chat-1', { kind: 'claude' }]]);
     host = {
-        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder: '/repo', canvasId: null } : null) },
+        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder: '/repo', standing: 'view', canvasId: null } : null) },
         starts: { accountOf: (id: string) => accounts.get(id) ?? null },
         planLimits: { snapshot: () => LIMITS, now: () => NOW },
         providerInstalls: {

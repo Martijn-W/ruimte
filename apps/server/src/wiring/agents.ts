@@ -31,6 +31,7 @@ import { restartConnectPeers } from '../peer/giver/connect-peer.ts';
 import { OneShotPlace } from '../peer/worker/one-shot-place.ts';
 import { PlanStore } from '../plans/plan-store.ts';
 import { projectAccountChooser } from '../projects/project-accounts.ts';
+import { standsOffCanvas } from '../projects/project-index.ts';
 import { ProjectProposals } from '../projects/project-proposals.ts';
 import { referenced } from '../projects/references.ts';
 import { UntrustedFolders } from '../projects/untrusted.ts';
@@ -251,7 +252,7 @@ export async function wireAgents({ runtime, identity, stores, providers, compute
         firstPrompt: async (sessionId) => (await prompts.take(sessionId))?.prompt ?? null,
         firstNotices: messagesFor,
         depthOf: (sessionId) => lineage.depthOf(sessionId),
-        standalone: (sessionId) => index().locate(sessionId)?.canvasId === null,
+        standalone: (sessionId) => standsOffCanvas(index().locate(sessionId)),
         computerUse: () => computer.usable,
         reachOpenProjects: () => identity.reachOpenProjects,
         commands: bounds.commands,
@@ -400,7 +401,7 @@ export async function wireAgents({ runtime, identity, stores, providers, compute
             },
             contextSources: (chatId) => context.list(chatId),
             reference: (chatId, id) => index().referenceBeside(chatId, id) ?? (identity.reachOpenProjects ? index().referenceElsewhere(chatId, id) : null),
-            standalone: (chatId) => index().locate(chatId)?.canvasId === null,
+            standalone: (chatId) => standsOffCanvas(index().locate(chatId)),
             inlineChat: (chatId) => index().isHiddenChat(chatId),
             design: (chatId) => index().designOf(chatId),
             turnEnded: (chatId, state) => {

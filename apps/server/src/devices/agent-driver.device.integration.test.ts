@@ -72,7 +72,7 @@ function content(): ProjectContent {
 
 const host = {
     projects: {
-        locate: () => ({ projectId: 'p1', folder: home, canvasId: 'main' }),
+        locate: () => ({ projectId: 'p1', folder: home, standing: 'node', canvasId: 'main' }),
         read: async () => content(),
         machineOfNode: () => null
     },

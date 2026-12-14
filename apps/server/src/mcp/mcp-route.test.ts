@@ -9,12 +9,13 @@ import type { AgentHost } from '../agent-calls/host.ts';
 import { AgentFiles, readOpened } from '../agent-files/files.ts';
 import { ContextRefusal } from '../context/context-store.ts';
 import { ProjectError } from '../projects/project-error.ts';
+import type { IndexedPlace } from '../projects/project-index.ts';
 import { defineTool, defineToolkit } from '../tools/tool.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import { buildCatalog, type ToolContext } from './catalog.ts';
 import { callTool, handleMcpRequest, visibleTools } from './mcp-route.ts';
 
-const PLACE = { projectId: 'p1', folder: '/nowhere/repo', canvasId: 'main' };
+const PLACE: IndexedPlace = { projectId: 'p1', folder: '/nowhere/repo', standing: 'node', canvasId: 'main' };
 
 let content: ProjectContent;
 let rev: number;

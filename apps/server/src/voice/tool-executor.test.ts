@@ -10,7 +10,7 @@ import { voicePolicy, type VoicePolicy } from './action-policy.ts';
 import { MAX_CALLS_PER_SESSION, VoiceToolExecutor, type VoiceActionRunner } from './tool-executor.ts';
 import { settle } from './voice-fakes.ts';
 
-const PLACE: IndexedPlace = { projectId: 'project-1', folder: '/work/app', canvasId: 'main' };
+const PLACE: IndexedPlace = { projectId: 'project-1', folder: '/work/app', standing: 'outside', canvasId: 'main' };
 const CALLER: VoiceCaller = {
     sessionId: 'session-1',
     owner: { clientId: 'client-1', sceneId: 'scene-1' },
@@ -293,7 +293,7 @@ describe('VoiceToolExecutor', () => {
     test('an error the real registry caught reaches the model without its message, and a coded refusal with its own', async () => {
         const host = {
             projects: {
-                locate: () => ({ projectId: 'project-1', folder: '/work/app', canvasId: 'main' }),
+                locate: () => ({ projectId: 'project-1', folder: '/work/app', standing: 'node', canvasId: 'main' }),
                 machineOfNode: () => null,
                 read: async () => SHOP
             },

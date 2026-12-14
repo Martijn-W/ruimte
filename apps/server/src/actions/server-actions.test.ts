@@ -7,11 +7,12 @@ import type { AgentState } from '../agents/agent-state.ts';
 import { ContextRefusal, SubagentUnreadable } from '../context/context-store.ts';
 import { PlanStore } from '../plans/plan-store.ts';
 import { ProjectError } from '../projects/project-error.ts';
+import type { IndexedPlace } from '../projects/project-index.ts';
 import { tempHomes } from '../temp-home-test-helpers.ts';
 import { serverActionCall } from './context.ts';
 import { serverActions } from './server-actions-test-helpers.ts';
 
-const PLACE = { projectId: 'project-1', folder: '/nowhere', canvasId: 'main' };
+const PLACE: IndexedPlace = { projectId: 'project-1', folder: '/nowhere', standing: 'node', canvasId: 'main' };
 
 let content: ProjectContent;
 let made: Map<string, string>;

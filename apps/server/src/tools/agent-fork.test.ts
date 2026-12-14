@@ -119,6 +119,8 @@ describe('fork', () => {
         expect(store.hiddenAgents.get(forkId!)).toMatchObject({ projectId, openedBy: 'chat-lead', node: { kind: 'chat', title: 'Scout (fork)' } });
         expect(daemon.lineage.startedBy(forkId!)).toBe('chat-lead');
         expect(((await store.read(projectId)).views[0] as ProjectCanvasView).nodes).toHaveLength(3);
+        // A hidden agent is no view, and the fork's agent would look for one under that id.
+        expect((await new ChatStore(home).read(forkId!))!.preambles).toEqual([expect.stringContaining('forked from agent chat-hid ("Scout")')]);
     });
 
     test('a chat the agent did not open is refused, its own chat and its opener included', async () => {

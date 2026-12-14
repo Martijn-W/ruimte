@@ -87,7 +87,7 @@ export async function reachableProjects(host: Pick<AgentHost, 'reach'>, ownProje
 export async function reachedPlace(host: Pick<AgentHost, 'reach' | 'projects'>, caller: string, projectId: string): Promise<IndexedPlace> {
     const { target } = await reachedProject(host, caller, projectId, 'project', false);
 
-    return { projectId: target.projectId, folder: target.folder, canvasId: null };
+    return { projectId: target.projectId, folder: target.folder, standing: 'outside', canvasId: null };
 }
 
 export function recentLines(projects: readonly ReachableProject[]): string[] {

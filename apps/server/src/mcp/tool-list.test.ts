@@ -53,7 +53,7 @@ function content(): ProjectContent {
 function host(everything: boolean): AgentHost {
     return {
         projects: {
-            locate: () => ({ projectId: 'p1', folder: '/nowhere/repo', canvasId: 'main' }),
+            locate: () => ({ projectId: 'p1', folder: '/nowhere/repo', standing: 'node', canvasId: 'main' }),
             read: async () => content()
         },
         computer: { enabled: everything },

@@ -119,9 +119,9 @@ function sessions(views: ProjectContent['views'] = CONTENT.views): VoiceSessions
         projects: {
             locate: (id: string) =>
                 id === 'chat-1'
-                    ? { projectId: 'project-1', folder: '/work/app', canvasId: 'main' }
+                    ? { projectId: 'project-1', folder: '/work/app', standing: 'node', canvasId: 'main' }
                     : id === 'chat-2'
-                      ? { projectId: 'project-2', folder: '/work/site', canvasId: 'board' }
+                      ? { projectId: 'project-2', folder: '/work/site', standing: 'node', canvasId: 'board' }
                       : null,
             machineOfNode: () => null,
             read: async (projectId: string) => (projectId === 'project-2' ? SITE : CONTENT)

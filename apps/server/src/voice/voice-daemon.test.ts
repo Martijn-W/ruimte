@@ -10,6 +10,7 @@ import { voiceActionCall } from '../actions/context.ts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
 import { projectOverlays } from '../projects/overlays.ts';
 import { projectLinks } from '../projects/project-file-test-helpers.ts';
+import type { IndexedPlace } from '../projects/project-index.ts';
 import { ProjectStore } from '../projects/project-store.ts';
 import { bootTestDaemon, type TestDaemon } from '../testing/test-daemon.ts';
 import type { ClientConnection } from '../wire.ts';
@@ -264,7 +265,7 @@ describe('Voice starts a chat on the daemon', () => {
         await daemon.worker.settled();
 
         // The same start once more, under the id the executor gave it, answers with the node the first made.
-        const place = { projectId, folder, canvasId: 'main' };
+        const place: IndexedPlace = { projectId, folder, standing: 'outside', canvasId: 'main' };
         const caller = { sessionId: 'session-1', owner: { clientId: 'phone', sceneId: 'scene-1' }, projectId, timeZone: 'UTC' };
         const again = await serverActions.execute(
             'agent.start',
@@ -280,7 +281,7 @@ describe('Voice starts a chat on the daemon', () => {
     });
 
     test('a start that made its chat answers with it, even when the name of the project cannot be read after', async () => {
-        const place = { projectId, folder, canvasId: 'main' };
+        const place: IndexedPlace = { projectId, folder, standing: 'outside', canvasId: 'main' };
         const bound: string[] = [];
         let dropped = 0;
         const caller = {

@@ -9,7 +9,7 @@ import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 /* Only what a computer tool reaches: where the caller stands, and the machine's computer use. */
 function hostFor(setup: ComputerSetup): AgentHost {
     return {
-        projects: { locate: () => ({ projectId: 'p1', folder: '/tmp/p1', canvasId: 'c1' }) },
+        projects: { locate: () => ({ projectId: 'p1', folder: '/tmp/p1', standing: 'node', canvasId: 'c1' }) },
         computer: setup.computer
     } as unknown as AgentHost;
 }

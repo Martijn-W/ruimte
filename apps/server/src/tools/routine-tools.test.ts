@@ -100,7 +100,7 @@ beforeEach(() => {
     runOutcome = { outcome: 'started', runId: 'run-2' };
     callerMode = 'auto-accept-edits';
     host = {
-        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder: '/tmp/p1', canvasId: 'main' } : null) },
+        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder: '/tmp/p1', standing: 'node', canvasId: 'main' } : null) },
         starts: {
             modeOf: () => callerMode,
             accountOf: () => ({ kind: 'claude' }),
@@ -225,7 +225,8 @@ describe('the routine tools', () => {
 
     test('a client elsewhere saves a routine in the mode on its credential at most', async () => {
         const fixer = { title: 'Fixer', at: 'daily 08:00', prompt: 'Fix.', mode: 'full-access' };
-        const elsewhere = (ceiling: RuntimeMode) => externalToolCall(host, { projectId: 'p1', folder: '/tmp/p1', canvasId: null }, ceiling);
+        const elsewhere = (ceiling: RuntimeMode) =>
+            externalToolCall(host, { projectId: 'p1', folder: '/tmp/p1', standing: 'outside', canvasId: null }, ceiling);
 
         // No node carries the id of a credential, so what a node would run in says nothing about it.
         callerMode = 'supervised';

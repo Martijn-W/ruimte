@@ -27,8 +27,8 @@ export interface HandoffMeta {
     fromName: string;
     originalId: string;
     originalTitle: string;
-    /* Whether the original is a chat view of its own rather than a node on a canvas. */
-    view: boolean;
+    /* Where the original stands: a node on a canvas, a chat view of its own, or an agent a chat hid. */
+    where: 'node' | 'view' | 'agent';
     turnNumber: number;
     totalTurns: number;
     at: number;
@@ -79,7 +79,7 @@ export function handoffText(items: readonly ChatItem[], meta: HandoffMeta, budge
         kept.unshift(text);
         bytes += size;
     }
-    const where = meta.view ? 'view' : 'node';
+    const where = meta.where;
     const folder =
         meta.worktree === null
             ? `${meta.cwd}, the same folder the original works in, so its files may be newer than that turn.`

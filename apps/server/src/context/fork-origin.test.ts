@@ -3,6 +3,12 @@ import type { ContextSource, ProjectView } from '@ruimte/contracts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 import { withForkOrigin } from './fork-origin.ts';
 
+function placed(canvasId: string | null): IndexedPlace {
+    return canvasId === null
+        ? { projectId: 'p1', folder: '/work', standing: 'view', canvasId }
+        : { projectId: 'p1', folder: '/work', standing: 'node', canvasId };
+}
+
 // `later` stand on their canvas as later chats of a design node, so no node there carries their id.
 function readers(places: Record<string, string | null>, forks: Record<string, string> = { fork: 'lead' }, later: readonly string[] = []) {
     const canvases = [...new Set(Object.values(places))].flatMap((canvasId): ProjectView[] =>
@@ -25,7 +31,7 @@ function readers(places: Record<string, string | null>, forks: Record<string, st
     return {
         forkedFrom: (id: string) => forks[id] ?? null,
         forksOf: (id: string) => Object.keys(forks).filter((fork) => forks[fork] === id),
-        locate: (id: string): IndexedPlace | null => (id in places ? { projectId: 'p1', folder: '/work', canvasId: places[id]! } : null),
+        locate: (id: string): IndexedPlace | null => (id in places ? placed(places[id]!) : null),
         titleFor: (id: string) => (id === 'lead' ? 'Lexer' : id === 'fork' ? 'Lexer (fork)' : null),
         viewsOf: () => canvases
     };

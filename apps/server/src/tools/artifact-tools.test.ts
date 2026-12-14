@@ -36,7 +36,9 @@ beforeEach(async () => {
         provenanceOf: async (caller) => ({ maker: 'agent', machineId: 'machine-1', chatId: caller, nodeId: caller })
     });
     host = {
-        projects: { locate: (id: string) => (projectOf(id) === null ? null : { projectId: projectOf(id)!, folder: '/work', canvasId: 'main' }) },
+        projects: {
+            locate: (id: string) => (projectOf(id) === null ? null : { projectId: projectOf(id)!, folder: '/work', standing: 'node', canvasId: 'main' })
+        },
         artifacts
     } as unknown as AgentHost;
 });

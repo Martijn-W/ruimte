@@ -26,12 +26,30 @@ import {
 import type { HiddenAgentStore } from './hidden-agents.ts';
 import { resolveReference, type Reference } from './references.ts';
 
-/* Where an id sits: the project it belongs to, and the canvas it is a node on (null for a chat,
-   terminal or browser that is a view of its own). */
-export interface IndexedPlace {
-    projectId: string;
-    folder: string;
-    canvasId: string | null;
+/*
+ * Where a caller stands in a project, and the canvas a call of it lands on when it names none. A node
+ * lands on its own canvas, a view of its own and an agent a chat hid land on none. A caller the project
+ * places nowhere (Voice, an extension, a client elsewhere, an agent of another project) stands outside,
+ * and may still aim at a canvas.
+ */
+export type IndexedPlace = { projectId: string; folder: string } & (
+    | { standing: 'node'; canvasId: string }
+    | { standing: 'view' | 'hidden'; canvasId: null }
+    | { standing: 'outside'; canvasId: string | null }
+);
+
+/* Whether the project places this id on no canvas: a view of its own, or an agent a chat hid. */
+export function standsOffCanvas(place: IndexedPlace | null): boolean {
+    return place?.standing === 'view' || place?.standing === 'hidden';
+}
+
+/* What a text calls where an id stands; an agent a chat hid is neither a node nor a view. */
+export function standingWord(place: IndexedPlace | null): 'node' | 'view' | 'agent' {
+    if (place?.standing === 'view') {
+        return 'view';
+    }
+
+    return place?.standing === 'hidden' ? 'agent' : 'node';
 }
 
 interface IndexedProject {
@@ -342,13 +360,15 @@ export class ProjectIndex {
         for (const [projectId, project] of this.projects) {
             const canvasId = project.places.get(id);
             if (canvasId !== undefined) {
-                return { projectId, folder: project.folder, canvasId };
+                return canvasId === null
+                    ? { projectId, folder: project.folder, standing: 'view', canvasId }
+                    : { projectId, folder: project.folder, standing: 'node', canvasId };
             }
         }
         const hidden = this.hiddenAgents?.get(id);
         const project = hidden === undefined ? undefined : this.projects.get(hidden.projectId);
         if (hidden && project) {
-            return { projectId: hidden.projectId, folder: project.folder, canvasId: null };
+            return { projectId: hidden.projectId, folder: project.folder, standing: 'hidden', canvasId: null };
         }
         return null;
     }

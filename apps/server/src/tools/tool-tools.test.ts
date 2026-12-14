@@ -10,7 +10,7 @@ interface AgentTool {
 
 function hostWith(tools: AgentTool[], runs: Array<{ id: string; input: unknown }> = []): AgentHost {
     return {
-        projects: { locate: () => ({ projectId: 'p1', folder: '/tmp/p1', canvasId: 'main' }) },
+        projects: { locate: () => ({ projectId: 'p1', folder: '/tmp/p1', standing: 'node', canvasId: 'main' }) },
         extensions: {
             agentTools: () => tools,
             runAgentTool: async (id: string, input: unknown) => {

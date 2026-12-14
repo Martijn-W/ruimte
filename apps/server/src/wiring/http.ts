@@ -41,6 +41,7 @@ import { answerRoute, type Route } from '../http-routes.ts';
 import type { Tool } from '../mcp/catalog.ts';
 import { handleMcpRequest, MCP_PATH, MCP_REQUEST_TIMEOUT_S } from '../mcp/mcp-route.ts';
 import { handleProjectRequest, PROJECTS_PATH } from '../projects/icon-route.ts';
+import { standsOffCanvas } from '../projects/project-index.ts';
 import { hookTellsTools } from '../providers/launch.ts';
 import type { ProviderRegistry } from '../providers/registry.ts';
 import { handleMachineNotify } from '../push/notify-route.ts';
@@ -292,7 +293,7 @@ function daemonRoutes(input: HttpInput): Route<SocketData>[] {
                         changed,
                         messages: agents.messagesFor(sessionId),
                         depth: stores.lineage.depthOf(sessionId),
-                        standalone: projects.store.index.locate(sessionId)?.canvasId === null,
+                        standalone: standsOffCanvas(projects.store.index.locate(sessionId)),
                         tools,
                         computer: devices.computer.usable,
                         reach: identity.reachOpenProjects

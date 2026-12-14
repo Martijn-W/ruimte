@@ -6,7 +6,7 @@ import type { ChatManager } from '../chat/chat-manager.ts';
 import { ChatError } from '../chat/errors.ts';
 import { errorText } from '../error-text.ts';
 import { newId } from '../projects/ids.ts';
-import type { IndexedPlace } from '../projects/project-index.ts';
+import { standingWord, type IndexedPlace } from '../projects/project-index.ts';
 import type { ProjectMutation } from '../projects/project-store.ts';
 import type { SessionEvent } from '../wire.ts';
 import type { DeliverSummaryEntry, OutboxEntry, OutboxWork } from './outbox.ts';
@@ -37,11 +37,7 @@ export function answerOf(items: readonly ChatItem[], turnId: string): string | n
     return null;
 }
 
-function where(place: IndexedPlace | null): 'node' | 'view' {
-    return place?.canvasId === null ? 'view' : 'node';
-}
-
-export function summaryPrompt(original: { id: string; kind: 'node' | 'view' }, after: number | null): string {
+export function summaryPrompt(original: { id: string; kind: 'node' | 'view' | 'agent' }, after: number | null): string {
     return [
         `Ruimte: write a summary of what this conversation found out and decided since it was forked from ${original.kind} ${original.id}${after === null ? '' : ` after turn ${after}`}, for the agent that continues there.`,
         'At most 300 words. Say what changed in the files and where, what worked, what did not, and what is left; leave out what the original already knows. Do not run tools.'
@@ -84,7 +80,7 @@ async function summarizeFork(deps: SummarizeDeps, chatId: string): Promise<ChatS
     }
     const title = deps.titleFor(forkOf.chatId) ?? forkOf.chatId;
     const turnId = await deps.openTurn(chatId, {
-        text: summaryPrompt({ id: forkOf.chatId, kind: where(originalPlace) }, turnNumber(fork.items, forkOf.turnId)),
+        text: summaryPrompt({ id: forkOf.chatId, kind: standingWord(originalPlace) }, turnNumber(fork.items, forkOf.turnId)),
         label: `Summary for ${title}`,
         note: `Writing a summary for ${title}`,
         summaryFor: forkOf.chatId
@@ -157,7 +153,7 @@ function cutAt(text: string, bytes: number): { text: string; cut: boolean } {
 /* What the original's thread shows and what its CLI hears, from one summary. */
 export function summaryTexts(
     summary: string,
-    fork: { id: string; title: string; kind: 'node' | 'view' },
+    fork: { id: string; title: string; kind: 'node' | 'view' | 'agent' },
     after: number | null
 ): { note: string; preamble: string } {
     const { text, cut } = cutAt(summary, SUMMARY_MAX_BYTES);
@@ -231,7 +227,7 @@ function deliverSummaryHandler(deps: DeliverSummaryDeps) {
         }
         const fork = await deps.source(forkId);
         const after = fork?.info.forkOf === undefined ? null : turnNumber(original.items, fork.info.forkOf.turnId);
-        const texts = summaryTexts(text, { id: forkId, title: deps.titleFor(forkId) ?? forkId, kind: where(forkPlace) }, after);
+        const texts = summaryTexts(text, { id: forkId, title: deps.titleFor(forkId) ?? forkId, kind: standingWord(forkPlace) }, after);
         await deps.deliver(originalId, { noteId: summaryNoteId(turnId), note: texts.note, from: forkId, preamble: texts.preamble });
     };
 }

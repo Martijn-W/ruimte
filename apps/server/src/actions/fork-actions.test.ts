@@ -9,7 +9,7 @@ test('agent_fork sends its branch to the owned fork host under the caller ceilin
     let opened = 1;
     const host = {
         projects: {
-            locate: () => ({ projectId: 'atlas', folder: '/work/atlas', canvasId: 'main' }),
+            locate: () => ({ projectId: 'atlas', folder: '/work/atlas', standing: 'node', canvasId: 'main' }),
             machineOfNode: () => null
         },
         agents: { startedBy: () => 'lead' },

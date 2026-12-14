@@ -109,5 +109,5 @@ export function voicePlace(index: Pick<ProjectIndex, 'folderOf' | 'viewsOf'>, pr
     }
     const canvases = (index.viewsOf(projectId) ?? []).filter(isCanvasView).filter((view): boolean => !isHiddenCanvasView(view));
     const canvas = canvases.find((view) => view.id === viewId) ?? canvases[0] ?? null;
-    return { projectId, folder, canvasId: canvas?.id ?? null };
+    return { projectId, folder, standing: 'outside', canvasId: canvas?.id ?? null };
 }

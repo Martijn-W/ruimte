@@ -4,10 +4,11 @@ import { DAEMON_VOICE_ACTIONS, daemonVoiceTools } from '@ruimte/voice';
 import { voiceActionCall, type VoiceActionContext, type ServerActionContext } from '../actions/context.ts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
 import type { AgentHost } from '../agent-calls/host.ts';
+import type { IndexedPlace } from '../projects/project-index.ts';
 import { VOICE_FIELD_RULES, voicePolicy } from './action-policy.ts';
 import { VoiceToolExecutor } from './tool-executor.ts';
 
-const PLACE = { projectId: 'project-1', folder: '/work/app', canvasId: 'main' };
+const PLACE: IndexedPlace = { projectId: 'project-1', folder: '/work/app', standing: 'outside', canvasId: 'main' };
 const VOICE = { sessionId: 'session-1', owner: { clientId: 'client-1', sceneId: 'scene-1' }, projectId: 'project-1', timeZone: 'UTC' };
 
 /*

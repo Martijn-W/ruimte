@@ -350,7 +350,7 @@ describe('forkChat', () => {
                 runtimeMode: 'full-access',
                 contextWindow: 200
             }),
-            locate: () => ({ projectId: 'p1', folder: '/work', canvasId: 'main' }),
+            locate: () => ({ projectId: 'p1', folder: '/work', standing: 'node', canvasId: 'main' }),
             titleFor: () => 'Lexer',
             read: canvas.read,
             mutate: canvas.mutate,
@@ -586,7 +586,14 @@ describe('forkChat', () => {
         expect(asked.written[0]!.preambles[0]).toContain('forked from node chat-lead');
 
         const onCanvas = await forkChat(
-            { ...onDocument, locate: (id) => ({ projectId: 'p1', folder: '/work', canvasId: id === 'chat-lead' ? null : 'main' }) },
+            {
+                ...onDocument,
+                locate: (id) => ({
+                    projectId: 'p1',
+                    folder: '/work',
+                    ...(id === 'chat-lead' ? { standing: 'view', canvasId: null } : { standing: 'node', canvasId: 'main' })
+                })
+            },
             { chatId: 'chat-lead', turnId: 'turn-1', viewId: 'main' }
         );
         expect(onCanvas).toMatchObject({ viewId: 'main', edgeId: null });
@@ -619,7 +626,13 @@ describe('forkChat', () => {
                 ]
             });
             const fork = await forkChat(
-                { ...deps, ...inWorktree, read: canvas.read, mutate: canvas.mutate, locate: () => ({ projectId: 'p1', folder: '/work', canvasId: null }) },
+                {
+                    ...deps,
+                    ...inWorktree,
+                    read: canvas.read,
+                    mutate: canvas.mutate,
+                    locate: () => ({ projectId: 'p1', folder: '/work', standing: 'view', canvasId: null })
+                },
                 { chatId: 'chat-header', turnId: 'turn-1', worktree: {} }
             );
             expect(fork).toMatchObject({ viewId: 'site', edgeId: null });
@@ -776,7 +789,7 @@ describe('forking a Codex chat', () => {
             starts: { installedAgents: async () => ['claude', 'codex'], provider: (kind) => forkProviders.get(kind) },
             machine: { nodeSize: (kind) => NODE_SIZE[kind] },
             projects: {
-                locate: () => ({ projectId: 'p1', folder: home, canvasId: 'main' }),
+                locate: () => ({ projectId: 'p1', folder: home, standing: 'node', canvasId: 'main' }),
                 read: canvas.read,
                 mutate: canvas.mutate
             }

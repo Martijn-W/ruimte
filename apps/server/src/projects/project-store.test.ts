@@ -932,7 +932,7 @@ describe('the project index', () => {
         store.release(projectId);
         expect(store.index.sourcesFor('agent')[0]).toMatchObject({ text: 'second' });
         await store.closeProject(projectId, 'c1');
-        expect(store.index.locate('agent')).toEqual({ projectId, folder, canvasId: 'main' });
+        expect(store.index.locate('agent')).toEqual({ projectId, folder, standing: 'node', canvasId: 'main' });
 
         await store.delete(projectId, false);
         expect(store.index.sourcesFor('agent')).toEqual([]);
@@ -1045,7 +1045,7 @@ describe('mutate', () => {
         expect(canvas(onDisk).nodes[0]!.cwd).toBe('./apps/server');
         expect(changed).toHaveLength(1);
         expect(changed[0]).toMatchObject({ event: 'project.changed', payload: { projectId, document: { rev: 2 } } });
-        expect(store.index.locate('note-1')).toEqual({ projectId, folder, canvasId: 'main' });
+        expect(store.index.locate('note-1')).toEqual({ projectId, folder, standing: 'node', canvasId: 'main' });
 
         const reopened = await store.openProject({ projectId });
         expect(reopened.document.rev).toBe(2);
@@ -1482,7 +1482,7 @@ describe('kinds a newer Ruimte wrote', () => {
         store.release(projectId);
         await store.mutate(projectId, addText('text-2'));
         expect(await unknownOnDisk()).toBe(UNKNOWN);
-        expect(store.index.locate('holo')).toEqual({ projectId, folder, canvasId: 'main' });
+        expect(store.index.locate('holo')).toEqual({ projectId, folder, standing: 'node', canvasId: 'main' });
     });
 
     test('a mutation that removes a drawing and a diagram takes their files on both sides of a released project, and leaves the unknown view and the live ones alone', async () => {

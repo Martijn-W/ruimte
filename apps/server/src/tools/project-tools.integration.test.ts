@@ -11,7 +11,7 @@ async function call(host: AgentHost): Promise<string[]> {
 }
 
 function hostIn(folder: string): AgentHost {
-    return { projects: { locate: (id: string) => ({ projectId: 'p', folder, canvasId: 'c', id }) } } as unknown as AgentHost;
+    return { projects: { locate: (id: string) => ({ projectId: 'p', folder, standing: 'node', canvasId: 'c', id }) } } as unknown as AgentHost;
 }
 
 describe('project_ignored', () => {

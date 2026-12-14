@@ -52,7 +52,7 @@ export function extensionChatStarter({
 
         check();
 
-        const call = extensionActionCall(host, { projectId, folder, canvasId: viewId ?? null }, id);
+        const call = extensionActionCall(host, { projectId, folder, standing: 'outside', canvasId: viewId ?? null }, id);
 
         call.context.stillAllowed = check;
 

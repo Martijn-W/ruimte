@@ -127,7 +127,7 @@ beforeEach(async () => {
         })
     };
     host = {
-        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder, canvasId: null } : null) },
+        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder, standing: 'view', canvasId: null } : null) },
         checkouts: { paths: async () => [] },
         language
     } as unknown as AgentHost;

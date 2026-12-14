@@ -12,6 +12,7 @@ import { MAX_TITLE_LENGTH, type AgentHost } from '../agent-calls/host.ts';
 import { projectReach } from '../agent-calls/reach.ts';
 import { MAX_LINKS } from '../canvas/links.ts';
 import { NEW_NODE } from '../canvas/nodes.ts';
+import type { IndexedPlace } from '../projects/project-index.ts';
 import { createAntigravityProvider } from '../providers/acp-providers.ts';
 import { createProviders } from '../providers/table.ts';
 import { agentHostFixture, type CanvasFixture, content, madeId, TOKENS } from './agent-host-fixture-test-helpers.ts';
@@ -429,7 +430,7 @@ describe('agent.start from Voice', () => {
     };
 
     function voiceCall(canvasId: string | null = 'main', untrusted = false) {
-        const place = { projectId: fx.projectId, folder: fx.folder, canvasId };
+        const place: IndexedPlace = { projectId: fx.projectId, folder: fx.folder, standing: 'outside', canvasId };
         const withUntrusted: AgentHost = {
             ...fx.host(),
             untrusted: { node: () => false, inFolder: (path) => untrusted && path === fx.folder, fromPeer: () => false }

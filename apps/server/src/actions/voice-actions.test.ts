@@ -6,7 +6,7 @@ import type { IndexedPlace } from '../projects/project-index.ts';
 import { serverActionCall, voiceActionCall, type VoiceCaller, type VoiceFollowHost } from './context.ts';
 import { serverActions } from './server-actions-test-helpers.ts';
 
-const PLACE: IndexedPlace = { projectId: 'project-1', folder: '/work/app', canvasId: 'main' };
+const PLACE: IndexedPlace = { projectId: 'project-1', folder: '/work/app', standing: 'outside', canvasId: 'main' };
 const VOICE: VoiceCaller = {
     sessionId: 'session-1',
     owner: { clientId: 'client-1', sceneId: 'scene-1' },

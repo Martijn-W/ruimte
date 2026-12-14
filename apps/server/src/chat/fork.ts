@@ -44,7 +44,7 @@ import type { WorktreeWant } from '../git/worktree-host.ts';
 import { freeBranch, type Worktrees } from '../git/worktrees.ts';
 import type { HiddenAgent, HiddenAgentStore } from '../projects/hidden-agents.ts';
 import { newId } from '../projects/ids.ts';
-import type { IndexedPlace } from '../projects/project-index.ts';
+import { standingWord, type IndexedPlace } from '../projects/project-index.ts';
 import type { ProjectMutation } from '../projects/project-store.ts';
 import type { ChatManager } from './chat-manager.ts';
 import { forkClaudeTranscript, type TranscriptCutPoint } from './claude-fork.ts';
@@ -199,12 +199,12 @@ function folderLine(cut: Cut, files: ForkFiles): string {
  * What the person reads under the copied history, after "Forked", and what the agent is told in front of
  * its first prompt. The note leaves the original's name to the line or the chip it stands under.
  */
-function forkNotes(cut: Cut, original: { id: string; title: string; view: boolean }, files: ForkFiles): { note: string; preamble: string } {
+function forkNotes(cut: Cut, original: { id: string; title: string; where: 'node' | 'view' | 'agent' }, files: ForkFiles): { note: string; preamble: string } {
     const counted = cut.exact || cut.last ? '' : ' The cut was made by counting turns, since this turn is older than the names the CLI gives them.';
     const outside = files.kind === 'shared' && !files.repository ? ' The folder is in no git repository, so the fork has no worktree of its own.' : '';
     const note = `after ${cutPlace(cut)}. ${filesLine(cut, files)}${outside}${counted}`;
     const preamble = [
-        `Ruimte: this conversation was forked from ${original.view ? 'view' : 'node'} ${original.id} ("${original.title}") after ${cutPlace(cut)}; what follows that turn there did not happen here.`,
+        `Ruimte: this conversation was forked from ${original.where} ${original.id} ("${original.title}") after ${cutPlace(cut)}; what follows that turn there did not happen here.`,
         folderLine(cut, files),
         ...(cut.exact || cut.last ? [] : ['The cut was made by counting turns; if the last message you remember does not match, say so.'])
     ].join(' ');
@@ -279,7 +279,7 @@ export async function readHandoff(deps: ChatForkDeps, payload: ChatHandoffPayloa
         fromName: nameOf(deps, info.provider),
         originalId: payload.chatId,
         originalTitle: deps.titleFor(payload.chatId) ?? nameOf(deps, info.provider),
-        view: deps.locate(payload.chatId)?.canvasId === null,
+        where: standingWord(deps.locate(payload.chatId)),
         turnNumber: index + 1,
         totalTurns: turns.length,
         at: deps.now(),
@@ -441,7 +441,7 @@ export async function forkChat(deps: ChatForkDeps, payload: ChatForkPayload, ope
     const handoff = agentSessionId === null;
 
     const now = deps.now();
-    const original = { id: payload.chatId, title: originalTitle, view: place.canvasId === null };
+    const original = { id: payload.chatId, title: originalTitle, where: standingWord(place) };
     const copied = itemsThrough(source.items, turn.id);
     const start = forkStart(deps, info, provider, switching, payload.selection, opener?.ceiling);
     let notes = forkNotes(cut, original, files);
@@ -452,7 +452,7 @@ export async function forkChat(deps: ChatForkDeps, payload: ChatForkPayload, ope
                 fromName: nameOf(deps, info.provider),
                 originalId: payload.chatId,
                 originalTitle,
-                view: original.view,
+                where: original.where,
                 turnNumber: cut.number,
                 totalTurns: cut.total,
                 at: now,
@@ -640,7 +640,7 @@ async function landFork(
                 : { projectId: place.projectId, nodeId: forkId, openedBy: opener.id, depth: opener.depth, ceiling: opener.ceiling }
         );
     // A hidden agent stands in no view, so its fork stands in none either and is the forking agent's, as hidden.
-    if (opener !== undefined && deps.hideFork !== undefined && place.canvasId === null && !content.views.some((view) => view.id === payload.chatId)) {
+    if (opener !== undefined && deps.hideFork !== undefined && place.standing === 'hidden') {
         const node = agentNode({
             id: forkId,
             chat: true,

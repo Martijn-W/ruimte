@@ -72,7 +72,7 @@ beforeEach(() => {
     startResult = { outcome: 'started' };
     calls = [];
     host = {
-        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder: '/tmp/p1', canvasId: 'main' } : null) },
+        projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder: '/tmp/p1', standing: 'node', canvasId: 'main' } : null) },
         launches: launchHost()
     } as unknown as AgentHost;
 });

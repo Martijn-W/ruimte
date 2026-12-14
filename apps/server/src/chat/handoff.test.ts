@@ -6,7 +6,7 @@ const meta: HandoffMeta = {
     fromName: 'Claude Code',
     originalId: 'chat-lead',
     originalTitle: 'Lexer',
-    view: false,
+    where: 'node',
     turnNumber: 6,
     totalTurns: 6,
     at: Date.UTC(2026, 8, 16, 14, 2),
@@ -52,7 +52,7 @@ describe('handoffText', () => {
     });
 
     test('a worktree is named with where its files start, and the text has no long dashes', () => {
-        const { text } = handoffText(sixTurns(10), { ...meta, view: true, worktree: { branch: 'lexer-fork', afterTurn: true } });
+        const { text } = handoffText(sixTurns(10), { ...meta, where: 'view', worktree: { branch: 'lexer-fork', afterTurn: true } });
         expect(text).toContain('in view chat-lead');
         expect(text).toContain('Folder: /work/lexer (a git worktree on branch lexer-fork, with the files as they were after that turn).');
         expect(text).not.toMatch(/[–—]/);

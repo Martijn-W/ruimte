@@ -54,7 +54,7 @@ beforeEach(async () => {
 function hostWith(backends: RecordingBackend[]): AgentHost {
     return {
         projects: {
-            locate: (id: string) => (id.startsWith('chat-') ? { projectId: 'p1', folder: projectFolder, canvasId: 'main' } : null),
+            locate: (id: string) => (id.startsWith('chat-') ? { projectId: 'p1', folder: projectFolder, standing: 'node', canvasId: 'main' } : null),
             read: async () => content(),
             machineOfNode: (nodeId: string) => (bound.has(nodeId) ? 'machine-b' : null)
         },
