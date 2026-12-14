@@ -248,7 +248,7 @@ describe('project actions', () => {
     test('deleting asks even a person, names the folder, and only removes after yes', async () => {
         const { registry, calls } = fake([listed('atlas', 'Atlas')]);
         const asked = await registry.execute('project.delete', { endpointId: 'mac', projectId: 'atlas', removeFiles: true }, PERSON_ACTION_CALL);
-        expect(questionOf(asked)).toContain('Its canvas file in /work/atlas is removed too');
+        expect(questionOf(asked)).toContain('Its project file in /work/atlas is removed too');
         expect(calls.removed).toEqual([]);
         if (asked.status === 'needs_confirmation') {
             await registry.confirm(asked.confirmationToken, true, PERSON_ACTION_CALL);

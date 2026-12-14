@@ -14,6 +14,7 @@ export const FsBrowsePayloadSchema = z.object({
 export const FsBrowseEntrySchema = z.object({
     name: z.string(),
     fullPath: z.string(),
+    // Whether the folder holds a Ruimte project, whatever its views are. The name is older than views that are no canvas.
     hasCanvas: z.boolean()
 });
 

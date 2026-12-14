@@ -275,7 +275,7 @@ Root `CLAUDE.md` and `src/projects/CLAUDE.md` cover the two project files, shari
 - Both files put every node, text, line and arrangement on its own line, so two added nodes do not collide in a diff. Every write is a temp file plus rename.
 - A project file that does not parse moves aside as `project.json.corrupt-<timestamp>` and a fresh canvas takes its place.
 - `project.open` refuses a folder whose canvas uses node ids another open project uses (`project-ids-taken`), as two checkouts of one repository do. Close the other first.
-- `project.delete` forgets the project and, when asked, removes the canvas file, never other files.
+- `project.delete` forgets the project and, when asked, removes the project file, never other files.
 - The Chats project lives in `$RUIMTE_HOME/scratch`, one folder per chat that nothing removes. A home inside a git checkout answers `scratch-unavailable`.
 - An agent in Chats suggests making its chat a project with `project_propose`. The daemon raises one card per chat (`chat.proposals`) and holds the chat at `needs-you`; a person moves the chat (`chat.move`) or declines (`chat.proposalDecline`). The tool answers `waiting` at once and reports `declined` with the next suggestion. A card lapses after a day without a new suggestion, or when the chat stops or leaves Chats.
 - Without a chosen icon the daemon looks in the folder (`.ruimte/icon.*`, IDE icons, favicons), jailed to it, sniffed by magic bytes, at most 256 KB. `GET /projects/<projectId>/icon` serves it behind the `/ws` access rules, with `nosniff` and, for an SVG, a policy that runs nothing.

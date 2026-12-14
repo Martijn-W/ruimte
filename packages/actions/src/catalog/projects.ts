@@ -120,7 +120,7 @@ export const PROJECTS_ACTIONS = {
     },
     'project.delete': {
         title: 'Delete project',
-        description: 'Removes a project from its machine after confirmation. A folder keeps every file but, when asked, its canvas file.',
+        description: 'Removes a project from its machine after confirmation. A folder keeps every file but, when asked, its project file.',
         effect: 'shared',
         domain: 'projects',
         actors: PERSON,

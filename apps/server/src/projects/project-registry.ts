@@ -16,7 +16,7 @@ const RegistryEntrySchema = z.object({
     /* When a person last closed this project, which keeps it under Recent until it is opened again:
        neither age nor whether it is open right now moves a project. Absent in an older registry. */
     closedAt: z.number().nullish(),
-    // A cache of what the canvas file holds, so `project.list` needs no document read.
+    // A cache of what the project file holds, so `project.list` needs no document read.
     icon: ProjectIconChoiceSchema.nullish()
 });
 export type RegistryEntry = z.infer<typeof RegistryEntrySchema>;

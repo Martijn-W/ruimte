@@ -1627,7 +1627,7 @@ export function isRecentProject(summary: ProjectSummary): boolean {
 
 export const ProjectDeletePayloadSchema = z.object({
     projectId: ProjectIdSchema,
-    // Also remove the canvas file; a folder project's other files are never touched.
+    // Also remove the project file; a folder project's other files are never touched.
     removeFiles: z.boolean()
 });
 

@@ -5,14 +5,14 @@ export const metadata = { title: 'Agents working together' };
 
 # Agents working together
 
-<p className="lead">An agent can open other agents, give them tasks and wake up when they are done. It works on the canvas, within the limits you set.</p>
+<p className="lead">An agent can open other agents, give them tasks and wake up when they are done. It works in your project, within the limits you set.</p>
 
 ## What an agent can do
 
 An agent that Ruimte starts, in a chat or a terminal, gets Ruimte's own tools. A CLI you type by hand in a terminal gets none. With these tools, an agent can:
 
 - read the nodes with a line into it, and the views and nodes you referenced with `#`
-- add notes, terminals, chats, browsers and groups to its canvas, and draw lines between them
+- add notes, terminals, chats, browsers and groups to a canvas, and draw lines between them
 - open other agents and give them tasks
 - send a message to another terminal or chat of the project
 - drive a browser it has a line to, and use a simulator or phone of this machine
@@ -36,7 +36,7 @@ The parent wakes with each result. Tasks given in one go wake it once, after all
 | Done | A task is done only when the child finished everything, background work included. |
 | Usage limit | A child that stops on a usage limit pauses its task. The parent waits until the child finishes after the reset. |
 | Questions | A child's questions and approvals come to you. Its parent may answer a question, never an approval. |
-| Stopping | Stopping or deleting an agent ends the agents it opened. Their nodes and work stay on the canvas. |
+| Stopping | Stopping or deleting an agent ends the agents it opened. Their nodes and work stay. |
 
 ## What wakes a chat
 

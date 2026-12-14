@@ -215,7 +215,7 @@ export function projectActions(document: StoreApi<DocumentState>, overrides: Par
                         consequences: [
                             `It leaves the list of ${project.machine}${project.active ? ', and closes here first so its sessions end' : ''}.`,
                             removeFiles === true
-                                ? `Its canvas file in ${project.folder} is removed too; every other file in the folder stays.`
+                                ? `Its project file in ${project.folder} is removed too; every other file in the folder stays.`
                                 : `The folder ${project.folder} and every file in it stay.`
                         ]
                     }
