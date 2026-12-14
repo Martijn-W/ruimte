@@ -1,4 +1,5 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { onTestFinished } from 'bun:test';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { AgentStatus } from '@ruimte/contracts';
@@ -267,6 +268,8 @@ export interface ComputerSetup {
 
 export async function tempHome(): Promise<string> {
     const home = await mkdtemp(join(tmpdir(), 'ruimte-computer-'));
+    // Several test files share this module, so register cleanup with the test that asked for the home.
+    onTestFinished(() => rm(home, { recursive: true, force: true }));
     await writeFile(join(home, 'local.key'), 'secret\n');
     return home;
 }

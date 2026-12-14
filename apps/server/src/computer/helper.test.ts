@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { MAX_KEY_COMBOS, MAX_TYPED_LENGTH } from '@ruimte/actions';
+import { tempHomes } from '../temp-home-test-helpers.ts';
 import { FakeHelper, tempHome } from './computer-test-helpers.ts';
 import { DoctorResultSchema, StateResultSchema } from './helper-protocol.ts';
 import { answerWithinMs, ComputerHelper, HelperFailure, locateHelperApp } from './helper.ts';
+
+const helperRoot = tempHomes('ruimte-helper-');
 
 async function helperOver(fake: FakeHelper, launches: string[] = [], appPath: string | null = '/Apps/Helper.app') {
     return new ComputerHelper({
@@ -123,7 +125,7 @@ describe('quitting the helper for a fresh launch', () => {
 
 describe('where the helper is', () => {
     test('beside the packaged daemon, in a checkout, and nowhere off macOS', async () => {
-        const root = await mkdtemp(join(tmpdir(), 'ruimte-helper-'));
+        const root = await helperRoot();
         const packaged = join(root, 'Ruimte.app', 'Contents');
         await mkdir(join(packaged, 'Helpers', 'Ruimte Computer Use.app'), { recursive: true });
         const execPath = join(packaged, 'Resources', 'bin', 'ruimte');

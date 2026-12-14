@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ComputerAppGrants } from '@ruimte/contracts';
 import { codeOf } from '../fs/test-boundary.ts';
+import { tempHomes } from '../temp-home-test-helpers.ts';
 import type { SessionEvent } from '../wire.ts';
 import { APPROVAL_WAIT_MS, CARD_MS } from './approvals.ts';
 import { chatInfo, computerSetup, SHELL_APP, terminalStatus, TEXT_EDIT, until, type ComputerSetup } from './computer-test-helpers.ts';
 import { agentWords, findInstalledApp, mapLimited, resolveApp, SESSION_POLL_MS } from './computer-use.ts';
 import { ComputerUseStore } from './store.ts';
+
+const appsFolder = tempHomes('ruimte-apps-');
 
 // How long a call held by the person waits before it asks the helper again.
 const HOLD_MS = 500;
@@ -445,7 +447,7 @@ describe('naming an app', () => {
     });
 
     test('that does not run, by the file name of its bundle or the name it shows', async () => {
-        const folder = await mkdtemp(join(tmpdir(), 'ruimte-apps-'));
+        const folder = await appsFolder();
         await mkdir(join(folder, 'Calculator.app'));
         await mkdir(join(folder, 'zoom.us.app'));
         const plists: Record<string, Record<string, string>> = {

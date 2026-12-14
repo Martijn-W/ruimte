@@ -16,8 +16,11 @@ import { readOrCreateEndpointIdentity, type EndpointIdentity } from '../endpoint
 import { PeerKey } from '../peer/giver/peer-key.ts';
 import { ClosedLidError, DEFAULT_ADMIN_PROMPT } from '../power/closed-lid.ts';
 import { MachineUpdates } from '../power/machine-update.ts';
+import { tempHomes } from '../temp-home-test-helpers.ts';
 import type { ClientAccess, ClientConnection } from '../wire.ts';
 import { authArea } from './auth.ts';
+
+const worktreeRoot = tempHomes('ruimte-wt-root-');
 
 let home: string;
 let store: AuthStore;
@@ -243,7 +246,7 @@ describe('auth handlers', () => {
         });
         expect(identity.worktreeRoot).toBeNull();
 
-        const chosen = join(await mkdtemp(join(tmpdir(), 'ruimte-wt-root-')), 'wt');
+        const chosen = join(await worktreeRoot(), 'wt');
         expect(await ask(LOCAL, 'endpoint.setIdentity', { name: null, icon: null, worktreeRoot: chosen })).toMatchObject({
             ok: true,
             result: { worktreeRoot: chosen }
@@ -313,7 +316,7 @@ describe('auth handlers', () => {
     });
 
     test('endpoint.info spells every field of a machine away from its defaults, and keeps the owner-only ones from other clients', async () => {
-        const chosen = join(await mkdtemp(join(tmpdir(), 'ruimte-wt-root-')), 'wt');
+        const chosen = join(await worktreeRoot(), 'wt');
         await identity.setIdentity(
             'Studio',
             { kind: 'lucide', value: 'server' },
