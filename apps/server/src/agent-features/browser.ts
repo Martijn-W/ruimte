@@ -4,7 +4,7 @@ import { browserToolkit } from '../tools/browser-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* Driving the page under a browser node, wherever that page is open; absent on a host without one. */
         browsers?: BrowserDriveHost;
     }

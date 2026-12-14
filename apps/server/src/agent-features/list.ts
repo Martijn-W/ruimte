@@ -1,4 +1,4 @@
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { agentFeature } from './agent.ts';
 import { alertFeature } from './alert.ts';
 import { artifactFeature } from './artifact.ts';
@@ -70,7 +70,7 @@ export const AGENT_FEATURES = [
     voiceFeature
 ] as const;
 
-type MustFillHost<Filled extends CanvasHost> = Filled;
+type MustFillHost<Filled extends AgentHost> = Filled;
 
 /* Fails to compile when a field the host must have is filled by no feature. */
 export type FilledHost = MustFillHost<ComposedHost<typeof AGENT_FEATURES>>;

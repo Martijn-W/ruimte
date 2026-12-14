@@ -2,7 +2,7 @@ import { timeContext } from '@ruimte/voice';
 import type { VoiceOpenProject } from '../actions/context.ts';
 import { agentReading } from '../actions/voice-agent-reading.ts';
 import { openableViews, projectAgents, visibleCanvas } from '../actions/voice-project-reading.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 
 // The nodes and views a context names; past these it says how many more there are.
@@ -18,7 +18,7 @@ function listed(names: string[]): string {
     return names.length > LISTED ? `${shown} and ${names.length - LISTED} more` : shown;
 }
 
-async function currentProjectContext(host: Pick<CanvasHost, 'projects' | 'chatThreads' | 'terminals'>, place: IndexedPlace): Promise<string[]> {
+async function currentProjectContext(host: Pick<AgentHost, 'projects' | 'chatThreads' | 'terminals'>, place: IndexedPlace): Promise<string[]> {
     const content = await host.projects.read(place.projectId);
     const canvas = visibleCanvas(content, place.canvasId);
     const views = openableViews(content).map((view) => `${view.name ?? view.id} (${view.kind})`);
@@ -46,7 +46,7 @@ async function currentProjectContext(host: Pick<CanvasHost, 'projects' | 'chatTh
  * status the machine does not know is said as unknown.
  */
 export async function sessionContext(
-    host: Pick<CanvasHost, 'projects' | 'chatThreads' | 'terminals'>,
+    host: Pick<AgentHost, 'projects' | 'chatThreads' | 'terminals'>,
     place: IndexedPlace | null,
     open: readonly VoiceOpenProject[],
     now: number,

@@ -9,7 +9,7 @@ interface AgentImageHost {
 }
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The images and models the caller's own chat holds from its agent; absent on a host that keeps none. */
         agentImages?: AgentImageHost;
     }

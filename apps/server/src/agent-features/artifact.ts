@@ -4,7 +4,7 @@ import { artifactToolkit } from '../tools/artifact-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The Output of the caller's project, where results that should stay are kept; absent on a host that keeps none. */
         artifacts?: Pick<Artifacts, 'publish' | 'list' | 'read'>;
     }

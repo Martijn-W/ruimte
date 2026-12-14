@@ -5,7 +5,7 @@ import { AttachmentStore, ChatStore, type ChatSession } from '@adecore/agents/ch
 import { AgentLineageStore, OutboxWorker, type Clock } from '@adecore/agents/coordination';
 import { fakeClaude, fakeCodex, inProcess, type InProcessCli } from '@adecore/agents/testing';
 import { NODE_SIZE, type AgentKind, type ChatInfo, type ChatItem, type ProjectContent, type RuntimeMode } from '@ruimte/contracts';
-import type { AgentStart, CanvasHost } from '../agent-calls/host.ts';
+import type { AgentStart, AgentHost } from '../agent-calls/host.ts';
 import { PendingPromptStore } from '../agent-calls/pending-prompts.ts';
 import { startCwdGuard } from '../agent-calls/project-paths.ts';
 import { testChatManager } from '../chat/chat-manager-test-helpers.ts';
@@ -72,7 +72,7 @@ interface Daemon {
     adapter: FakePtyAdapter;
     claude: InProcessCli;
     codex: InProcessCli;
-    host: CanvasHost;
+    host: AgentHost;
     /* Resolves once `check` holds, looked at again on every event either manager sends out. */
     until(check: () => boolean): Promise<void>;
     retire(): Promise<void>;
@@ -175,7 +175,7 @@ async function boot(): Promise<Daemon> {
         reportedMode: (id: string) => sessions.get(id)?.reportedMode,
         ceiling: (id: string) => lineage.ceilingOf(id)
     };
-    const host: CanvasHost = {
+    const host: AgentHost = {
         projects: {
             locate: (id) => store.locate(id),
             read: (id) => store.read(id),

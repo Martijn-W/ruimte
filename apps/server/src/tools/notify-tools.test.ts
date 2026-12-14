@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { type CanvasHost } from '../agent-calls/host.ts';
+import { type AgentHost } from '../agent-calls/host.ts';
 import { projectReach } from '../agent-calls/reach.ts';
 import { canvasFixture, type CanvasFixture, madeId } from './canvas-fixture-test-helpers.ts';
 
@@ -106,7 +106,7 @@ describe('reaching another open project', () => {
         fx.store.letGo('client-1', otherId);
     });
 
-    function reaching(): CanvasHost {
+    function reaching(): AgentHost {
         return {
             ...fx.host(),
             reach: projectReach(fx.store, () => reachOn)

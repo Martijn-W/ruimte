@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { ProjectContent } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import type { InputSchema, Tool } from './catalog.ts';
 import { visibleTools } from './mcp-route.ts';
@@ -50,7 +50,7 @@ function content(): ProjectContent {
 }
 
 /* A chat sees everything there is: computer use is on and the project has a connection. A terminal has neither. */
-function host(everything: boolean): CanvasHost {
+function host(everything: boolean): AgentHost {
     return {
         projects: {
             locate: () => ({ projectId: 'p1', folder: '/nowhere/repo', canvasId: 'main' }),
@@ -58,7 +58,7 @@ function host(everything: boolean): CanvasHost {
         },
         computer: { enabled: everything },
         databases: { list: async () => (everything ? [{ id: 'db0' }] : []) }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 }
 
 async function current(): Promise<ToolList> {

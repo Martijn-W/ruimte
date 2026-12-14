@@ -9,7 +9,7 @@ import { openedAgentCount } from '../wiring/agent-state.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* What the chats of agent nodes ask and wait on, which `answer` reaches. */
         requests?: ChatRequests;
         /* Forks a chat an agent opened into a child of that agent; absent on a host that forks none. */

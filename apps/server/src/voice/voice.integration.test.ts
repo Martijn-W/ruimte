@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { ChatItem, ProjectContent, ProjectSummary } from '@ruimte/contracts';
 import type { LiveEvent } from '@ruimte/voice';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { connectionHostOf } from '../connection-test-helpers.ts';
 import { connectionOpener, socketChannel, type SocketChannel, type OpenConnection } from '../connection.ts';
 import { Dispatcher } from '../dispatcher.ts';
@@ -91,7 +91,7 @@ function daemon(home: string, openAiUrl: string, threads: Map<string, ChatItem[]
             read: async () => CONTENT
         },
         chatThreads: { items: async (chatId: string) => threads.get(chatId) ?? null }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
     const preferences = new VoicePreferencesStore(home);
     const sessions = new VoiceSessions({
         live: openAiLive({ baseUrl: openAiUrl }),

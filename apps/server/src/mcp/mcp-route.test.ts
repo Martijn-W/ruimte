@@ -5,7 +5,7 @@ import { join, sep } from 'node:path';
 import { NODE_SIZE, type ProjectContent } from '@ruimte/contracts';
 import { z } from 'zod';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { AgentFiles, readOpened } from '../agent-files/files.ts';
 import { ContextRefusal } from '../context/context-store.ts';
 import { ProjectError } from '../projects/project-error.ts';
@@ -45,8 +45,8 @@ function freshContent(): ProjectContent {
     } as ProjectContent;
 }
 
-function host(): CanvasHost {
-    const projects: Partial<CanvasHost['projects']> = {
+function host(): AgentHost {
+    const projects: Partial<AgentHost['projects']> = {
         locate: (id) => (id === 'chat-1' || id === 'term-1' ? PLACE : null),
         machineOfNode: () => null,
         read: async () => content,
@@ -96,7 +96,7 @@ function host(): CanvasHost {
             }
         },
         databases: { list: async () => Array.from({ length: connections }, (_unused, index) => ({ id: `db${index}` })) }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 }
 
 function context(caller: string, files = new AgentFiles('/nowhere/repo', [])): ToolContext {

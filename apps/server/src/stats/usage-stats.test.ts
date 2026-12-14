@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { CONTEXT_VERBS } from '@ruimte/contracts';
 import { USAGE_VERB_COUNTERS } from '@ruimte/pulsar';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { AGENT_TOOLKITS as TOOLKITS } from '../agent-features/list.ts';
 import { guideTool } from '../mcp/guide.ts';
 import { toolCall } from '../tools/tool-test-helpers.ts';
@@ -55,7 +55,7 @@ describe('counting at the sites', () => {
         const guide = guideTool(TOOLKITS);
         const [topic] = TOOLKITS.flatMap((toolkit) => toolkit.guides);
 
-        await runTool(guide, { topic: topic!.name }, toolCall('chat-1', {} as CanvasHost));
+        await runTool(guide, { topic: topic!.name }, toolCall('chat-1', {} as AgentHost));
         expect(counts()).toEqual({ 'verbs.help': 1 });
     });
 

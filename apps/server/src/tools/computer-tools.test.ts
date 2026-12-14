@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { MAX_KEY_COMBOS, MAX_TYPED_LENGTH } from '@ruimte/actions';
 import { READ_MAX_CHARS } from '../actions/computer-actions.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { MAX_HOLD_MS } from '../computer/approvals.ts';
 import { computerSetup, SAMPLE_STATE, until, type ComputerSetup } from '../computer/computer-test-helpers.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 
 /* Only what a computer tool reaches: where the caller stands, and the machine's computer use. */
-function hostFor(setup: ComputerSetup): CanvasHost {
+function hostFor(setup: ComputerSetup): AgentHost {
     return {
         projects: { locate: () => ({ projectId: 'p1', folder: '/tmp/p1', canvasId: 'c1' }) },
         computer: setup.computer
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 }
 
 async function run(setup: ComputerSetup, tool: string, input: Record<string, unknown>, caller = 'chat-1'): Promise<string[]> {

@@ -10,7 +10,7 @@ import {
     type ProjectCanvasView,
     type ProjectNode
 } from '@ruimte/contracts';
-import { field, orNote, referencedBy, type CanvasHost } from '../agent-calls/host.ts';
+import { field, orNote, referencedBy, type AgentHost } from '../agent-calls/host.ts';
 import type { BrowserDriveHost } from '../browser/agent-host.ts';
 import type { DriveOutcome } from '../browser/drive.ts';
 import { arrangedCanvas, isChatView, notOnView, viewRequired } from '../canvas/chat-view.ts';
@@ -19,13 +19,13 @@ import { refuseOtherMachine } from '../canvas/remote-node.ts';
 import { hostService, type ServerActionContext } from './context.ts';
 
 /* Where a page is now when somebody holds it, else the address stored on its node. Reading it wakes nobody. */
-async function addressOf(host: CanvasHost, id: string, stored: string | undefined): Promise<string | undefined> {
+async function addressOf(host: AgentHost, id: string, stored: string | undefined): Promise<string | undefined> {
     const outcome = await host.browsers?.drive(id, { kind: 'state' });
     return outcome?.state?.url ? outcome.state.url : stored;
 }
 
 /* Every browser node this caller may drive, for a refusal that offers what the next call takes. */
-async function browserLines(host: CanvasHost, sources: readonly ContextSource[], empty: string): Promise<string[]> {
+async function browserLines(host: AgentHost, sources: readonly ContextSource[], empty: string): Promise<string[]> {
     return orNote(
         await Promise.all(
             sources

@@ -28,7 +28,7 @@ describe('wireDaemon', () => {
                 JSON.stringify({ id: 'r', type: 'server.ping', payload: {} })
             );
             expect(frames[0]).toMatchObject({ id: 'r', ok: true });
-            expect(wired.bundles.canvasHost.tasks).toBe(wired.bundles.work.tasks.host);
+            expect(wired.bundles.agentHost.tasks).toBe(wired.bundles.work.tasks.host);
         } finally {
             await wired.bundles.agents.sessions.killAllSettled();
             await wired.stop();
@@ -45,7 +45,7 @@ describe('wireDaemon', () => {
         });
 
         try {
-            const host = Object.entries(wired.bundles.canvasHost);
+            const host = Object.entries(wired.bundles.agentHost);
 
             expect(host.filter(([, service]) => service === undefined).map(([field]) => field)).toEqual([]);
             expect(host.map(([field]) => field).sort()).toEqual([

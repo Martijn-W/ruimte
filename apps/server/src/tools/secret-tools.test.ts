@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { SecretLifetime } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { LaunchReading } from '../launches/agent-host.ts';
 import type { SecretAsk, SecretFile, SecretOutcome } from '../secrets/secret-requests.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
@@ -9,7 +9,7 @@ let asks: { ask: SecretAsk; waitMs: number | undefined }[];
 let outcome: SecretOutcome;
 let files: SecretFile[];
 let lifetime: SecretLifetime | undefined;
-let host: CanvasHost;
+let host: AgentHost;
 
 function reading(launchId: string, overrides: Partial<LaunchReading> = {}): LaunchReading {
     return { launchId, name: launchId, kind: 'service', approved: true, url: null, port: null, members: [], status: null, ...overrides };
@@ -49,7 +49,7 @@ beforeEach(() => {
                 return { requestId: 'req-1', outcome, files, ...(lifetime === undefined ? {} : { lifetime }) };
             }
         }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 });
 
 async function request(input: Record<string, unknown>, caller = 'chat-1'): Promise<string[]> {

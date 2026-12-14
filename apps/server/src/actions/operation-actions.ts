@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { OPERATION_ACTIONS, type ActionHandlers, type ActionOutput, type OperationStatus } from '@ruimte/actions';
 import type { Task } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { AgentState, AgentStateHost } from '../agents/agent-state.ts';
 import { hostService, type ServerActionContext } from './context.ts';
 
@@ -47,7 +47,7 @@ function noneOfYours(operationId: string): ToolRefusal {
 }
 
 /* The task a start gave its agent: the first one the caller gave that node, since a later task is its own. */
-function startTask(host: CanvasHost, caller: string, nodeId: string): Task | undefined {
+function startTask(host: AgentHost, caller: string, nodeId: string): Task | undefined {
     return host.tasks.involving(nodeId).find((task) => task.childId === nodeId && task.parentId === caller);
 }
 
@@ -56,7 +56,7 @@ function startTask(host: CanvasHost, caller: string, nodeId: string): Task | und
  * caller started is refused, so a note never reads as an agent whose start gave up; a node that is gone
  * counts when a task or the lineage still says it was the caller's.
  */
-function isOwnStart(host: CanvasHost, agents: AgentStateHost, caller: string, nodeId: string, operationId: string, verb: 'follow' | 'cancel'): boolean {
+function isOwnStart(host: AgentHost, agents: AgentStateHost, caller: string, nodeId: string, operationId: string, verb: 'follow' | 'cancel'): boolean {
     const startedBy = agents.startedBy(nodeId);
     if (host.projects.locate(nodeId) === null) {
         return startedBy === caller || startTask(host, caller, nodeId) !== undefined;

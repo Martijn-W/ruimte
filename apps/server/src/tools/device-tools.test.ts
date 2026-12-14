@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import type { DeviceInfo, ProjectContent, ProjectEdge, ProjectNode } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { ManualTimers } from '../computer/computer-test-helpers.ts';
 import { DEVICE_READY_WAIT_MS, DeviceDriver } from '../devices/agent-driver.ts';
 import { ReadingBackend, RecordingBackend, SIMULATOR, pngOf } from '../devices/device-test-helpers.ts';
@@ -26,7 +26,7 @@ let home: string;
 let backend: RecordingBackend;
 let nodes: ProjectNode[];
 let edges: ProjectEdge[];
-let host: CanvasHost;
+let host: AgentHost;
 let bound: Set<string>;
 let projectFolder = '/tmp/p1';
 
@@ -51,7 +51,7 @@ beforeEach(async () => {
     host = hostWith([backend]);
 });
 
-function hostWith(backends: RecordingBackend[]): CanvasHost {
+function hostWith(backends: RecordingBackend[]): AgentHost {
     return {
         projects: {
             locate: (id: string) => (id.startsWith('chat-') ? { projectId: 'p1', folder: projectFolder, canvasId: 'main' } : null),
@@ -60,7 +60,7 @@ function hostWith(backends: RecordingBackend[]): CanvasHost {
         },
         checkouts: { paths: async () => [] },
         devices: driverWith(backends)
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 }
 
 /* The system's temporary folder holds every folder of these tests, so it stands in for none unless a test names one. */
@@ -144,10 +144,10 @@ describe('device tools', () => {
         host = {
             ...host,
             projects: { ...host.projects, read: async () => ({ ...hidden, views: [{ ...main, hidden: true }, ...hidden.views.slice(1)] }) }
-        } as CanvasHost;
+        } as AgentHost;
         expect((await run('device_shot', { device: 'phone-1' }))[0]).toStartWith('refused\tpeer-no-device\t');
 
-        host = { ...hostWith([backend]), untrusted: { node: () => true, inFolder: () => false, fromPeer: (id: string) => id === 'chat-1' } } as CanvasHost;
+        host = { ...hostWith([backend]), untrusted: { node: () => true, inFolder: () => false, fromPeer: (id: string) => id === 'chat-1' } } as AgentHost;
         expect((await run('device_state', { device: 'phone-1' }))[0]).toStartWith('refused\tpeer-no-device\t');
         expect(backend.actions).toEqual([]);
     });
@@ -276,7 +276,7 @@ describe('device tools', () => {
         const waits: string[] = [];
         let finish: () => void = () => undefined;
         const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-        host = { ...host, devices: driverWith([backend], { timers }) } as CanvasHost;
+        host = { ...host, devices: driverWith([backend], { timers }) } as AgentHost;
         backend.info = { ...SIMULATOR, state: 'shutdown' };
         Object.assign(backend, {
             ready: (deviceId: string) => {
@@ -546,7 +546,7 @@ describe('the tools of a device', () => {
             await writeFile(join(attachments, 'a.png'), 'png');
             await writeFile(join(visuals, 'b.png'), 'png');
             await writeFile(join(temp, 'c.png'), 'png');
-            host = { ...hostWith([backend]), devices: driverWith([backend], { tempFolders: [temp] }) } as CanvasHost;
+            host = { ...hostWith([backend]), devices: driverWith([backend], { tempFolders: [temp] }) } as AgentHost;
 
             expect(
                 (await run('device_media', { device: 'phone-1', paths: [join(attachments, 'a.png'), join(visuals, 'b.png'), join(temp, 'c.png')] }))[0]

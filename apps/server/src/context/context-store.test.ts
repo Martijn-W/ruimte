@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { renderTranscript } from '@adecore/agents/context';
 import type { ChatItem, ContextSource, DeviceInfo, DiagramDocument, DrawingElement, Plan, ProjectCanvasView } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { ArtifactError } from '../artifacts/artifact-names.ts';
 import { artifactReport } from '../artifacts/artifact-report.ts';
 import { catalog } from '../mcp/catalog-test-helpers.ts';
@@ -20,7 +20,7 @@ function toolsOf(context: ContextStore): (name: string, input?: Record<string, u
     const host = {
         projects: { locate: () => null, machineOfNode: () => null },
         context
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 
     return async (name, input = {}) => {
         const result = await callTool(catalog(), name, input, {

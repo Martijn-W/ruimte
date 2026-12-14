@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { TunnelProposal } from '@ruimte/contracts';
-import { ANSWER_WAKES_NOTE, type CanvasHost } from '../agent-calls/host.ts';
+import { ANSWER_WAKES_NOTE, type AgentHost } from '../agent-calls/host.ts';
 import { AGENT_TOOLKITS } from '../agent-features/list.ts';
 import { TIER_TOOLS } from '../mcp/external-tiers.ts';
 import { tempHomes } from '../temp-home-test-helpers.ts';
@@ -23,7 +23,7 @@ let published: TunnelProposal[][];
 let holds: Array<{ chatId: string; key: string; held: boolean }>;
 let expire: Array<() => void>;
 let woken: Array<{ chatId: string; text: string; label: string }>;
-let host: CanvasHost;
+let host: AgentHost;
 
 beforeEach(async () => {
     const home = await homeOf();
@@ -78,7 +78,7 @@ beforeEach(async () => {
         of: (chatId) => proposals.of(chatId)
     };
 
-    host = { projects: { locate: () => null }, tunnels } as unknown as CanvasHost;
+    host = { projects: { locate: () => null }, tunnels } as unknown as AgentHost;
 });
 
 async function readyTunnel(): Promise<void> {

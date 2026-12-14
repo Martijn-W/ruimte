@@ -2,7 +2,7 @@ import { ToolRefusal } from '@adecore/agents/context';
 import { MAX_PROMPT_LENGTH, pendingRequestsOf, type ActionHandlers, type ActionInput, type ActionOutput } from '@ruimte/actions';
 import { isChatNode, type ChatItem, type ProjectContent } from '@ruimte/contracts';
 import { matchName, resolveNames, type VoiceNameMatch } from '@ruimte/voice';
-import { type CanvasHost } from '../agent-calls/host.ts';
+import { type AgentHost } from '../agent-calls/host.ts';
 import { hostService, noVoiceProject, type ServerActionContext, type VoiceCaller, type VoiceOpenProject } from './context.ts';
 import { agentReading } from './voice-agent-reading.ts';
 import { chatExcerpt } from './voice-chat-excerpt.ts';
@@ -154,7 +154,7 @@ function resolveIn(content: ProjectContent, canvasId: string | null, input: InPr
 }
 
 /* Where a prompt or a clear goes: a chat whose CLI runs here now. `also` adds what else the model can do. */
-function runningPrompts(context: ServerActionContext, chatId: string, chat: string, also = ''): NonNullable<CanvasHost['chatPrompts']> {
+function runningPrompts(context: ServerActionContext, chatId: string, chat: string, also = ''): NonNullable<AgentHost['chatPrompts']> {
     const prompts = context.host.chatPrompts;
     if (prompts === undefined || !prompts.running(chatId)) {
         throw new ToolRefusal('chat-not-running', `“${chat}” does not run on the machine now. Opening it in Ruimte starts it again${also}`);

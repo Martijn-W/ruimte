@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ManualClock } from '@adecore/agents/testing';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { projectReach } from '../agent-calls/reach.ts';
 import { projectOverlays } from '../projects/overlays.ts';
 import { projectLinks } from '../projects/project-file-test-helpers.ts';
@@ -76,7 +76,7 @@ async function boot(): Promise<TestDaemon> {
 }
 
 /* The daemon's tools with the machine's switch on and both projects open. */
-function reaching(booted: TestDaemon): { host: CanvasHost } {
+function reaching(booted: TestDaemon): { host: AgentHost } {
     return {
         host: {
             ...booted.host,

@@ -1,5 +1,5 @@
 import type { ExternalCaller } from '../agent-calls/external-caller.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { EXTERNAL_PROJECT_TOOLS } from '../tools/external-project-tools.ts';
 import type { Tool as KitTool } from '../tools/tool.ts';
 import { listed, type InputSchema, type Tool } from './catalog.ts';
@@ -40,7 +40,7 @@ export function externalCatalog(tools: readonly Tool[]): readonly Tool[] {
  */
 export function visibleExternalTools(
     caller: ExternalCaller,
-    host: Pick<CanvasHost, 'computer'>,
+    host: Pick<AgentHost, 'computer'>,
     tools: readonly Tool[],
     extra: readonly KitTool[] = []
 ): Tool[] {

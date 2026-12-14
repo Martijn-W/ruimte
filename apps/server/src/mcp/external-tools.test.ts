@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { DEFAULT_EXTERNAL_CEILING, type ExternalGrant, type ExternalTier, type ProjectDesignView, type RuntimeMode } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
 import { externalActorId, type ExternalCaller } from '../agent-calls/external-caller.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { ContextRefusal } from '../context/context-store.ts';
 import type { StartAgentEntry } from '../outbox/outbox.ts';
 import { agentChatOpening, startAgentWork } from '../outbox/start-agent.ts';
@@ -35,7 +35,7 @@ function caller(tier: ExternalTier = 'work', rest: Partial<ExternalGrant> = {}, 
 }
 
 /* The fixture's host, with the projects of the machine the way `ReachHost` lists them. */
-function machine(): CanvasHost {
+function machine(): AgentHost {
     const base = fx.host();
 
     return {

@@ -4,7 +4,7 @@ import { deviceToolkit } from '../tools/device-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* Seeing, starting and operating the devices of this machine; absent on a host without devices. */
         devices?: DeviceDriveHost;
     }

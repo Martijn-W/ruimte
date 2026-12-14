@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ChatItem } from '@ruimte/contracts';
 import { namedAccount } from './agents.ts';
-import type { AgentCall, CanvasHost } from './host.ts';
+import type { AgentCall, AgentHost } from './host.ts';
 
 const user = (id: string, text: string, turnId: string | null): ChatItem => ({ id, kind: 'user', text, createdAt: 1, turnId }) as ChatItem;
 
@@ -12,7 +12,7 @@ function callWith(items: ChatItem[] | null, off: readonly string[] = []): AgentC
     const host = {
         starts: { accountOf: () => ({ kind: 'codex', account: 'codex_home' }), accountsOff: () => off },
         chatThreads: { items: async () => items, info: async () => null }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 
     return { caller: 'chat-1', host };
 }

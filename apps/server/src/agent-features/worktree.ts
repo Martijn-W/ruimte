@@ -4,7 +4,7 @@ import { worktreeToolkit } from '../tools/worktree-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* Reading and merging the worktrees of the project's repository; a host without git has none. */
         worktrees?: WorktreeHost;
     }

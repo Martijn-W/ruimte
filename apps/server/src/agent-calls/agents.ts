@@ -5,7 +5,7 @@ import { AgentKindSchema, type AgentKind, type RuntimeMode } from '@ruimte/contr
 import { z } from 'zod';
 import { DEFAULT_RUNTIME_MODE } from '../providers/launch.ts';
 import { shippedProviders, tableKinds } from '../providers/table.ts';
-import type { AgentStartHost, CanvasHost, AgentCall } from './host.ts';
+import type { AgentStartHost, AgentHost, AgentCall } from './host.ts';
 import { readPromptFile } from './project-paths.ts';
 
 /* The CLIs the daemon ships with, in menu order; an agent a person installed from the ACP registry comes on top. */
@@ -136,7 +136,7 @@ export function requireInstalled(starts: Pick<AgentStartHost, 'provider'>, insta
 }
 
 /* The first prompt, from whichever field carried it, checked against the one length a line into a shell survives. */
-export async function startPrompt(prompt: string | null, promptFile: string | null, host: CanvasHost, folder: string): Promise<string | null> {
+export async function startPrompt(prompt: string | null, promptFile: string | null, host: AgentHost, folder: string): Promise<string | null> {
     if (prompt !== null && promptFile !== null) {
         throw new ToolRefusal('prompt-twice', 'prompt and promptFile both say what to start on; give one of them');
     }

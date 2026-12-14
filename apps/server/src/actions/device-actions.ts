@@ -2,7 +2,7 @@ import { CodedError } from '@adecore/agents';
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionHandlers } from '@ruimte/actions';
 import { deviceButtons, isCanvasView, type DeviceInfo, type DeviceReference } from '@ruimte/contracts';
-import { field, orNote, type CanvasHost } from '../agent-calls/host.ts';
+import { field, orNote, type AgentHost } from '../agent-calls/host.ts';
 import { checkDevicePath } from '../agent-calls/project-paths.ts';
 import { refuseOtherMachine } from '../canvas/remote-node.ts';
 import type { DeviceActionBody } from '../devices/agent-driver.ts';
@@ -17,7 +17,7 @@ interface DeviceTarget {
     device: DeviceInfo | null;
 }
 
-function driverOf(host: CanvasHost): DeviceDriveHost {
+function driverOf(host: AgentHost): DeviceDriveHost {
     if (!host.devices) {
         throw new ToolRefusal('unavailable', 'This machine has no devices to operate');
     }
@@ -115,7 +115,7 @@ async function bootedDevice(context: ServerActionContext, caller: string, id: st
 }
 
 /* The device a new device node shows, by the id device list gives it, as the node keeps it. */
-export async function machineDevice(host: CanvasHost, deviceId: string): Promise<DeviceReference> {
+export async function machineDevice(host: AgentHost, deviceId: string): Promise<DeviceReference> {
     const devices = await driverOf(host).list();
     const device = devices.find((candidate) => candidate.deviceId === deviceId);
     if (!device) {

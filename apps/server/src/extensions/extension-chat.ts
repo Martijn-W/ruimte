@@ -1,12 +1,12 @@
 import type { ActionRegistry } from '@ruimte/actions';
 import { extensionActionCall, type ServerActionContext } from '../actions/context.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { ExtensionHostOptions } from './extension-host.ts';
 import { outputOf } from './machine-actions.ts';
 import { ExtensionRefusal } from './refusal.ts';
 
 interface ExtensionChatDeps {
-    host: CanvasHost;
+    host: AgentHost;
     actions: Pick<ActionRegistry<ServerActionContext>, 'execute'>;
     folderOf(projectId: string): string | null;
     projectOfFolder(folder: string): string | null;

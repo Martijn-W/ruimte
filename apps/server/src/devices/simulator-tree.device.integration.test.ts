@@ -3,7 +3,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import type { ProjectContent } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { toolAnswer, toolCall } from '../tools/tool-test-helpers.ts';
 import { DeviceDriver } from './agent-driver.ts';
 import { IosSimulatorBackend } from './ios-simulator.ts';
@@ -65,7 +65,7 @@ const host = {
         read: async () => content()
     },
     devices: driver
-} as unknown as CanvasHost;
+} as unknown as AgentHost;
 
 async function device(tool: string): Promise<string[]> {
     return (await toolAnswer(tool, { device: 'phone-1' }, toolCall('chat-1', host))).lines;

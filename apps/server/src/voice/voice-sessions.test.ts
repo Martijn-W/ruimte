@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ChatItem, ProjectContent, ProjectSummary, ServerFrame, VoicePreferences, VoiceStartPayload } from '@ruimte/contracts';
 import type { LiveEvent } from '@ruimte/voice';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { ClientConnection } from '../wire.ts';
 import { LiveError } from './openai-live.ts';
 import { FakeChats, FakeClock, FakeLive, settle, type FakeSocket } from './voice-fakes.ts';
@@ -139,7 +139,7 @@ function sessions(views: ProjectContent['views'] = CONTENT.views): VoiceSessions
                 cleared.push(chatId);
             }
         }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
     return new VoiceSessions({
         live,
         key: async () => key,

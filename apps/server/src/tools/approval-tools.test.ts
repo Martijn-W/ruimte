@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { ExternalGrant, ProjectContent, RuntimeMode } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
 import { externalActorId, type ExternalCaller } from '../agent-calls/external-caller.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { catalog } from '../mcp/catalog-test-helpers.ts';
 import { visibleExternalTools } from '../mcp/external-catalog.ts';
 import { callExternalTool } from '../mcp/external-route.ts';
@@ -36,7 +36,7 @@ const host = {
         ],
         recent: async () => []
     }
-} as unknown as CanvasHost;
+} as unknown as AgentHost;
 
 interface Calls {
     chat: string[];

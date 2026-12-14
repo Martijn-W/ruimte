@@ -99,12 +99,12 @@ export function sessionDeps({ agents, providers, stores, projects }: AreaInput):
 }
 
 export function chatDeps(input: AreaInput): ChatDeps {
-    const { agents, providers, stores, projects, work, git, canvasHost, chatMover } = input;
+    const { agents, providers, stores, projects, work, git, agentHost, chatMover } = input;
     const { chats, chatManager } = agents;
     const store = projects.store;
     const forkDeps = chatForkDeps({
         chats: chatManager,
-        host: canvasHost,
+        host: agentHost,
         titleFor: (id) => store.index.titleFor(id),
         lineage: stores.lineage,
         worktrees: git.worktrees,

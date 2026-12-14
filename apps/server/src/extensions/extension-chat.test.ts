@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { ManualClock } from '@adecore/agents/testing';
 import { EXTENSION_API_VERSION, type ProjectContent } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { markDrawnChat } from '../projects/drawn-chat.ts';
 import { projectOverlays } from '../projects/overlays.ts';
 import { projectLinks } from '../projects/project-file-test-helpers.ts';
@@ -66,7 +66,7 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true });
 });
 
-async function extensionOn(host: CanvasHost): Promise<ExtensionHost> {
+async function extensionOn(host: AgentHost): Promise<ExtensionHost> {
     const extensions = new ExtensionStore(join(root, 'home'));
     const starter = extensionChatStarter({
         host,
@@ -185,9 +185,9 @@ describe('an extension starts a chat', () => {
                 await work;
             };
             const { projects, starts } = daemon.host;
-            const gated: CanvasHost = {
+            const gated: AgentHost = {
                 ...daemon.host,
-                projects: withMethod(projects, 'mutate', (id: string, apply: Parameters<CanvasHost['projects']['mutate']>[1]) =>
+                projects: withMethod(projects, 'mutate', (id: string, apply: Parameters<AgentHost['projects']['mutate']>[1]) =>
                     projects.mutate(id, async (content) => {
                         const mutation = await apply(content, { shared: [] });
                         const { landed, result } = mutation;
@@ -198,7 +198,7 @@ describe('an extension starts a chat', () => {
                             : { ...mutation, landed: () => during(node, Promise.resolve()).then(landed) };
                     })
                 ),
-                starts: withMethod(starts, 'holdPrompt', (...args: Parameters<CanvasHost['starts']['holdPrompt']>) =>
+                starts: withMethod(starts, 'holdPrompt', (...args: Parameters<AgentHost['starts']['holdPrompt']>) =>
                     step === 'the prompt hold' ? during(args[1], starts.holdPrompt(...args)) : starts.holdPrompt(...args)
                 )
             };
@@ -250,17 +250,17 @@ describe('an extension starts a chat', () => {
         const held = new Promise<void>((resolve) => (release = resolve));
         let nodeId = '';
         const { projects, lineage } = daemon.host;
-        const gated: CanvasHost = {
+        const gated: AgentHost = {
             ...daemon.host,
             // Once the node is written, the next change of the project is the one that takes it away again.
-            projects: withMethod(projects, 'mutate', async (id: string, apply: Parameters<CanvasHost['projects']['mutate']>[1]) => {
+            projects: withMethod(projects, 'mutate', async (id: string, apply: Parameters<AgentHost['projects']['mutate']>[1]) => {
                 if (nodeId !== '') {
                     await beforeRollback(nodeId);
                 }
 
                 return projects.mutate(id, apply);
             }),
-            lineage: withMethod(lineage, 'put', async (record: Parameters<CanvasHost['lineage']['put']>[0]) => {
+            lineage: withMethod(lineage, 'put', async (record: Parameters<AgentHost['lineage']['put']>[0]) => {
                 nodeId = record.nodeId;
                 reached();
                 await held;

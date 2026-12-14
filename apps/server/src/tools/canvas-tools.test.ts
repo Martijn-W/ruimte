@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, realpath, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { withViewAsNode, type ProjectCanvasView } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { projectReach, SETTING_LINE } from '../agent-calls/reach.ts';
 import { NEW_NODE } from '../canvas/nodes.ts';
 import { projectOverlays } from '../projects/overlays.ts';
@@ -237,7 +237,7 @@ describe('worktree', () => {
                     : view
             )
         });
-        const listing: CanvasHost = {
+        const listing: AgentHost = {
             ...fx.host(),
             worktrees: {
                 list: async () => [{ path: lexer, branch: 'lexer' }],
@@ -471,7 +471,7 @@ describe('reaching another open project', () => {
         fx.store.letGo('client-1', otherId);
     });
 
-    function reaching(): CanvasHost {
+    function reaching(): AgentHost {
         return {
             ...fx.host(),
             reach: projectReach(fx.store, () => reachOn)
@@ -645,7 +645,7 @@ describe('reaching another open project', () => {
         await mkdir(fx.store.scratchFolder, { recursive: true });
         await symlink(join(fx.root, 'home'), join(fx.root, 'home-link'));
         await symlink(join(fx.root, 'repo'), join(fx.root, 'repo-link'));
-        const through: CanvasHost = {
+        const through: AgentHost = {
             ...fx.host(),
             reach: projectReach(
                 fx.store,

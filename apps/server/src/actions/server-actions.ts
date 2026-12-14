@@ -14,7 +14,7 @@ interface ActionSource {
 /*
  * What the daemon itself carries out, on the project file rather than on a client's stores. A client
  * has its own handlers for the same actions; an agent's tool call lands here. The wiring makes one
- * from the agent features and the `CanvasHost` carries it, so no module reaches the registry by importing it.
+ * from the agent features and the `AgentHost` carries it, so no module reaches the registry by importing it.
  */
 export function createServerActions(sources: readonly ActionSource[]): ServerActions {
     return new ActionRegistry<ServerActionContext>(Object.assign({}, ...sources.map((source) => source.actions ?? {})), {

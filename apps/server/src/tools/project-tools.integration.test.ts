@@ -2,16 +2,16 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { initRepo } from '../git/test-repo.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 
-async function call(host: CanvasHost): Promise<string[]> {
+async function call(host: AgentHost): Promise<string[]> {
     return (await toolAnswer('project_ignored', {}, toolCall('chat-1', host))).lines;
 }
 
-function hostIn(folder: string): CanvasHost {
-    return { projects: { locate: (id: string) => ({ projectId: 'p', folder, canvasId: 'c', id }) } } as unknown as CanvasHost;
+function hostIn(folder: string): AgentHost {
+    return { projects: { locate: (id: string) => ({ projectId: 'p', folder, canvasId: 'c', id }) } } as unknown as AgentHost;
 }
 
 describe('project_ignored', () => {

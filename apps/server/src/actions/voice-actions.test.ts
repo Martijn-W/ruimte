@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { ActionOutput } from '@ruimte/actions';
 import type { AgentInfo, ChatInfo, ChatItem, ProjectContent } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 import { serverActionCall, voiceActionCall, type VoiceCaller, type VoiceFollowHost } from './context.ts';
 import { serverActions } from './server-actions-test-helpers.ts';
@@ -67,7 +67,7 @@ function item(id: string, kind: 'user' | 'assistant', text: string, extra: Recor
     } as ChatItem;
 }
 
-function host(): CanvasHost {
+function host(): AgentHost {
     return {
         projects: {
             locate: (id: string) => (places.has(id) ? { ...PLACE, projectId: places.get(id)! } : null),
@@ -77,7 +77,7 @@ function host(): CanvasHost {
                 return CONTENT;
             },
             revision: async () => 7
-        } as Partial<CanvasHost['projects']> as CanvasHost['projects'],
+        } as Partial<AgentHost['projects']> as AgentHost['projects'],
         chatThreads: { items: async (chatId) => loaded.get(chatId) ?? stored.get(chatId) ?? null, info: async (chatId) => infos.get(chatId) ?? null },
         terminals: { agentOf: (sessionId) => terminals.get(sessionId) },
         chatPrompts: {
@@ -93,7 +93,7 @@ function host(): CanvasHost {
                 cleared.push(chatId);
             }
         }
-    } as Partial<CanvasHost> as CanvasHost;
+    } as Partial<AgentHost> as AgentHost;
 }
 
 beforeEach(() => {

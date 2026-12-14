@@ -1,5 +1,5 @@
 import type { ServerActions } from '../actions/server-actions.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { ConnectedClients } from '../clients/connected-clients.ts';
 import type { ComputerUse } from '../computer/computer-use.ts';
 import type { SettingPorts } from '../machine-settings.ts';
@@ -62,7 +62,7 @@ export interface DaemonBundles {
     settingPorts: SettingPorts;
     clients: ClientsBundle;
     actions: ServerActions;
-    canvasHost: CanvasHost;
+    agentHost: AgentHost;
     extensions: ExtensionsBundle;
     connected: ConnectedClients;
     tunnels: TunnelsBundle;

@@ -1,7 +1,7 @@
 import type { ChatCore } from '@adecore/agents/chat';
 import type { AgentInfo, ChatDelivery, ChatInfo, ChatItem } from '@ruimte/contracts';
 import { voiceActions } from '../actions/voice-actions.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { SessionManager } from '../sessions/manager.ts';
 import { defineAgentFeature } from './feature.ts';
 
@@ -25,7 +25,7 @@ interface TerminalAgentHost {
 }
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The thread of a chat, loaded or only on disk, for a reader that does not attach and wakes nothing; absent on a host without chats. */
         chatThreads?: ChatThreadHost;
         /* What a terminal agent does, which Voice reads where a window would read its status. */
@@ -36,7 +36,7 @@ declare module '../agent-calls/host.ts' {
 }
 
 /* How a tool reads and prompts chats and asks which agent a terminal runs. */
-function chatAccess(chats: ChatCore, sessions: SessionManager): Pick<CanvasHost, 'chatThreads' | 'chatPrompts' | 'terminals'> {
+function chatAccess(chats: ChatCore, sessions: SessionManager): Pick<AgentHost, 'chatThreads' | 'chatPrompts' | 'terminals'> {
     return {
         // A chat nobody opened since a restart is read from its record, which starts no CLI.
         chatThreads: {

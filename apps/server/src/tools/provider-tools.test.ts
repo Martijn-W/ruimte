@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { CliVersion, RegistryAgent, UsageLimitsSnapshot } from '@ruimte/contracts';
-import type { CanvasHost, NodeAccount } from '../agent-calls/host.ts';
+import type { AgentHost, NodeAccount } from '../agent-calls/host.ts';
 import { providerToolkit } from './provider-tools.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 
@@ -78,7 +78,7 @@ const LIMITS: UsageLimitsSnapshot = {
 };
 
 let refreshed: boolean[];
-let host: CanvasHost;
+let host: AgentHost;
 let accounts: Map<string, NodeAccount>;
 
 beforeEach(() => {
@@ -100,7 +100,7 @@ beforeEach(() => {
                 return VERSIONS;
             }
         }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 });
 
 async function info(input: Record<string, unknown>): Promise<string[]> {

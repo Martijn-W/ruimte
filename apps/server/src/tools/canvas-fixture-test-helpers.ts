@@ -19,7 +19,7 @@ import {
     type RuntimeMode,
     type Worktree
 } from '@ruimte/contracts';
-import type { AgentStart, CanvasHost, NoticeDelivery } from '../agent-calls/host.ts';
+import type { AgentStart, AgentHost, NoticeDelivery } from '../agent-calls/host.ts';
 import { StartClaims } from '../agent-calls/start-claims.ts';
 import { ArtifactError } from '../artifacts/artifact-names.ts';
 import { ManualTimers } from '../computer/computer-test-helpers.ts';
@@ -38,7 +38,7 @@ import { ProjectStore } from '../projects/project-store.ts';
 import { resolveReference, resolveReferences, type Reference } from '../projects/references.ts';
 import { ProviderRegistry } from '../providers/registry.ts';
 import type { SessionEvent } from '../wire.ts';
-import { composeHost, type HostSource } from '../wiring/canvas-host.ts';
+import { composeHost, type HostSource } from '../wiring/agent-host.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 
 /* What a test turns between the fakes and the machine, fresh for every fixture. */
@@ -280,7 +280,7 @@ export class CanvasFixture {
     }
 
     /* The host of the tools over these fakes; a new one for every call, so it reads the knobs as they stand then. */
-    host(): CanvasHost {
+    host(): AgentHost {
         return composeHost(PARTS, this);
     }
 
@@ -356,12 +356,7 @@ export class CanvasFixture {
     }
 
     /* A tool the holder of `token` calls with JSON input, with the status the answer would have had over HTTP. */
-    async invoke(
-        tool: string,
-        input: Record<string, unknown>,
-        token = 'term',
-        through: CanvasHost = this.host()
-    ): Promise<{ status: number; lines: string[] }> {
+    async invoke(tool: string, input: Record<string, unknown>, token = 'term', through: AgentHost = this.host()): Promise<{ status: number; lines: string[] }> {
         const caller = TOKENS[token];
 
         if (caller === undefined) {
@@ -582,11 +577,11 @@ const PARTS: readonly HostSource<CanvasFixture>[] = [
         host: (fixture) => ({
             artifacts: {
                 read: (asking: string, query: { artifactId: string; versionId?: string }) => fixture.readOutput(asking, query)
-            } as unknown as NonNullable<CanvasHost['artifacts']>
+            } as unknown as NonNullable<AgentHost['artifacts']>
         })
     },
     {
         name: 'routine',
-        host: (fixture) => ({ routines: { list: (asking: string) => fixture.listRoutines(asking) } as unknown as NonNullable<CanvasHost['routines']> })
+        host: (fixture) => ({ routines: { list: (asking: string) => fixture.listRoutines(asking) } as unknown as NonNullable<AgentHost['routines']> })
     }
 ];

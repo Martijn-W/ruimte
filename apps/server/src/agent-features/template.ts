@@ -4,7 +4,7 @@ import { templateToolkit } from '../tools/template-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The editor templates an agent lists and adds to; absent on a host that keeps none. */
         templates?: Pick<TemplateStore, 'listForAgent' | 'addByAgent' | 'checkAgentAdd'>;
     }

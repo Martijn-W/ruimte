@@ -1,6 +1,6 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { isCanvasView } from '@ruimte/contracts';
-import { field, type CanvasHost } from './host.ts';
+import { field, type AgentHost } from './host.ts';
 import { checkCwd } from './project-paths.ts';
 
 interface RemoteTarget {
@@ -9,7 +9,7 @@ interface RemoteTarget {
     remoteProjectId: string;
 }
 
-function machineLines(machines: ReturnType<NonNullable<CanvasHost['remote']>['machines']>): string[] {
+function machineLines(machines: ReturnType<NonNullable<AgentHost['remote']>['machines']>): string[] {
     return machines.length === 0
         ? ['note\tNo machine is linked to this project; a person links one from a node menu']
         : machines.map((machine) => `machine\t${machine.machineId}\t${field(machine.label)}\t${machine.ready ? 'ready' : 'not connected'}`);
@@ -20,7 +20,7 @@ function machineLines(machines: ReturnType<NonNullable<CanvasHost['remote']>['ma
  * that this machine can work in (a person linked the two machines) is one, so an agent never reaches
  * a machine nobody opened to it.
  */
-export function resolveMachine(host: Pick<CanvasHost, 'remote'>, projectId: string, name: string): RemoteTarget {
+export function resolveMachine(host: Pick<AgentHost, 'remote'>, projectId: string, name: string): RemoteTarget {
     const machines = host.remote?.machines(projectId) ?? [];
     const byLabel = machines.filter((machine) => machine.label.toLowerCase() === name.toLowerCase());
     const found = machines.find((machine) => machine.machineId === name) ?? (byLabel.length === 1 ? byLabel[0] : undefined);
@@ -79,7 +79,7 @@ export function refuseRemoteStart(input: RemoteStartInput): void {
 
 /* The checkout a worktree on another machine is made from: the folder the caller works in, else the project's. */
 export async function sourceCheckout(
-    host: Pick<CanvasHost, 'projects' | 'checkouts'>,
+    host: Pick<AgentHost, 'projects' | 'checkouts'>,
     place: { folder: string; projectId: string },
     caller: string
 ): Promise<string> {

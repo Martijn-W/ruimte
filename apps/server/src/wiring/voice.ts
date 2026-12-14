@@ -1,6 +1,6 @@
 import type { ChatCore } from '@adecore/agents/chat';
 import type { ServerActions } from '../actions/server-actions.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { ServerConfig } from '../config.ts';
 import type { ProjectStore } from '../projects/project-store.ts';
 import { SYSTEM_CLOCK } from '../voice/clock.ts';
@@ -20,18 +20,18 @@ interface VoiceInput {
     projects: Pick<ProjectStore, 'hold' | 'letGo' | 'index' | 'subscribe' | 'list'>;
     /* This machine, the only one whose projects Voice works in. */
     machine: { id: string; label: string };
-    canvasHost: CanvasHost;
+    agentHost: AgentHost;
     actions: ServerActions;
     chats: Pick<ChatCore, 'observe' | 'get'>;
     live: OpenAiLive;
 }
 
 /*
- * Voice run by the daemon for a phone, after the canvas host and push: a session runs its tools through the
+ * Voice run by the daemon for a phone, after the agent host and push: a session runs its tools through the
  * same registry and host the agents' tools reach.
  */
 export function wireVoice(input: VoiceInput): VoiceBundle {
-    const { config, projects, canvasHost, chats } = input;
+    const { config, projects, agentHost, chats } = input;
     const keys = new VoiceKeyStore(config.home);
     const preferences = new VoicePreferencesStore(config.home);
     const listening = new Map<string, () => void>();
@@ -61,7 +61,7 @@ export function wireVoice(input: VoiceInput): VoiceBundle {
             }
         },
         runner: input.actions,
-        host: canvasHost,
+        host: agentHost,
         chats: {
             observe: (sink) => chats.observe(sink),
             thread: (chatId) => {

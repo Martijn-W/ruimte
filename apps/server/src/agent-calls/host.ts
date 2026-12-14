@@ -34,7 +34,7 @@ export interface NoticeDelivery {
  * stands on; each agent feature adds the ones it needs by declaring them on this interface beside its
  * descriptor (`src/agent-features`), and builds them in the same file.
  */
-export interface CanvasHost {
+export interface AgentHost {
     projects: ProjectHost;
     hiddenAgents?: HiddenAgentStore;
     /* What a retried `agent_start` with the same `request_id` answers with; absent, a request id is ignored. */
@@ -149,7 +149,7 @@ export interface AgentStart {
 export interface AgentCall {
     /* The session or chat id the bearer token speaks for. */
     caller: string;
-    host: CanvasHost;
+    host: AgentHost;
     /* The other project the field `project` named, as `runTool` checked it; absent, the call works in the caller's own. */
     reached?: IndexedPlace;
     /* The rev of the project file the caller read before it decided on this write. */
@@ -158,7 +158,7 @@ export interface AgentCall {
     external?: ExternalCaller;
 }
 
-export function snoozedAt(host: Pick<CanvasHost, 'snoozes'>, nodeId: string): string | null {
+export function snoozedAt(host: Pick<AgentHost, 'snoozes'>, nodeId: string): string | null {
     const until = host.snoozes?.until(nodeId) ?? null;
     return until === null ? null : new Date(until).toISOString();
 }

@@ -8,7 +8,7 @@ import {
 } from '@adecore/agents/context';
 import { z } from 'zod';
 import type { ServerActions } from '../actions/server-actions.ts';
-import type { AgentCall, CanvasHost } from '../agent-calls/host.ts';
+import type { AgentCall, AgentHost } from '../agent-calls/host.ts';
 import { reachedPlace } from '../agent-calls/reach.ts';
 import type { AgentFiles } from '../agent-files/files.ts';
 import type { ArtifactUploads } from '../agent-files/uploads.ts';
@@ -54,11 +54,11 @@ export interface Tool<Input extends z.ZodObject = z.ZodObject> extends CoreTool<
 export interface GuideTopic {
     name: string;
     /* A topic whose lines change while the daemon runs, such as the models a catalog has now, reads them from the host at each call. */
-    lines: readonly string[] | ((host: CanvasHost) => readonly string[]);
+    lines: readonly string[] | ((host: AgentHost) => readonly string[]);
 }
 
 /* The lines a topic prints for a caller on this host. */
-export function guideLines(topic: GuideTopic, host: CanvasHost): readonly string[] {
+export function guideLines(topic: GuideTopic, host: AgentHost): readonly string[] {
     return typeof topic.lines === 'function' ? topic.lines(host) : topic.lines;
 }
 

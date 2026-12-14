@@ -14,7 +14,7 @@ interface ProposalHost {
 }
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The cards in which an agent in Chats suggests a project; absent on a host that keeps none. */
         proposals?: ProposalHost;
     }

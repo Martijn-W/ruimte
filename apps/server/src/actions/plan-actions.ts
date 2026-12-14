@@ -2,7 +2,7 @@ import { ToolRefusal } from '@adecore/agents/context';
 import { parsePlanDraft, parsePlanMarkdown, progressText, type PlanApplied, type PlanRefusal } from '@adecore/plan';
 import type { ActionActor, ActionHandlers, ActionName } from '@ruimte/actions';
 import type { Plan, PlanActor, PlanOp } from '@ruimte/contracts';
-import { field, orNote, type CanvasHost } from '../agent-calls/host.ts';
+import { field, orNote, type AgentHost } from '../agent-calls/host.ts';
 import { callerKind } from '../agent-calls/tasks.ts';
 import { youAre, type ServerActionContext } from './context.ts';
 import { parseJson } from './json-input.ts';
@@ -29,7 +29,7 @@ function plansOrNote(plans: readonly Plan[]): string[] {
     return orNote(plans.map(planRow), 'This chat has no plan; plan_new makes one');
 }
 
-async function refused(host: CanvasHost, chatId: string, refusal: PlanRefusal): Promise<ToolRefusal> {
+async function refused(host: AgentHost, chatId: string, refusal: PlanRefusal): Promise<ToolRefusal> {
     switch (refusal.code) {
         case 'plan-not-found':
             return new ToolRefusal(refusal.code, refusal.message, plansOrNote(await host.plans.read(chatId)));

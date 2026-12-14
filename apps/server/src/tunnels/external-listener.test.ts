@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { catalog } from '../mcp/catalog-test-helpers.ts';
 import { externalCallerOf, handleExternalMcpRequest } from '../mcp/external-route.ts';
 import { ClientMetadataError } from './client-metadata.ts';
@@ -18,7 +18,7 @@ const host = {
         open: async () => [{ projectId: 'p1', name: 'repo', folder: '/nowhere/repo' }],
         recent: async () => []
     }
-} as unknown as CanvasHost;
+} as unknown as AgentHost;
 
 function setup(): {
     handle: (path: string, init?: RequestInit) => Promise<Response>;

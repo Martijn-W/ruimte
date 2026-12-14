@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionCall } from '@ruimte/actions';
 import type { ExternalCaller } from '../agent-calls/external-caller.ts';
-import { type CanvasHost, type ProjectHost, type AgentCall } from '../agent-calls/host.ts';
+import { type AgentHost, type ProjectHost, type AgentCall } from '../agent-calls/host.ts';
 import { callerKind } from '../agent-calls/tasks.ts';
 import { extensionOpener, voiceOpener } from '../opener.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
@@ -33,7 +33,7 @@ export interface VoiceFollowHost {
 }
 
 export interface ServerActionContext {
-    host: CanvasHost;
+    host: AgentHost;
     /* Where the caller stands, looked up by its id before the action runs: project, folder and canvas. */
     place: IndexedPlace;
     /*
@@ -96,7 +96,7 @@ export type VoiceActionContext = ServerActionContext & { voice: VoiceCaller };
 export type ServerActionCall = ActionCall<ServerActionContext>;
 
 /* A service of the host that a machine may not have, refused with `code` where it has none. */
-export function hostService<Key extends keyof CanvasHost>(context: ServerActionContext, key: Key, code: string, message: string): NonNullable<CanvasHost[Key]> {
+export function hostService<Key extends keyof AgentHost>(context: ServerActionContext, key: Key, code: string, message: string): NonNullable<AgentHost[Key]> {
     const service = context.host[key];
     if (!service) {
         throw new ToolRefusal(code, message);
@@ -126,7 +126,7 @@ export async function requireChatCaller(context: ServerActionContext, caller: st
  * The host an action writes through when the caller named a revision. Only the first write is held to
  * it, under the lock that write takes: every later one of the same action follows from the first.
  */
-function heldTo(host: CanvasHost, expected: number): CanvasHost {
+function heldTo(host: AgentHost, expected: number): AgentHost {
     let first = true;
     const { projects } = host;
     const held: ProjectHost = {
@@ -145,7 +145,7 @@ function heldTo(host: CanvasHost, expected: number): CanvasHost {
 }
 
 /* A caller no project places still reads what is linked into it; an action that needs a project refuses. */
-function contextOf(host: CanvasHost, place: IndexedPlace | null): ServerActionContext {
+function contextOf(host: AgentHost, place: IndexedPlace | null): ServerActionContext {
     if (place !== null) {
         return { host, place };
     }
@@ -162,7 +162,7 @@ function contextOf(host: CanvasHost, place: IndexedPlace | null): ServerActionCo
  * `origin` is the caller's own place when `place` is another project `project` reached.
  */
 export function serverActionCall(
-    host: CanvasHost,
+    host: AgentHost,
     place: IndexedPlace | null,
     caller: string,
     dryRun = false,
@@ -187,7 +187,7 @@ export function serverActionCall(
  * refuses a person refuses it too, and nothing mistakes it for a node. The place is the project its scope allows.
  */
 export function externalActionCall(
-    host: CanvasHost,
+    host: AgentHost,
     place: IndexedPlace,
     external: ExternalCaller,
     dryRun = false,
@@ -209,7 +209,7 @@ export function externalActionCall(
  * phone's screen or else the project's first, so an action lands where an agent of that canvas would.
  * Without a current project, an action that needs one refuses and says how to pick one.
  */
-export function voiceActionCall(host: CanvasHost, place: IndexedPlace | null, voice: VoiceCaller): ActionCall<VoiceActionContext> {
+export function voiceActionCall(host: AgentHost, place: IndexedPlace | null, voice: VoiceCaller): ActionCall<VoiceActionContext> {
     const actor = { kind: 'voice' as const, id: voiceOpener(voice.sessionId) };
     if (place !== null) {
         return { actor, context: { host, place, voice } };
@@ -230,7 +230,7 @@ export function voiceActionCall(host: CanvasHost, place: IndexedPlace | null, vo
  * The call of an extension whose manifest names the permission. Its place is the project the request came from, with the
  * canvas it names or none, and its actor id is the extension's opener, apart from every node id.
  */
-export function extensionActionCall(host: CanvasHost, place: IndexedPlace, extensionId: string): ServerActionCall {
+export function extensionActionCall(host: AgentHost, place: IndexedPlace, extensionId: string): ServerActionCall {
     return { actor: { kind: 'extension', id: extensionOpener(extensionId) }, context: { host, place, extension: true } };
 }
 

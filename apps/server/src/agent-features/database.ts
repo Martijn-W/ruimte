@@ -4,7 +4,7 @@ import { databaseToolkit } from '../tools/database-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The databases of the caller's project as an agent may reach them; absent on a host without them. */
         databases?: DatabaseAgentHost;
     }

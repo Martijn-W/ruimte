@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { join } from 'node:path';
 import type { ServerFrame } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { connectionHostOf } from '../connection-test-helpers.ts';
 import { connectionOpener } from '../connection.ts';
 import { Dispatcher } from '../dispatcher.ts';
@@ -103,7 +103,7 @@ describe('the voice requests', () => {
             config: { home },
             projects: { hold: () => undefined, letGo: () => undefined, index: { folderOf: () => null, viewsOf: () => null } } as never,
             machine: { id: 'machine-1', label: 'Studio' },
-            canvasHost: {} as CanvasHost,
+            agentHost: {} as AgentHost,
             actions: serverActions,
             chats: { observe: () => () => undefined, get: () => undefined },
             live: openAiLive()
@@ -158,7 +158,7 @@ describe('the voice requests', () => {
                 config: { home: root },
                 projects: { hold: () => undefined, letGo: () => undefined, index: { folderOf: () => null, viewsOf: () => null } } as never,
                 machine: { id: 'machine-1', label: 'Studio' },
-                canvasHost: {} as CanvasHost,
+                agentHost: {} as AgentHost,
                 actions: serverActions,
                 chats: { observe: () => () => undefined, get: () => undefined },
                 live: openAiLive()

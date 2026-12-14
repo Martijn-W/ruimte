@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { ANSWER_WAKES_NOTE, type CanvasHost } from '../agent-calls/host.ts';
+import { ANSWER_WAKES_NOTE, type AgentHost } from '../agent-calls/host.ts';
 import type { ProposalAnswer, ProposalAsk } from '../projects/project-proposals.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 
 let asks: ProposalAsk[];
 let answer: ProposalAnswer;
-let host: CanvasHost;
+let host: AgentHost;
 
 beforeEach(() => {
     asks = [];
@@ -23,7 +23,7 @@ beforeEach(() => {
                 return answer;
             }
         }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 });
 
 async function call(name: string, input: Record<string, unknown>, caller = 'chat-1'): Promise<string[]> {

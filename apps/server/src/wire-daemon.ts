@@ -12,12 +12,12 @@ import { countUsages } from './stats/usage-stats.ts';
 import { noteActivity } from './telemetry/activity.ts';
 import { noteMoment, recordRequestDuration, type Launcher } from './telemetry/reporter.ts';
 import { COMPILED as compiled } from './version.ts';
+import { wireAgentHost } from './wiring/agent-host.ts';
 import { wireAgentWork } from './wiring/agent-work.ts';
 import { loadAgentStores, wireAgents } from './wiring/agents.ts';
 import { daemonAreas } from './wiring/areas.ts';
 import { wireArtifacts } from './wiring/artifacts.ts';
 import type { DaemonBundles } from './wiring/bundles.ts';
-import { wireCanvasHost } from './wiring/canvas-host.ts';
 import { chatMover } from './wiring/chat-move.ts';
 import { wireClients } from './wiring/clients.ts';
 import { wireDatabases } from './wiring/databases.ts';
@@ -129,9 +129,9 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
         })
     );
     const maintenance = provide('maintenance', wireMaintenance(home, processes, later));
-    const canvasHost = provide(
-        'canvasHost',
-        wireCanvasHost(AGENT_FEATURES, {
+    const agentHost = provide(
+        'agentHost',
+        wireAgentHost(AGENT_FEATURES, {
             extensions: extensions.host,
             identity,
             stores,
@@ -157,7 +157,7 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
         'tunnels',
         await wireTunnels({
             config,
-            canvasHost,
+            agentHost,
             agents,
             projects,
             processes,
@@ -184,7 +184,7 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
     processes.processes.observeAlerts((alerts) => push.processAlerts(alerts));
     const voice = provide(
         'voice',
-        wireVoice({ config, projects: projects.store, machine: identity, canvasHost, actions: later.actions(), chats, live: seams.voiceLive })
+        wireVoice({ config, projects: projects.store, machine: identity, agentHost, actions: later.actions(), chats, live: seams.voiceLive })
     );
     const power = provide('power', wirePower(home, identity, agents, seams.power));
     sessions.observe((event) => computer.observe(event));
@@ -268,7 +268,7 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
             network,
             settingPorts,
             actions: later.actions(),
-            canvasHost,
+            agentHost,
             extensions,
             connected,
             tunnels
@@ -341,7 +341,7 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
         settingPorts,
         clients,
         actions: later.actions(),
-        canvasHost,
+        agentHost,
         extensions,
         connected,
         tunnels
@@ -386,7 +386,7 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
                 power,
                 network,
                 clients,
-                canvasHost,
+                agentHost,
                 actions: later.actions(),
                 tools: catalog,
                 voice,

@@ -4,7 +4,7 @@ import { DrawingEditSchema, type DrawingEditMint } from '@adecore/drawing';
 import type { ActionHandlers, ActionName } from '@ruimte/actions';
 import { isCanvasView, isDrawingView, type ProjectContent, type ProjectDrawingView } from '@ruimte/contracts';
 import type { z } from 'zod';
-import { field, orNote, type CanvasHost } from '../agent-calls/host.ts';
+import { field, orNote, type AgentHost } from '../agent-calls/host.ts';
 import { DrawingError } from '../projects/drawing-store.ts';
 import { hostService, type ServerActionContext } from './context.ts';
 import { MAX_PROBLEMS, parseJson, pathOf, problemsRefusal } from './json-input.ts';
@@ -31,7 +31,7 @@ function drawingOf(content: ProjectContent, id: string): ProjectDrawingView | nu
  * Whether the caller may write in a drawing: one a person pointed it at with `#`, one a line joins it
  * to, or one it made itself. A `#` to the canvas a drawing node stands on is not one.
  */
-function mayDraw(host: CanvasHost, caller: string, view: ProjectDrawingView): boolean {
+function mayDraw(host: AgentHost, caller: string, view: ProjectDrawingView): boolean {
     const pointed = (host.context?.referenced?.(caller) ?? []).some(
         (reference) => reference.kind === 'drawing' && reference.sources.some((source) => source.id === view.id)
     );
@@ -40,7 +40,7 @@ function mayDraw(host: CanvasHost, caller: string, view: ProjectDrawingView): bo
 }
 
 /* What a refusal may offer instead: only the drawings this same call would write in. */
-function drawableLines(host: CanvasHost, caller: string, content: ProjectContent): string[] {
+function drawableLines(host: AgentHost, caller: string, content: ProjectContent): string[] {
     return orNote(
         content.views
             .filter(isDrawingView)

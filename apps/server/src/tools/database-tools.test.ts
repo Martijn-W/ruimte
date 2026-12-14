@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { DatabaseConnection, ProjectContent, RuntimeMode } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { DatabaseAccessStore } from '../database/agent-access.ts';
 import { AgentDatabases, connectionTarget } from '../database/agent-databases.ts';
 import { DatabasePasswords } from '../database/agent-passwords.ts';
@@ -70,7 +70,7 @@ let mode: RuntimeMode;
 let visualsOn: boolean;
 let published: { title: string; html: string }[];
 let script: (method: string, params: Record<string, unknown>) => FakeAnswer;
-let host: CanvasHost;
+let host: AgentHost;
 
 const CONTENT: ProjectContent = {
     name: 'repo',
@@ -138,7 +138,7 @@ beforeEach(async () => {
             list: async () => [],
             remove: async () => []
         }
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 });
 
 afterEach(async () => {

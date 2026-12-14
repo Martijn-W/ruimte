@@ -2,7 +2,7 @@ import { ToolRefusal } from '@adecore/agents/context';
 import { isWithin } from '@adecore/utils/path';
 import { worktreeDiffOutput, type ActionHandlers } from '@ruimte/actions';
 import { designNodeChats, isCanvasView, isChatNode, type MergeHook, type ProjectContent, type Worktree } from '@ruimte/contracts';
-import { field, orNote, type CanvasHost } from '../agent-calls/host.ts';
+import { field, orNote, type AgentHost } from '../agent-calls/host.ts';
 import { GitError } from '../git/run.ts';
 import type { WorktreeHost } from '../git/worktree-host.ts';
 import { hostService, requireChatCaller, type ServerActionContext } from './context.ts';
@@ -74,7 +74,7 @@ function hookLines(hooks: readonly MergeHook[]): string[] {
 }
 
 // Only the caller's own child: a grandchild's worktree is its own parent's to merge, as a grandchild is its parent's to read.
-function openedBy(host: CanvasHost, caller: string, nodeId: string): boolean {
+function openedBy(host: AgentHost, caller: string, nodeId: string): boolean {
     return host.lineage.madeBy(nodeId) === caller;
 }
 

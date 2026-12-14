@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { ActionResult } from '@ruimte/actions';
 import { serverActionCall } from '../actions/context.ts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import { type CanvasHost } from '../agent-calls/host.ts';
+import { type AgentHost } from '../agent-calls/host.ts';
 import { projectReach, reachedPlace } from '../agent-calls/reach.ts';
 import { canvasFixture, type CanvasFixture } from './canvas-fixture-test-helpers.ts';
 
@@ -19,7 +19,7 @@ afterEach(async () => {
 });
 
 describe('reading what a # points at in another form', () => {
-    async function read(caller: string, input: { sourceId: string; form?: 'elements' | 'image' | null }, hostValue: CanvasHost = fx.host()) {
+    async function read(caller: string, input: { sourceId: string; form?: 'elements' | 'image' | null }, hostValue: AgentHost = fx.host()) {
         return serverActions.execute(
             'context.read',
             { tail: null, subagent: null, viewId: null, ...input },
@@ -103,7 +103,7 @@ describe('reading what a # points at in another form', () => {
         await fx.pointAt('term-1', ['sketch-1']);
         expect(textOf(await read('term-1', { sourceId: 'sketch-1', form: 'image' }))).toBe('failed visual-needs-chat');
         const previews: { chatId: string; width: number; html: string }[] = [];
-        const drawing: CanvasHost = {
+        const drawing: AgentHost = {
             ...fx.host(),
             visuals: {
                 enabled: () => false,
@@ -155,7 +155,7 @@ describe('reaching another open project', () => {
         fx.store.letGo('client-1', otherId);
     });
 
-    function reaching(): CanvasHost {
+    function reaching(): AgentHost {
         return {
             ...fx.host(),
             reach: projectReach(fx.store, () => reachOn)
@@ -163,7 +163,7 @@ describe('reaching another open project', () => {
     }
 
     test('read project reads any node of the other project without a line, and nothing outside it', async () => {
-        const reader: CanvasHost = {
+        const reader: AgentHost = {
             ...reaching(),
             context: {
                 ...fx.host().context!,

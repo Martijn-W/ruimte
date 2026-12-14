@@ -4,7 +4,7 @@ import { languageToolkit } from '../tools/language-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The project's running language servers as an agent may ask them; absent on a host without them. */
         language?: LanguageAgentHost;
     }

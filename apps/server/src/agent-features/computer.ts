@@ -4,7 +4,7 @@ import { computerToolkit } from '../tools/computer-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* Operating the apps of this machine through its helper; absent on a host without one. */
         computer?: ComputerHost;
     }

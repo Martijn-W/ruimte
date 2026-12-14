@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { EXTERNAL_TIERS, type ExternalTier } from '@ruimte/contracts';
 import { externalActorId, type ExternalCaller } from '../agent-calls/external-caller.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { approvalTools, type ApprovalPorts } from '../tools/approval-tools.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import { listed, type InputSchema, type Tool } from './catalog.ts';
@@ -22,7 +22,7 @@ const FIXTURE_PATH = join(import.meta.dir, 'external-tool-list.fixture.json');
 const BUDGET_PATH = join(import.meta.dir, 'external-context-budget.json');
 
 // Computer use is on and every tier's tools show; the approval tools come with the box.
-const host = { computer: { enabled: true } } as unknown as CanvasHost;
+const host = { computer: { enabled: true } } as unknown as AgentHost;
 const unusedPorts = {} as ApprovalPorts;
 
 function caller(tier: ExternalTier, approvals: boolean): ExternalCaller {

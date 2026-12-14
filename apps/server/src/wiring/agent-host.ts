@@ -1,4 +1,4 @@
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { EndpointIdentity } from '../endpoint-id.ts';
 import type { ProjectStore } from '../projects/project-store.ts';
 import type { PushService } from '../push/service.ts';
@@ -19,7 +19,7 @@ import type { TemplatesBundle } from './templates.ts';
 import type { TunnelsBundle } from './tunnels.ts';
 import type { UsageBundle } from './usage.ts';
 
-interface CanvasHostInput {
+interface AgentHostInput {
     identity: EndpointIdentity;
     stores: AgentStores;
     providers: ProvidersBundle;
@@ -31,7 +31,7 @@ interface CanvasHostInput {
     git: GitBundle;
     devices: DevicesBundle;
     databases: DatabasesBundle;
-    extensions: NonNullable<CanvasHost['extensions']>;
+    extensions: NonNullable<AgentHost['extensions']>;
     remote: RemoteBundle;
     usage: UsageBundle;
     artifacts: ArtifactsBundle;
@@ -45,7 +45,7 @@ interface CanvasHostInput {
 }
 
 /* What the part builders of the agent features read: the bundles, and the two things most of them need from them. */
-export interface CanvasHostDeps extends CanvasHostInput {
+export interface AgentHostDeps extends AgentHostInput {
     store: ProjectStore;
     enqueue: AgentsBundle['outboxLink']['enqueue'];
 }
@@ -53,15 +53,15 @@ export interface CanvasHostDeps extends CanvasHostInput {
 /* The part of a feature this module reads: how it builds its fields of the host from `Deps`. */
 export interface HostSource<Deps> {
     readonly name: string;
-    readonly host?: (deps: Deps, whole: CanvasHost) => Partial<CanvasHost>;
+    readonly host?: (deps: Deps, whole: AgentHost) => Partial<AgentHost>;
 }
 
 /*
  * Puts the parts the sources build into one host. A field two sources both fill is a mistake, so it
  * throws. The daemon and the tests of the tools both build their host through it, from their own deps.
  */
-export function composeHost<Deps>(sources: readonly HostSource<Deps>[], deps: Deps): CanvasHost {
-    const whole = {} as CanvasHost;
+export function composeHost<Deps>(sources: readonly HostSource<Deps>[], deps: Deps): AgentHost {
+    const whole = {} as AgentHost;
 
     for (const source of sources) {
         const part = source.host?.(deps, whole) ?? {};
@@ -78,6 +78,6 @@ export function composeHost<Deps>(sources: readonly HostSource<Deps>[], deps: De
 }
 
 /* The services the agent tools reach the daemon through: the parts the agent features build. */
-export function wireCanvasHost(features: readonly HostSource<CanvasHostDeps>[], input: CanvasHostInput): CanvasHost {
+export function wireAgentHost(features: readonly HostSource<AgentHostDeps>[], input: AgentHostInput): AgentHost {
     return composeHost(features, { ...input, store: input.projects.store, enqueue: input.agents.outboxLink.enqueue.bind(input.agents.outboxLink) });
 }

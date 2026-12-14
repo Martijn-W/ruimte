@@ -22,7 +22,7 @@ export interface ExtensionsBundle {
     nodeText(extension: string, type: string, data: unknown): Promise<string | null>;
 }
 
-type ExtensionsLater = Later<Pick<DaemonBundles, 'agents' | 'providers' | 'projects' | 'databases' | 'artifacts' | 'language' | 'canvasHost' | 'actions'>>;
+type ExtensionsLater = Later<Pick<DaemonBundles, 'agents' | 'providers' | 'projects' | 'databases' | 'artifacts' | 'language' | 'agentHost' | 'actions'>>;
 
 /*
  * The extension host with everything it asks of the machine, built before the machine is up: each
@@ -51,7 +51,7 @@ export function wireExtensions(home: string, later: ExtensionsLater): Extensions
     };
     const startChat = (...args: Parameters<ReturnType<typeof extensionChatStarter>>) =>
         extensionChatStarter({
-            host: later.canvasHost(),
+            host: later.agentHost(),
             actions: later.actions(),
             folderOf: (projectId) => index().folderOf(projectId),
             projectOfFolder: (folder) => index().projectOfFolder(folder),
@@ -63,7 +63,7 @@ export function wireExtensions(home: string, later: ExtensionsLater): Extensions
         startChat: async (...args) => startChat(...args),
         runAction: async (id, projectId, action, input) => {
             const folder = folderOfProject(projectId);
-            const call = extensionActionCall(later.canvasHost(), { projectId, folder, canvasId: null }, id);
+            const call = extensionActionCall(later.agentHost(), { projectId, folder, canvasId: null }, id);
 
             return runMachineAction(
                 action,

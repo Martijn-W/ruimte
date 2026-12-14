@@ -3,7 +3,7 @@ import { modeField } from '@adecore/agents/providers';
 import { MAX_OPENED_PER_CALLER, MAX_PROMPT_LENGTH } from '@ruimte/actions';
 import { z } from 'zod';
 import { AGENT_KINDS, agentKindField, chatKinds } from '../agent-calls/agents.ts';
-import { MAX_TITLE_LENGTH, field, lengthOf, titleField, type CanvasHost } from '../agent-calls/host.ts';
+import { MAX_TITLE_LENGTH, field, lengthOf, titleField, type AgentHost } from '../agent-calls/host.ts';
 import { effortFlag, modelFlag, modelLines } from '../agent-calls/model.ts';
 import { idList } from '../canvas/nodes.ts';
 import { opensAsChat } from '../providers/table.ts';
@@ -72,7 +72,7 @@ const RolesSchema = z
  * each CLI's own list, so a model that came out after this build is named here as `agent_start` accepts it; the
  * table's shipped copy knows only what this build brought.
  */
-function chatModelLines(host: CanvasHost): string[] {
+function chatModelLines(host: AgentHost): string[] {
     return host.starts
         .offeredKinds()
         .map((kind) => host.starts.provider(kind))

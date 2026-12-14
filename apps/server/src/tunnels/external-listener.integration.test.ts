@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { catalog } from '../mcp/catalog-test-helpers.ts';
 import { externalCallerOf, handleExternalMcpRequest } from '../mcp/external-route.ts';
 import { ConsentBook } from './consent-book.ts';
@@ -19,7 +19,7 @@ interface Running {
     credentials: CredentialStore;
 }
 
-function start(host: Partial<CanvasHost> = {}): Running {
+function start(host: Partial<AgentHost> = {}): Running {
     let counter = 0;
     const random = (bytes: number): string => `${'r'.repeat(bytes)}${(counter += 1)}`;
     const credentials = new CredentialStore({ now: Date.now, random });
@@ -29,7 +29,7 @@ function start(host: Partial<CanvasHost> = {}): Running {
         consent: new ConsentBook({ now: Date.now, random, pick: (limit) => counter++ % limit, changed: () => undefined }),
         limiter: new FailureLimiter(Date.now),
         serve: (request, credential, client) =>
-            handleExternalMcpRequest(request, externalCallerOf(credential, client), { host: host as CanvasHost, actions: serverActions, tools: catalog() }),
+            handleExternalMcpRequest(request, externalCallerOf(credential, client), { host: host as AgentHost, actions: serverActions, tools: catalog() }),
         fetchMetadata: () => Promise.reject(new Error('no clients in this test')),
         now: Date.now,
         port: () => listener.port
@@ -90,7 +90,7 @@ describe('the listener', () => {
                     return [];
                 },
                 recent: async () => []
-            } as unknown as CanvasHost['reach']
+            } as unknown as AgentHost['reach']
         });
         const { secret } = await credentials.createBearer({ label: 'Bot' });
         const controller = new AbortController();

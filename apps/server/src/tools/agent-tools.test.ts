@@ -8,7 +8,7 @@ import { serverActionCall, voiceActionCall, type VoiceCaller } from '../actions/
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
 import { AGENT_KINDS } from '../agent-calls/agents.ts';
 import { MAX_AGENT_DEPTH, MAX_OPENED_PER_CALLER, MAX_TEAM_DEPTH } from '../agent-calls/depth.ts';
-import { MAX_TITLE_LENGTH, type CanvasHost } from '../agent-calls/host.ts';
+import { MAX_TITLE_LENGTH, type AgentHost } from '../agent-calls/host.ts';
 import { projectReach } from '../agent-calls/reach.ts';
 import { MAX_LINKS } from '../canvas/links.ts';
 import { NEW_NODE } from '../canvas/nodes.ts';
@@ -430,7 +430,7 @@ describe('agent.start from Voice', () => {
 
     function voiceCall(canvasId: string | null = 'main', untrusted = false) {
         const place = { projectId: fx.projectId, folder: fx.folder, canvasId };
-        const withUntrusted: CanvasHost = {
+        const withUntrusted: AgentHost = {
             ...fx.host(),
             untrusted: { node: () => false, inFolder: (path) => untrusted && path === fx.folder, fromPeer: () => false }
         };
@@ -908,7 +908,7 @@ describe('reaching another open project', () => {
         fx.store.letGo('client-1', otherId);
     });
 
-    function reaching(): CanvasHost {
+    function reaching(): AgentHost {
         return {
             ...fx.host(),
             reach: projectReach(fx.store, () => reachOn)

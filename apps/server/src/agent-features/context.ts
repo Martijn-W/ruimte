@@ -4,7 +4,7 @@ import { contextToolkit } from '../tools/context-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* What a person linked into a session, which `list` and `read` answer with. */
         context?: ContextHost;
     }

@@ -32,7 +32,7 @@ import {
     type Worktree
 } from '@ruimte/contracts';
 import { withDesignChat } from '../agent-calls/design-chats.ts';
-import type { CanvasHost, MachineHost, ProjectHost } from '../agent-calls/host.ts';
+import type { AgentHost, MachineHost, ProjectHost } from '../agent-calls/host.ts';
 import { branchSlug } from '../agent-calls/worktree.ts';
 import { agentNode, grownGroup } from '../canvas/agent-nodes.ts';
 import { MAX_CANVAS_NODES, newId } from '../canvas/nodes.ts';
@@ -826,7 +826,7 @@ function forkCanvas(content: ProjectContent, place: IndexedPlace, payload: ChatF
 export function chatForkDeps(wiring: {
     chats: ChatManager;
     host: {
-        starts: Pick<CanvasHost['starts'], 'installedAgents' | 'provider'>;
+        starts: Pick<AgentHost['starts'], 'installedAgents' | 'provider'>;
         projects: Pick<ProjectHost, 'locate' | 'read' | 'mutate'>;
         machine: Pick<MachineHost, 'nodeSize'>;
     };

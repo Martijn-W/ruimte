@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { LanguageAgentHost } from '../language/agent-language.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 
@@ -10,7 +10,7 @@ let root = '';
 let folder = '';
 let asked: { action: string; path: string; position?: { line: number; column: number } }[] = [];
 let pulled = true;
-let host: CanvasHost;
+let host: AgentHost;
 
 const SERVERS = [{ kind: 'sql-native', state: 'ready' }];
 
@@ -130,7 +130,7 @@ beforeEach(async () => {
         projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder, canvasId: null } : null) },
         checkouts: { paths: async () => [] },
         language
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 });
 
 afterEach(async () => {

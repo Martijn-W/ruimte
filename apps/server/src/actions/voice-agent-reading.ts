@@ -1,5 +1,5 @@
 import type { AgentStatus } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import type { VoiceAgentPlace } from './voice-project-reading.ts';
 
 type VoiceAgentStatus = AgentStatus | 'unknown';
@@ -16,7 +16,7 @@ interface VoiceAgentReading {
  * Null for a plain shell, which is no agent at all.
  */
 export async function agentReading(
-    host: Pick<CanvasHost, 'chatThreads' | 'terminals'>,
+    host: Pick<AgentHost, 'chatThreads' | 'terminals'>,
     agent: Pick<VoiceAgentPlace, 'id' | 'kind'>
 ): Promise<VoiceAgentReading | null> {
     if (agent.kind === 'chat') {

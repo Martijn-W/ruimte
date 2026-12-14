@@ -3,7 +3,7 @@ import { ACTION_ACTOR_KINDS, ACTION_DEFINITIONS, VOICE_CONTROL_TOOL, voiceToolDe
 import { DAEMON_VOICE_ACTIONS, daemonVoiceTools } from '@ruimte/voice';
 import { voiceActionCall, type VoiceActionContext, type ServerActionContext } from '../actions/context.ts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { VOICE_FIELD_RULES, voicePolicy } from './action-policy.ts';
 import { VoiceToolExecutor } from './tool-executor.ts';
 
@@ -56,7 +56,7 @@ const DAEMON_VOICE_REACH: Record<string, 'voice' | 'blocked'> = {
 };
 
 function voiceCall() {
-    return voiceActionCall({} as CanvasHost, PLACE, VOICE);
+    return voiceActionCall({} as AgentHost, PLACE, VOICE);
 }
 
 describe('the daemon policy of Voice', () => {
@@ -127,7 +127,7 @@ describe('the daemon policy of Voice', () => {
                     return undefined;
                 }
             }
-        } as unknown as CanvasHost;
+        } as unknown as AgentHost;
         const call = voiceActionCall(host, PLACE, VOICE);
         // Without the policy the registry runs it, which is the gap the policy closes.
         expect(serverActions.catalog(call).some((capability) => capability.name === 'view.rename')).toBe(true);

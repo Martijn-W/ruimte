@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { narrowerMode } from '@adecore/agents/providers';
 import type { Routine, RoutineEntry, RoutineMadeBy, RoutineRunNowResult, RuntimeMode } from '@ruimte/contracts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { ProviderRegistry } from '../providers/registry.ts';
 import { agentRoutines } from '../routines/agent-host.ts';
 import { scheduleText } from '../routines/routine-words.ts';
@@ -23,7 +23,7 @@ let saves: Saved[];
 let calls: string[];
 let runOutcome: RoutineRunNowResult;
 let callerMode: RuntimeMode;
-let host: CanvasHost;
+let host: AgentHost;
 
 function entry(routine: Routine, overrides: Partial<RoutineEntry> = {}): RoutineEntry {
     return {
@@ -114,7 +114,7 @@ beforeEach(() => {
             (id) => (id === 'chat-1' ? 'Planner' : null),
             () => 1_000
         )
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 });
 
 async function call(name: string, input: Record<string, unknown> = {}): Promise<string[]> {

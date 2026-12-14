@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { Server, WebStandardStreamableHTTPServerTransport, type CallToolResult } from '@modelcontextprotocol/server';
 import type { ServerActions } from '../actions/server-actions.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { callerKind } from '../agent-calls/tasks.ts';
 import { AgentFiles } from '../agent-files/files.ts';
 import type { ArtifactUploads } from '../agent-files/uploads.ts';
@@ -17,7 +17,7 @@ export { MCP_PATH, MCP_REQUEST_TIMEOUT_S } from '../ruimte-mcp.ts';
 
 interface McpDeps {
     targetForToken(token: string): string | null;
-    host: CanvasHost;
+    host: AgentHost;
     actions: ServerActions;
     /* Every tool of the daemon, which `buildCatalog` made from its features. */
     tools: readonly Tool[];
@@ -29,7 +29,7 @@ interface McpDeps {
 }
 
 /* The tools this caller sees: the chat tools only for an AI chat, computer use while it is on, databases where the project has a connection. */
-export async function visibleTools(caller: string, host: CanvasHost, tools: readonly Tool[]): Promise<Tool[]> {
+export async function visibleTools(caller: string, host: AgentHost, tools: readonly Tool[]): Promise<Tool[]> {
     const place = host.projects.locate(caller);
     const kind = (place === null ? null : callerKind(await host.projects.read(place.projectId), caller)) ?? host.hiddenAgents?.get(caller)?.node.kind ?? null;
     const databases = place === null || host.databases === undefined ? [] : await host.databases.list(place).catch(() => []);

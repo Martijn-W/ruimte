@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { wireCanvasHost } from '../wiring/canvas-host.ts';
+import { wireAgentHost } from '../wiring/agent-host.ts';
 import { AGENT_FEATURES } from './list.ts';
 
 /* A stand-in for every service: any property is another one, and calling it answers one. */
@@ -50,8 +50,8 @@ describe('agent features', () => {
                 'templates',
                 'later'
             ].map((key) => [key, anyService()])
-        ) as unknown as Parameters<typeof wireCanvasHost>[1];
+        ) as unknown as Parameters<typeof wireAgentHost>[1];
 
-        expect(() => wireCanvasHost(AGENT_FEATURES, input)).not.toThrow();
+        expect(() => wireAgentHost(AGENT_FEATURES, input)).not.toThrow();
     });
 });

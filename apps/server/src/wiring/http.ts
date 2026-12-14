@@ -23,7 +23,7 @@ import {
 import { AccountSchema } from '@ruimte/pulsar';
 import { z } from 'zod';
 import type { ServerActions } from '../actions/server-actions.ts';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { crossOriginHeaders, decideAccess, handleLocalTicketRequest, isOwner, preflightHeaders, withHeaders } from '../auth/access.ts';
 import { handleLocalProofRequest } from '../auth/local-proof.ts';
 import { MachineAccountError, signForAccount, signLinkRequest } from '../auth/registration.ts';
@@ -89,7 +89,7 @@ export interface HttpInput {
     power: PowerBundle;
     network: NetworkBundle;
     clients: ClientsBundle;
-    canvasHost: CanvasHost;
+    agentHost: AgentHost;
     actions: ServerActions;
     tools: readonly Tool[];
     voice: VoiceBundle;
@@ -99,7 +99,7 @@ export interface HttpInput {
 
 /* Every HTTP route and the upgrade, before the cross-origin headers the desktop app's page needs. */
 function daemonRoutes(input: HttpInput): Route<SocketData>[] {
-    const { runtime, machine, stores, agents, providers, projects, devices, processes, power, network, clients, canvasHost, voice } = input;
+    const { runtime, machine, stores, agents, providers, projects, devices, processes, power, network, clients, agentHost, voice } = input;
     const { config } = runtime;
     const { extensions } = input;
     const { identity, auth, handshake, access, machineHome } = machine;
@@ -151,7 +151,7 @@ function daemonRoutes(input: HttpInput): Route<SocketData>[] {
                 return Response.json({ revoked: revoked.length });
             }
         },
-        { exact: [MACHINE_NOTIFY_PATH], handle: ({ request, remote }) => handleMachineNotify(request, remote, access, canvasHost.messages) },
+        { exact: [MACHINE_NOTIFY_PATH], handle: ({ request, remote }) => handleMachineNotify(request, remote, access, agentHost.messages) },
         {
             exact: [MACHINE_SHUTDOWN_PATH],
             handle: async ({ request, remote }) => {
@@ -306,7 +306,7 @@ function daemonRoutes(input: HttpInput): Route<SocketData>[] {
                 server.timeout(request, MCP_REQUEST_TIMEOUT_S);
                 return handleMcpRequest(request, {
                     targetForToken: agents.targetForToken,
-                    host: canvasHost,
+                    host: agentHost,
                     actions: input.actions,
                     tools: input.tools,
                     uploads: input.artifacts.artifacts,

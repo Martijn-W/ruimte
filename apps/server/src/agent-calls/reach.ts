@@ -5,7 +5,7 @@ import { isWithin } from '@adecore/utils/path';
 import { realOrNull, realOrSelf } from '../disk/real-path.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 import type { ProjectStore } from '../projects/project-store.ts';
-import type { CanvasHost } from './host.ts';
+import type { AgentHost } from './host.ts';
 
 /* A project another project's agents may reach: in use on this machine, outside Recent. */
 export interface ReachableProject {
@@ -72,7 +72,7 @@ export function reachableLines(projects: readonly ReachableProject[]): string[] 
 }
 
 /* What `project_list` prints: nothing while the switch is off, else every open project but the caller's own. */
-export async function reachableProjects(host: Pick<CanvasHost, 'reach'>, ownProjectId: string | null): Promise<ReachableProject[]> {
+export async function reachableProjects(host: Pick<AgentHost, 'reach'>, ownProjectId: string | null): Promise<ReachableProject[]> {
     if (host.reach?.enabled() !== true) {
         return [];
     }
@@ -84,7 +84,7 @@ export async function reachableProjects(host: Pick<CanvasHost, 'reach'>, ownProj
  * The project the field `project` names, as the place a tool then works in: its folder, and no canvas
  * of the caller's, since the caller stands in another project. Checked again at every call.
  */
-export async function reachedPlace(host: Pick<CanvasHost, 'reach' | 'projects'>, caller: string, projectId: string): Promise<IndexedPlace> {
+export async function reachedPlace(host: Pick<AgentHost, 'reach' | 'projects'>, caller: string, projectId: string): Promise<IndexedPlace> {
     const { target } = await reachedProject(host, caller, projectId, 'project', false);
 
     return { projectId: target.projectId, folder: target.folder, canvasId: null };
@@ -100,7 +100,7 @@ export function recentLines(projects: readonly ReachableProject[]): string[] {
  * one under Recent (`withRecent`), so `recent` says which it is. Checked again at every call.
  */
 export async function reachedProject(
-    host: Pick<CanvasHost, 'reach' | 'projects'>,
+    host: Pick<AgentHost, 'reach' | 'projects'>,
     caller: string,
     projectId: string,
     name: string,
@@ -133,7 +133,7 @@ export async function reachedProject(
 }
 
 /* The switch and the caller's own project, which every call that reaches past it checks first. */
-function reachingFrom(host: Pick<CanvasHost, 'reach' | 'projects'>, caller: string, name: string): { reach: ReachHost; own: IndexedPlace } {
+function reachingFrom(host: Pick<AgentHost, 'reach' | 'projects'>, caller: string, name: string): { reach: ReachHost; own: IndexedPlace } {
     if (host.reach?.enabled() !== true) {
         throw new ToolRefusal('projects-not-reachable', `Agents on this machine reach only their own project; ${name} needs the switch a person turns on`, [
             SETTING_LINE
@@ -162,7 +162,7 @@ interface ReachedFolder {
  * so a link is no way into the machine's own folders, the caller's own project or a project the machine
  * already has, which `project_id` names instead. Checked again at every call.
  */
-export async function reachedFolder(host: Pick<CanvasHost, 'reach' | 'projects'>, caller: string, folder: string): Promise<ReachedFolder> {
+export async function reachedFolder(host: Pick<AgentHost, 'reach' | 'projects'>, caller: string, folder: string): Promise<ReachedFolder> {
     const { reach, own } = reachingFrom(host, caller, 'folder');
 
     if (!isAbsolute(folder)) {

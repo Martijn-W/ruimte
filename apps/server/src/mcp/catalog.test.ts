@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { ProviderRegistry } from '../providers/registry.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import type { ToolContext } from './catalog.ts';
@@ -23,7 +23,7 @@ describe('catalog', () => {
         const topics = guide.inputSchema.properties.topic?.enum ?? [];
         // A topic such as `models` reads the machine's own catalogs, so the call carries a registry.
         const providers = new ProviderRegistry();
-        const host = { starts: { offeredKinds: () => providers.kinds(), provider: (kind) => providers.get(kind) } } as CanvasHost;
+        const host = { starts: { offeredKinds: () => providers.kinds(), provider: (kind) => providers.get(kind) } } as AgentHost;
         const printed = await Promise.all(topics.map((topic) => guide.run({ topic }, { host } as ToolContext)));
 
         expect(topics.filter((_topic, index) => printed[index]!.lines.length === 0)).toEqual([]);

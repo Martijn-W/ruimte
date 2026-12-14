@@ -1,10 +1,10 @@
 import { expect, test } from 'bun:test';
 import { UI_GROUPS } from '@adecore/intelligent-ui';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 
 async function catalog(group: string): Promise<string[]> {
-    return (await toolAnswer('ui_catalog', { group }, toolCall('chat-1', {} as CanvasHost))).lines;
+    return (await toolAnswer('ui_catalog', { group }, toolCall('chat-1', {} as AgentHost))).lines;
 }
 
 test('every group prints a rule and at least one component with a description', async () => {

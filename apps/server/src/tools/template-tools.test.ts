@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FakeWatch } from '@adecore/agents/testing';
-import type { CanvasHost } from '../agent-calls/host.ts';
+import type { AgentHost } from '../agent-calls/host.ts';
 import { tempHomes } from '../temp-home-test-helpers.ts';
 import { TemplateStore } from '../templates/template-store.ts';
 import { templateToolkit } from './template-tools.ts';
@@ -11,7 +11,7 @@ import { refusalCode, toolAnswer, toolCall } from './tool-test-helpers.ts';
 const homes = tempHomes('ruimte-template-tool-');
 
 let store: TemplateStore;
-let host: CanvasHost;
+let host: AgentHost;
 
 beforeEach(async () => {
     const root = await homes();
@@ -28,7 +28,7 @@ beforeEach(async () => {
     host = {
         projects: { locate: (id: string) => (id === 'chat-1' ? { projectId: 'p1', folder, canvasId: null } : null) },
         templates: store
-    } as unknown as CanvasHost;
+    } as unknown as AgentHost;
 });
 
 afterEach(() => {

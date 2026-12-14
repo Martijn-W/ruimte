@@ -4,7 +4,7 @@ import { planToolkit } from '../tools/plan-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The plans of the caller's own chat, kept beside its record. */
         plans: Pick<PlanStore, 'read' | 'create' | 'apply' | 'delete'>;
     }

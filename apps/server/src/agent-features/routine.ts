@@ -4,7 +4,7 @@ import { routineToolkit } from '../tools/routine-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
 declare module '../agent-calls/host.ts' {
-    interface CanvasHost {
+    interface AgentHost {
         /* The routines of the caller's project as an agent may reach them; absent on a host that keeps none. */
         routines?: RoutineAgentHost;
     }
