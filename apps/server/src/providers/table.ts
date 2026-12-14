@@ -146,7 +146,7 @@ export function createProviders(options: ProviderTableOptions = {}): ProviderSet
 
 let shipped: ChatProvider[] | null = null;
 
-/* The providers as the table makes them on a machine of their own, for text that names their models before any registry exists. */
+/* The providers as the table makes them on a machine of their own, for what a build knows of a CLI before any registry exists: which kinds open as a chat. */
 export function shippedProviders(): readonly ChatProvider[] {
     shipped ??= createProviders().providers;
 

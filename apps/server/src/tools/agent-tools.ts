@@ -3,10 +3,10 @@ import { modeField } from '@adecore/agents/providers';
 import { MAX_OPENED_PER_CALLER, MAX_PROMPT_LENGTH } from '@ruimte/actions';
 import { z } from 'zod';
 import { AGENT_KINDS, agentKindField, chatKinds } from '../canvas/agents.ts';
-import { MAX_TITLE_LENGTH, field, lengthOf, titleField } from '../canvas/host.ts';
+import { MAX_TITLE_LENGTH, field, lengthOf, titleField, type CanvasHost } from '../canvas/host.ts';
 import { effortFlag, modelFlag, modelLines } from '../canvas/model.ts';
 import { idList } from '../canvas/nodes.ts';
-import { shippedProviders } from '../providers/table.ts';
+import { opensAsChat } from '../providers/table.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { nextLine } from './task-tools.ts';
 import { defineToolkit, PROJECT_INPUT, VIEW_INPUT, type GuideTopic } from './tool.ts';
@@ -67,35 +67,44 @@ const RolesSchema = z
     .min(1, `roles has no roles in it; a team is between 1 and ${MAX_ROLES} of them`)
     .max(MAX_ROLES, { error: (issue) => `roles has ${lengthOf(issue.input)} roles and a team takes at most ${MAX_ROLES}` });
 
-/* The shape, said the same way in the guide and under a refusal, so a bad call is one read away from a good one. */
+/*
+ * The models of every chat CLI as this machine's registry has them now. Its catalogs follow the address book and
+ * each CLI's own list, so a model that came out after this build is named here as `agent_start` accepts it; the
+ * table's shipped copy knows only what this build brought.
+ */
+function chatModelLines(host: CanvasHost): string[] {
+    return host.starts
+        .offeredKinds()
+        .map((kind) => host.starts.provider(kind))
+        .filter(opensAsChat)
+        .flatMap(modelLines);
+}
+
+/*
+ * The shape, said the same way in the guide and under a refusal, so a bad call is one read away from a good one.
+ * It names no model: a live catalog runs to hundreds of them, and a model that is wrong is refused where the
+ * role starts, with the models of its own CLI.
+ */
 const ROLES_LINES: readonly string[] = [
     `roles\tshape\t${ROLES_SHAPE}`,
     `roles\ttitle\trequired\tThe title of the node, at most ${MAX_TITLE_LENGTH} characters; the session never renames over it`,
     `roles\tprompt\trequired\tWhat that agent starts working on, at most ${MAX_PROMPT_LENGTH} characters`,
     `roles\tprovider\trequired\t${AGENT_KINDS.join(', ')}, or the kind of an agent a person installed from the ACP registry`,
     `roles\tterminal\toptional\ttrue opens a terminal node instead of a chat node; a CLI without a chat backend is a terminal anyway (only ${chatKinds().join(', ')} have one)`,
-    "roles\tmodel\toptional\tThe model id for a chat role, with that model's default options; omitted uses the composer preference. Refused for terminals and unknown models",
+    "roles\tmodel\toptional\tThe model id for a chat role, with that model's default options; omitted uses the composer preference. Refused for terminals and unknown models. Ids: guide topic models",
     "roles\teffort\toptional\tThe reasoning effort for a chat role, one its model offers; omitted keeps the person's last pick when the model offers it, else the model's default. Refused for terminals",
     "roles\taccount\toptional\tThe id of an account a person named in this chat as @account:<cli>/<id> or @model:<cli>:<id>/<model>, for the role's provider; omitted inherits yours",
-    ...shippedProviders()
-        .filter((provider) => provider.capabilities.chat)
-        .flatMap(modelLines),
     `roles\tcount\tbetween 1 and ${MAX_ROLES}`
 ];
 
 const GUIDES: readonly GuideTopic[] = [
     {
         name: 'roles',
-        lines: [
-            ...ROLES_LINES.filter((line) => line.startsWith('roles\t')),
-            'json\tA prompt is a JSON string, so a line break in it is \\n of JSON itself and nothing is escaped twice'
-        ]
+        lines: [...ROLES_LINES, 'json\tA prompt is a JSON string, so a line break in it is \\n of JSON itself and nothing is escaped twice']
     },
     {
         name: 'models',
-        lines: shippedProviders()
-            .filter((provider) => provider.capabilities.chat)
-            .flatMap(modelLines)
+        lines: chatModelLines
     }
 ];
 

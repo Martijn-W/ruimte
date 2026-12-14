@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { ServerActions } from '../actions/server-actions.ts';
 import type { AgentFiles } from '../agent-files/files.ts';
 import type { ArtifactUploads } from '../agent-files/uploads.ts';
-import type { AgentCall } from '../canvas/host.ts';
+import type { AgentCall, CanvasHost } from '../canvas/host.ts';
 import { reachedPlace } from '../canvas/reach.ts';
 import { countToolCall } from '../stats/usage-stats.ts';
 import { noteActivity } from '../telemetry/activity.ts';
@@ -53,7 +53,13 @@ export interface Tool<Input extends z.ZodObject = z.ZodObject> extends CoreTool<
 /* A format a field takes as text, which `guide` prints on demand so no schema has to carry it. */
 export interface GuideTopic {
     name: string;
-    lines: readonly string[];
+    /* A topic whose lines change while the daemon runs, such as the models a catalog has now, reads them from the host at each call. */
+    lines: readonly string[] | ((host: CanvasHost) => readonly string[]);
+}
+
+/* The lines a topic prints for a caller on this host. */
+export function guideLines(topic: GuideTopic, host: CanvasHost): readonly string[] {
+    return typeof topic.lines === 'function' ? topic.lines(host) : topic.lines;
 }
 
 export interface Toolkit {

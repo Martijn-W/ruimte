@@ -3,6 +3,7 @@ import { serverActions } from '../actions/server-actions-test-helpers.ts';
 import { AGENT_TOOLKITS } from '../agent-features/list.ts';
 import type { CanvasHost } from '../canvas/host.ts';
 import type { LaunchReading } from '../launches/agent-host.ts';
+import { guideTool } from '../mcp/guide.ts';
 import { ProjectError } from '../projects/project-error.ts';
 import { runTool, type ToolCaller } from './tool.ts';
 
@@ -19,10 +20,10 @@ export function toolCall(caller: string, host: CanvasHost): ToolCaller {
 
 /*
  * What the tool `name` answers `caller` for this JSON input, through the same `runTool` the MCP route
- * runs: its lines, or a refusal as its `refused` rows, as the daemon words it before the route does.
+ * runs (`guide` included): its lines, or a refusal as its `refused` rows, as the daemon words it before the route does.
  */
 export async function toolAnswer(name: string, input: Readonly<Record<string, unknown>>, call: ToolCaller): Promise<ToolAnswer> {
-    const tool = AGENT_TOOLKITS.flatMap((toolkit) => toolkit.tools).find((candidate) => candidate.name === name);
+    const tool = [guideTool(AGENT_TOOLKITS), ...AGENT_TOOLKITS.flatMap((toolkit) => toolkit.tools)].find((candidate) => candidate.name === name);
 
     if (tool === undefined) {
         throw new Error(`${name} is no tool of a toolkit`);

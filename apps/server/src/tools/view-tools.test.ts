@@ -539,7 +539,7 @@ describe('view diagram', () => {
             .catch(() => null);
 
     test('the diagram guide names every field of the document and every value a closed field takes', () => {
-        const lines = viewToolkit.guides.find((guide) => guide.name === 'diagram')!.lines;
+        const lines = viewToolkit.guides.find((guide) => guide.name === 'diagram')!.lines as readonly string[];
         const shapes = {
             'meta.': DiagramMetaSchema.shape,
             'nodes[].': DiagramNodeSchema.shape,
