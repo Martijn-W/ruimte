@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { titleField } from '../canvas/host.ts';
-import { taskLine } from '../canvas/tasks.ts';
+import { titleField } from '../agent-calls/host.ts';
+import { taskLine } from '../agent-calls/tasks.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { defineToolkit, PROJECT_INPUT } from './tool.ts';
 

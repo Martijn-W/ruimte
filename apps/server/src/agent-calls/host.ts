@@ -1,16 +1,8 @@
-import { ToolRefusal, field, lengthOf, orNote } from '@adecore/agents/context';
+import { ToolRefusal, lengthOf } from '@adecore/agents/context';
 import type { AgentLineageStore, Notice } from '@adecore/agents/coordination';
 import type { ChatProvider } from '@adecore/agents/providers';
 import { MAX_TITLE_LENGTH } from '@ruimte/actions';
-import {
-    isCanvasView,
-    isHiddenCanvasView,
-    type AgentKind,
-    type ModelSelection,
-    type ProjectCanvasView,
-    type ProjectContent,
-    type RuntimeMode
-} from '@ruimte/contracts';
+import type { AgentKind, ModelSelection, ProjectContent, RuntimeMode } from '@ruimte/contracts';
 import { z } from 'zod';
 import type { EndpointIdentity } from '../endpoint-id.ts';
 import type { CheckoutHost } from '../git/worktree-host.ts';
@@ -171,14 +163,6 @@ export function snoozedAt(host: Pick<CanvasHost, 'snoozes'>, nodeId: string): st
     return until === null ? null : new Date(until).toISOString();
 }
 
-/* What a dry run calls the node it is not making, so the edge it names still has two ends; a team
-   puts the role's title in it, since its rows are otherwise the same for two roles of one CLI. */
-export function newNode(name = 'new node'): string {
-    return `<${name}>`;
-}
-
-export const NEW_NODE = newNode();
-
 /*
  * The project the call works in: the one `project` reached, else the caller's own, from the index
  * of every known project, since an open one would miss an agent whose person switched away.
@@ -211,47 +195,5 @@ export function yesNo(value: boolean): string {
     return value ? 'yes' : 'no';
 }
 
-export function canvasLines(content: ProjectContent): string[] {
-    return orNote(
-        content.views
-            .filter((view): view is ProjectCanvasView => isCanvasView(view) && !isHiddenCanvasView(view))
-            .map((view) => `canvas\t${view.id}\t${field(view.name)}`),
-        'This project has no canvas; a node only ever lands on one'
-    );
-}
-
-/* What `node_new`, `agent_start` and `agent_team` say when the caller is on no canvas: where the node goes is not all that changes. */
-export const OPENING_OFF_CANVAS =
-    'A node opens on a canvas; name which one with view (view_list lists them). A line only joins two nodes of one canvas, so the edge column shows -';
-
 /* What a suggestion that waits on its card says: the call ends now, and the person's answer comes back as a turn. */
 export const ANSWER_WAKES_NOTE = 'note\tThe person answers on the card, and Ruimte wakes your chat with the outcome once your turn has ended';
-
-export function canvasNamed(content: ProjectContent, viewId: string): ProjectCanvasView {
-    const named = content.views.find((candidate) => candidate.id === viewId);
-    // The canvas of another machine's nodes is that machine's to draw, so it answers as one that does not exist.
-    if (!named || !isCanvasView(named) || isHiddenCanvasView(named)) {
-        throw new ToolRefusal('not-a-canvas', `${viewId} is not a canvas of this project`, canvasLines(content));
-    }
-    return named;
-}
-
-/*
- * The canvas a tool works on: the one `view` names, else the one the caller is a node on. Ids
- * only, never names, so an agent cannot aim at a canvas by naming something else after it.
- */
-export function canvasFor(
-    content: ProjectContent,
-    place: IndexedPlace,
-    view: string | undefined,
-    offCanvas = 'This session is not on a canvas; name one with view'
-): ProjectCanvasView {
-    if (view !== undefined) {
-        return canvasNamed(content, view);
-    }
-    const own = place.canvasId === null ? undefined : content.views.find((candidate) => candidate.id === place.canvasId);
-    if (!own || !isCanvasView(own)) {
-        throw new ToolRefusal('view-required', offCanvas, canvasLines(content));
-    }
-    return own;
-}

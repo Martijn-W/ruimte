@@ -3,7 +3,7 @@ import { mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { claudeProjectSlug } from '@adecore/agents/chat';
 import { fakeClaude, inProcess } from '@adecore/agents/testing';
-import { startCwdGuard } from '../canvas/project-paths.ts';
+import { startCwdGuard } from '../agent-calls/project-paths.ts';
 import { makeChatFixture, retire } from './chat-manager.fixture.test.ts';
 import { ChatRecorder } from './chat-test-helpers.ts';
 

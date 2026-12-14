@@ -1,10 +1,10 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { Server, WebStandardStreamableHTTPServerTransport, type CallToolResult } from '@modelcontextprotocol/server';
 import type { ServerActions } from '../actions/server-actions.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
+import { callerKind } from '../agent-calls/tasks.ts';
 import { AgentFiles } from '../agent-files/files.ts';
 import type { ArtifactUploads } from '../agent-files/uploads.ts';
-import type { CanvasHost } from '../canvas/host.ts';
-import { callerKind } from '../canvas/tasks.ts';
 import { errorText } from '../error-text.ts';
 import { ProjectError } from '../projects/project-error.ts';
 import { MCP_MAX_IMAGE_BYTES } from '../ruimte-mcp.ts';

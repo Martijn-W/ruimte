@@ -2,7 +2,7 @@ import { constants, open, stat, type FileHandle } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { ToolRefusal } from '@adecore/agents/context';
 import { isWithin } from '@adecore/utils/path';
-import { outsidePath } from '../canvas/project-paths.ts';
+import { outsidePath } from '../agent-calls/project-paths.ts';
 import { tempFolders } from '../disk/agent-folders.ts';
 import { realOrNull } from '../disk/real-path.ts';
 import type { ImageFiles } from './visual-images.ts';

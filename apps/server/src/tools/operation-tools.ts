@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { field, requiredField } from '../canvas/host.ts';
+import { field, requiredField } from '../agent-calls/host.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { defineToolkit } from './tool.ts';
 

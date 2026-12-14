@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import type { ChatItem, ProjectContent, ProjectSummary } from '@ruimte/contracts';
 import type { LiveEvent } from '@ruimte/voice';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { connectionHostOf } from '../connection-test-helpers.ts';
 import { connectionOpener, socketChannel, type SocketChannel, type OpenConnection } from '../connection.ts';
 import { Dispatcher } from '../dispatcher.ts';

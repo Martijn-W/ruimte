@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { ANSWER_WAKES_NOTE, type CanvasHost } from '../canvas/host.ts';
+import { ANSWER_WAKES_NOTE, type CanvasHost } from '../agent-calls/host.ts';
 import type { ProposalAnswer, ProposalAsk } from '../projects/project-proposals.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 

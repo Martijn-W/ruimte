@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { DEFAULT_EXTERNAL_CEILING, type ExternalGrant, type ExternalTier, type ProjectDesignView, type RuntimeMode } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import { externalActorId, type ExternalCaller } from '../canvas/external-caller.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import { externalActorId, type ExternalCaller } from '../agent-calls/external-caller.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { ContextRefusal } from '../context/context-store.ts';
 import type { StartAgentEntry } from '../outbox/outbox.ts';
 import { agentChatOpening, startAgentWork } from '../outbox/start-agent.ts';

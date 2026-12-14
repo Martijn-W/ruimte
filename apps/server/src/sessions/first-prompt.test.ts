@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { PendingPromptStore } from '../canvas/pending-prompts.ts';
+import { PendingPromptStore } from '../agent-calls/pending-prompts.ts';
 import { START_LINE_ENV } from './session.ts';
 import { makeHarness, type Harness } from './test-helpers.ts';
 

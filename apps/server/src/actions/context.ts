@@ -1,8 +1,8 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionCall } from '@ruimte/actions';
-import type { ExternalCaller } from '../canvas/external-caller.ts';
-import { type CanvasHost, type ProjectHost, type AgentCall } from '../canvas/host.ts';
-import { callerKind } from '../canvas/tasks.ts';
+import type { ExternalCaller } from '../agent-calls/external-caller.ts';
+import { type CanvasHost, type ProjectHost, type AgentCall } from '../agent-calls/host.ts';
+import { callerKind } from '../agent-calls/tasks.ts';
 import { extensionOpener, voiceOpener } from '../opener.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 

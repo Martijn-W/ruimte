@@ -2,7 +2,7 @@ import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionOutput } from '@ruimte/actions';
 import { z } from 'zod';
 import { READ_MAX_CHARS, WAIT_TIMEOUT_S } from '../actions/computer-actions.ts';
-import { field, requiredField, yesNo } from '../canvas/host.ts';
+import { field, requiredField, yesNo } from '../agent-calls/host.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { defineTool, defineToolkit, type ToolCall } from './tool.ts';
 

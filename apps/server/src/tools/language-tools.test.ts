@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import type { LanguageAgentHost } from '../language/agent-language.ts';
 import { toolAnswer, toolCall } from './tool-test-helpers.ts';
 

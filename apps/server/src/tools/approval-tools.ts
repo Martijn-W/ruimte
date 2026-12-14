@@ -2,8 +2,8 @@ import { createHash } from 'node:crypto';
 import { ToolRefusal } from '@adecore/agents/context';
 import { isCanvasView, nodeChats, viewChats, type ProjectContent, type RuntimeMode } from '@ruimte/contracts';
 import { z } from 'zod';
-import { field } from '../canvas/host.ts';
-import { modeRank } from '../canvas/mode.ts';
+import { field } from '../agent-calls/host.ts';
+import { modeRank } from '../agent-calls/mode.ts';
 import { scopedProjects } from './external-reach.ts';
 import { defineTool, type Tool, type ToolCall } from './tool.ts';
 

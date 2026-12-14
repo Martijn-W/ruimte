@@ -6,8 +6,8 @@ import type { AgentLineageStore, NoticeStore, OutboxWorker, TaskStore } from '@a
 import type { ChatProvider, ProviderAccountsService } from '@adecore/agents/providers';
 import type { FakeCli, InProcessCli, ManualClock } from '@adecore/agents/testing';
 import type { AgentKind, ChatItem, ChatTurnItem, ProjectContent, ServerFrame } from '@ruimte/contracts';
-import type { CanvasHost } from '../canvas/host.ts';
-import type { PendingPromptStore } from '../canvas/pending-prompts.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
+import type { PendingPromptStore } from '../agent-calls/pending-prompts.ts';
 import type { ChatManager } from '../chat/chat-manager.ts';
 import type { Dispatcher } from '../dispatcher.ts';
 import type { Checkpoints } from '../git/checkpoints.ts';

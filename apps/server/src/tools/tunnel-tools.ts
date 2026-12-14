@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { TUNNEL_PROPOSAL_ACTIONS, TUNNEL_PROPOSAL_LIMITS, type TunnelOrigin, type TunnelRow, type TunnelState } from '@ruimte/contracts';
 import { z } from 'zod';
-import { ANSWER_WAKES_NOTE, field, orNote } from '../canvas/host.ts';
+import { ANSWER_WAKES_NOTE, field, orNote } from '../agent-calls/host.ts';
 import type { TunnelAgentHost } from '../tunnels/agent-host.ts';
 import { TunnelConfigError } from '../tunnels/tunnel-config.ts';
 import type { TunnelChange, TunnelProposalAsk } from '../tunnels/tunnel-proposals.ts';

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { catalog } from '../mcp/catalog-test-helpers.ts';
 import { externalCallerOf, handleExternalMcpRequest } from '../mcp/external-route.ts';
 import { ConsentBook } from './consent-book.ts';

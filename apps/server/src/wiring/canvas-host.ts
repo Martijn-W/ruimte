@@ -1,4 +1,4 @@
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import type { EndpointIdentity } from '../endpoint-id.ts';
 import type { ProjectStore } from '../projects/project-store.ts';
 import type { PushService } from '../push/service.ts';

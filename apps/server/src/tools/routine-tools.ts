@@ -1,8 +1,8 @@
 import { modeField } from '@adecore/agents/providers';
 import { cronProblemText, parseCron, RoutinePerRunSchema, RoutineScheduleSchema, type RoutineEntry, type RoutineSchedule } from '@ruimte/contracts';
 import { z } from 'zod';
-import { field, orNote, requiredField } from '../canvas/host.ts';
-import { modelFlag } from '../canvas/model.ts';
+import { field, orNote, requiredField } from '../agent-calls/host.ts';
+import { modelFlag } from '../agent-calls/model.ts';
 import { approvalOf, DAY_NAMES, DAY_SETS, runStateOf, scheduleText } from '../routines/routine-words.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { defineTool, defineToolkit } from './tool.ts';

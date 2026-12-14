@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionHandlers } from '@ruimte/actions';
-import { depthForOpening } from '../canvas/depth.ts';
-import { modeForOpening } from '../canvas/mode.ts';
+import { depthForOpening } from '../agent-calls/depth.ts';
+import { modeForOpening } from '../agent-calls/mode.ts';
 import { refuseOtherMachine } from '../canvas/remote-node.ts';
 import { hostService, agentCallOf, type ServerActionContext } from './context.ts';
 

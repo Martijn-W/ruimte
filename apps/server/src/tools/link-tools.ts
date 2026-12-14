@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { field, placeOf, titleField } from '../canvas/host.ts';
+import { field, placeOf, titleField } from '../agent-calls/host.ts';
 import { idList } from '../canvas/nodes.ts';
 import { canvasIdFor, defineActionTool, runAction } from './action-tool.ts';
 import { idsInput } from './batch.ts';

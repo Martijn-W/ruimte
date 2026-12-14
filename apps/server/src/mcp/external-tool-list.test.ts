@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import { EXTERNAL_TIERS, type ExternalTier } from '@ruimte/contracts';
-import { externalActorId, type ExternalCaller } from '../canvas/external-caller.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import { externalActorId, type ExternalCaller } from '../agent-calls/external-caller.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { approvalTools, type ApprovalPorts } from '../tools/approval-tools.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import { listed, type InputSchema, type Tool } from './catalog.ts';

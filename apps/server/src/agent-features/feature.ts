@@ -1,6 +1,6 @@
 import type { ActionHandlers, ActionName } from '@ruimte/actions';
 import type { ServerActionContext } from '../actions/context.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import type { Toolkit } from '../tools/tool.ts';
 import type { CanvasHostDeps } from '../wiring/canvas-host.ts';
 

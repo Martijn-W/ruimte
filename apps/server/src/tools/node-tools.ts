@@ -16,7 +16,7 @@ import {
 } from '@ruimte/contracts';
 import { z } from 'zod';
 import { COLOR_LINES } from '../actions/node-actions.ts';
-import { field, placeOf, requiredField, titleField } from '../canvas/host.ts';
+import { field, placeOf, requiredField, titleField } from '../agent-calls/host.ts';
 import { JSON_NODE_KINDS, NODE_NEW_KINDS, kindLine } from '../canvas/node-kinds.ts';
 import { idList } from '../canvas/nodes.ts';
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from '../canvas/placement.ts';

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { FakeWatch } from '@adecore/agents/testing';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { tempHomes } from '../temp-home-test-helpers.ts';
 import { TemplateStore } from '../templates/template-store.ts';
 import { templateToolkit } from './template-tools.ts';

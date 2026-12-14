@@ -3,7 +3,7 @@ import { ACTION_ACTOR_KINDS, ACTION_DEFINITIONS, VOICE_CONTROL_TOOL, voiceToolDe
 import { DAEMON_VOICE_ACTIONS, daemonVoiceTools } from '@ruimte/voice';
 import { voiceActionCall, type VoiceActionContext, type ServerActionContext } from '../actions/context.ts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { VOICE_FIELD_RULES, voicePolicy } from './action-policy.ts';
 import { VoiceToolExecutor } from './tool-executor.ts';
 

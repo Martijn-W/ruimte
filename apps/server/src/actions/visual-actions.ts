@@ -2,7 +2,7 @@ import { CodedError } from '@adecore/agents';
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionHandlers } from '@ruimte/actions';
 import { DesignPageError, VISUAL_LIMITS, type ChatVisual, type DesignPageFailure, type VisualLayout } from '@ruimte/contracts';
-import { field, orNote } from '../canvas/host.ts';
+import { field, orNote } from '../agent-calls/host.ts';
 import { assembleDesignPage, designFoldersOf, designPageByPath } from '../fs/design-page.ts';
 import type { VisualHost } from '../visuals/agent-host.ts';
 import { PREVIEW_WIDTH } from '../visuals/renderer.ts';

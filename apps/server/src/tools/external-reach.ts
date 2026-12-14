@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ExternalGrant } from '@ruimte/contracts';
-import type { CanvasHost } from '../canvas/host.ts';
-import { reachableLines, recentLines, type ReachableProject } from '../canvas/reach.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
+import { reachableLines, recentLines, type ReachableProject } from '../agent-calls/reach.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 
 /* Whether the credential's scope names this project; a scope of null names them all. */

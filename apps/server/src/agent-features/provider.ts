@@ -10,7 +10,7 @@ interface PlanLimitsHost {
     now(): number;
 }
 
-declare module '../canvas/host.ts' {
+declare module '../agent-calls/host.ts' {
     interface CanvasHost {
         /* The ACP registry and the versions of the agent CLIs, which an agent reads and only a person installs from; absent on a host without them. */
         providerInstalls?: ProviderInstallHost;

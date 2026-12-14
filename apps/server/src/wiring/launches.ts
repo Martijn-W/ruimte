@@ -1,4 +1,4 @@
-import { checkCwd } from '../canvas/project-paths.ts';
+import { checkCwd } from '../agent-calls/project-paths.ts';
 import { toplevel } from '../git/run.ts';
 import { AfterSettleLaunches } from '../launches/after-settle.ts';
 import type { LaunchHost } from '../launches/agent-host.ts';

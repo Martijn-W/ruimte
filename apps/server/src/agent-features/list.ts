@@ -1,4 +1,4 @@
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { agentFeature } from './agent.ts';
 import { alertFeature } from './alert.ts';
 import { artifactFeature } from './artifact.ts';

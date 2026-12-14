@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ChatStore, claudeProjectSlug } from '@adecore/agents/chat';
 import { ManualClock } from '@adecore/agents/testing';
 import type { ChatTurnItem, ProjectCanvasView, ProjectContent, ProjectNode, RuntimeMode } from '@ruimte/contracts';
-import { MAX_AGENT_DEPTH, MAX_OPENED_PER_CALLER } from '../canvas/depth.ts';
+import { MAX_AGENT_DEPTH, MAX_OPENED_PER_CALLER } from '../agent-calls/depth.ts';
 import type { ProjectStore } from '../projects/project-store.ts';
 import { bootTestDaemon, invokeTool, releasedProject, type TestDaemon } from '../testing/test-daemon.ts';
 

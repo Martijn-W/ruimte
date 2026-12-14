@@ -17,7 +17,7 @@ import {
     type Task
 } from '@ruimte/contracts';
 import { z } from 'zod';
-import { checkCwd } from '../canvas/project-paths.ts';
+import { checkCwd } from '../agent-calls/project-paths.ts';
 import { UI_SOURCE_ARGS } from '../context/ui-source-args.ts';
 import type { AgentDatabases, DatabasePlace } from '../database/agent-databases.ts';
 import { realOrNull } from '../disk/real-path.ts';

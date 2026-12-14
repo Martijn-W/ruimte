@@ -2,7 +2,7 @@ import { ToolRefusal } from '@adecore/agents/context';
 import { isWithin } from '@adecore/utils/path';
 import { worktreeDiffOutput, type ActionHandlers } from '@ruimte/actions';
 import { designNodeChats, isCanvasView, isChatNode, type MergeHook, type ProjectContent, type Worktree } from '@ruimte/contracts';
-import { field, orNote, type CanvasHost } from '../canvas/host.ts';
+import { field, orNote, type CanvasHost } from '../agent-calls/host.ts';
 import { GitError } from '../git/run.ts';
 import type { WorktreeHost } from '../git/worktree-host.ts';
 import { hostService, requireChatCaller, type ServerActionContext } from './context.ts';

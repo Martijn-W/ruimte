@@ -2,7 +2,7 @@ import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionHandlers } from '@ruimte/actions';
 import { DiagramEdgeSchema, DiagramGroupSchema, DiagramMetaSchema, DiagramNodeSchema, diagramProblemIn, isDiagramView } from '@ruimte/contracts';
 import { z } from 'zod';
-import { orNote } from '../canvas/host.ts';
+import { orNote } from '../agent-calls/host.ts';
 import { viewLines } from '../canvas/views.ts';
 import { DiagramError } from '../projects/diagram-store.ts';
 import type { ServerActionContext } from './context.ts';

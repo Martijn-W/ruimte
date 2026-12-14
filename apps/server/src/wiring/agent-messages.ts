@@ -1,6 +1,6 @@
 import type { ChatCore } from '@adecore/agents/chat';
 import { chatNoticeTargets, showNotices, steerNotices, type NoticeChat, type NoticeStore } from '@adecore/agents/coordination';
-import type { MessageHost } from '../canvas/host.ts';
+import type { MessageHost } from '../agent-calls/host.ts';
 import { deliverNotice, MESSAGE_WORDS } from '../context/notices.ts';
 import { errorText } from '../error-text.ts';
 import type { OutboxWork } from '../outbox/outbox.ts';

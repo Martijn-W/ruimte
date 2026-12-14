@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { field, orNote, requiredField } from '../canvas/host.ts';
+import { field, orNote, requiredField } from '../agent-calls/host.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { TAIL_INPUT, defineTool, defineToolkit } from './tool.ts';
 

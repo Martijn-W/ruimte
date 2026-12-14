@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import type { TunnelProposal } from '@ruimte/contracts';
+import { ANSWER_WAKES_NOTE, type CanvasHost } from '../agent-calls/host.ts';
 import { AGENT_TOOLKITS } from '../agent-features/list.ts';
-import { ANSWER_WAKES_NOTE, type CanvasHost } from '../canvas/host.ts';
 import { TIER_TOOLS } from '../mcp/external-tiers.ts';
 import { tempHomes } from '../temp-home-test-helpers.ts';
 import type { TunnelAgentHost } from '../tunnels/agent-host.ts';

@@ -2,8 +2,8 @@ import { ToolRefusal } from '@adecore/agents/context';
 import { answerQuestion } from '@adecore/agents/coordination';
 import type { ActionHandlers } from '@ruimte/actions';
 import { chatNameOf, isAgentKind, isCanvasView, nodeChats, viewChats, type CanvasNodeKind, type ProjectView } from '@ruimte/contracts';
-import { externalActorTitle } from '../canvas/external-caller.ts';
-import { field } from '../canvas/host.ts';
+import { externalActorTitle } from '../agent-calls/external-caller.ts';
+import { field } from '../agent-calls/host.ts';
 import { refuseOtherMachine } from '../canvas/remote-node.ts';
 import { hostService, type ServerActionContext } from './context.ts';
 

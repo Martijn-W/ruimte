@@ -1,6 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto';
 import type { ServerActions } from '../actions/server-actions.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { ClientSinks } from '../client-sinks.ts';
 import type { ServerConfig } from '../config.ts';
 import { chatFolders, shotFolders } from '../disk/agent-folders.ts';

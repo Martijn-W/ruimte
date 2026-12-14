@@ -3,7 +3,7 @@ import type { LaunchHost } from '../launches/agent-host.ts';
 import { launchToolkit } from '../tools/launch-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
-declare module '../canvas/host.ts' {
+declare module '../agent-calls/host.ts' {
     interface CanvasHost {
         /* The launches of a project, as an agent may see and run them; absent on a host that runs none. */
         launches?: LaunchHost;

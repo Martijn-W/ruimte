@@ -1,11 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { ToolRefusal } from '@adecore/agents/context';
 import { idsInViews, isAgentKind, type ProjectCanvasView, type ProjectContent, type ProjectEdge, type ProjectNode } from '@ruimte/contracts';
-import { field, orNote } from './host.ts';
+import { field, orNote } from '../agent-calls/host.ts';
 import { refuseMissingNodes } from './own-view.ts';
 
 // A ceiling, not a budget: it is there to stop an agent in a loop long before a canvas stops drawing.
 export const MAX_CANVAS_NODES = 500;
+
+/* What a dry run calls the node it is not making, so the edge it names still has two ends; a team
+   puts the role's title in it, since its rows are otherwise the same for two roles of one CLI. */
+export function newNode(name = 'new node'): string {
+    return `<${name}>`;
+}
+
+export const NEW_NODE = newNode();
 
 /* The same sentence wherever a canvas is full: what is on it, what this call needs, and the cap. */
 export function canvasFull(canvas: ProjectCanvasView, adding: number): ToolRefusal {

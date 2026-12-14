@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { lengthOf } from '../canvas/host.ts';
+import { lengthOf } from '../agent-calls/host.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { defineToolkit } from './tool.ts';
 

@@ -18,9 +18,9 @@ import {
     type NodeTitleSource,
     type ProjectView
 } from '@ruimte/contracts';
-import { orNote } from '../canvas/host.ts';
+import { orNote } from '../agent-calls/host.ts';
+import { checkPath } from '../agent-calls/project-paths.ts';
 import { checkUrl, newId } from '../canvas/nodes.ts';
-import { checkPath } from '../canvas/project-paths.ts';
 import {
     ID_PREFIX,
     MAX_PROJECT_VIEWS,

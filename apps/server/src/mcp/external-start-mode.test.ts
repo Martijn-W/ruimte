@@ -3,7 +3,7 @@ import { rm } from 'node:fs/promises';
 import { ManualClock } from '@adecore/agents/testing';
 import type { ExternalGrant, ProjectContent, RuntimeMode } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
-import { externalActorId, type ExternalCaller } from '../canvas/external-caller.ts';
+import { externalActorId, type ExternalCaller } from '../agent-calls/external-caller.ts';
 import type { ProjectStore } from '../projects/project-store.ts';
 import { bootTestDaemon, releasedProject, type TestDaemon } from '../testing/test-daemon.ts';
 import { catalog } from './catalog-test-helpers.ts';

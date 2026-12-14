@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { chatHostOf, isCanvasView, isHiddenChatView, type ProjectCanvasView, type ProjectContent } from '@ruimte/contracts';
-import { isExternalActor } from './external-caller.ts';
-import { canvasNamed } from './host.ts';
+import { isExternalActor } from '../agent-calls/external-caller.ts';
+import { canvasNamed } from './canvases.ts';
 
 /*
  * Whether the caller is an AI chat that is a view of its own. No line can run to a view, so such a

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { MAX_OPENED_PER_CALLER } from '@ruimte/actions';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import type { AgentForkInput, ForkOpener } from '../chat/fork.ts';
 import { toolAnswer, toolCall } from '../tools/tool-test-helpers.ts';
 

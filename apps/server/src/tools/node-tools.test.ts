@@ -12,8 +12,8 @@ import {
     type ProjectCanvasView,
     type ProjectEdge
 } from '@ruimte/contracts';
-import { MAX_TITLE_LENGTH, NEW_NODE } from '../canvas/host.ts';
-import { MAX_CANVAS_NODES } from '../canvas/nodes.ts';
+import { MAX_TITLE_LENGTH } from '../agent-calls/host.ts';
+import { MAX_CANVAS_NODES, NEW_NODE } from '../canvas/nodes.ts';
 import { PLACEMENT_GAP } from '../canvas/placement.ts';
 import { SIMULATOR } from '../devices/device-test-helpers.ts';
 import { rawPrivateViews, setPrivateViews } from '../projects/project-file-test-helpers.ts';

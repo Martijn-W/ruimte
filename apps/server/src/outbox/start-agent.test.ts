@@ -5,9 +5,9 @@ import { AttachmentStore, ChatStore, type ChatSession } from '@adecore/agents/ch
 import { AgentLineageStore, OutboxWorker, type Clock } from '@adecore/agents/coordination';
 import { fakeClaude, fakeCodex, inProcess, type InProcessCli } from '@adecore/agents/testing';
 import { NODE_SIZE, type AgentKind, type ChatInfo, type ChatItem, type ProjectContent, type RuntimeMode } from '@ruimte/contracts';
-import type { AgentStart, CanvasHost } from '../canvas/host.ts';
-import { PendingPromptStore } from '../canvas/pending-prompts.ts';
-import { startCwdGuard } from '../canvas/project-paths.ts';
+import type { AgentStart, CanvasHost } from '../agent-calls/host.ts';
+import { PendingPromptStore } from '../agent-calls/pending-prompts.ts';
+import { startCwdGuard } from '../agent-calls/project-paths.ts';
 import { testChatManager } from '../chat/chat-manager-test-helpers.ts';
 import { ChatManager } from '../chat/chat-manager.ts';
 import { errorText } from '../error-text.ts';

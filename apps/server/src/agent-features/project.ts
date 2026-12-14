@@ -1,6 +1,6 @@
 import { projectIgnoredActions } from '../actions/project-ignored-actions.ts';
 import { projectProposalActions } from '../actions/project-proposal-actions.ts';
-import { projectReach } from '../canvas/reach.ts';
+import { projectReach } from '../agent-calls/reach.ts';
 import type { ProposalAnswer, ProposalAsk } from '../projects/project-proposals.ts';
 import { projectToolkit } from '../tools/project-tools.ts';
 import { chatIsInChats } from '../wiring/chat-move.ts';
@@ -13,7 +13,7 @@ interface ProposalHost {
     propose(ask: ProposalAsk): Promise<ProposalAnswer>;
 }
 
-declare module '../canvas/host.ts' {
+declare module '../agent-calls/host.ts' {
     interface CanvasHost {
         /* The cards in which an agent in Chats suggests a project; absent on a host that keeps none. */
         proposals?: ProposalHost;

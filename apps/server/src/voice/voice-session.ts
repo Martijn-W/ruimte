@@ -18,7 +18,7 @@ import type {
 import { contextChunks, daemonVoiceTools, timeContext, VoiceCompletionDelivery, VoiceToolLoop, type LiveEvent } from '@ruimte/voice';
 import { voiceActionCall, type ServerActionContext, type VoiceCaller, type VoiceOpenProject } from '../actions/context.ts';
 import { openProjects } from '../actions/voice-project-reading.ts';
-import { type CanvasHost } from '../canvas/host.ts';
+import { type CanvasHost } from '../agent-calls/host.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
 import { voicePolicy } from './action-policy.ts';
 import type { VoiceClock } from './clock.ts';

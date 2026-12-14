@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { ProviderRegistry } from '../providers/registry.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import type { ToolContext } from './catalog.ts';

@@ -1,8 +1,8 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionHandlers, ActionName } from '@ruimte/actions';
 import { edgeKindCounts, edgeKindOf, isCanvasView, withItemsOnView, type EdgeKindCounts, type ProjectCanvasView } from '@ruimte/contracts';
+import { canvasLines, canvasNamed } from '../canvas/canvases.ts';
 import { isChatView } from '../canvas/chat-view.ts';
-import { canvasLines, canvasNamed } from '../canvas/host.ts';
 import { nodeLines } from '../canvas/nodes.ts';
 import { agentCallOf, type ServerActionContext } from './context.ts';
 import { mayColor } from './node-actions.ts';

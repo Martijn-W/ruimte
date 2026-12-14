@@ -1,6 +1,6 @@
 import { isExternalActor } from '@ruimte/contracts';
+import type { ExternalCaller } from '../agent-calls/external-caller.ts';
 import { bearerToken } from '../agents/bearer.ts';
-import type { ExternalCaller } from '../canvas/external-caller.ts';
 import { isPathSegment } from '../disk/path-segment.ts';
 
 /* A session or chat of a project, which an agent's bearer token speaks for. */

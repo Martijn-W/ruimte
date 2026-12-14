@@ -1,10 +1,10 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import type { ActionHandlers } from '@ruimte/actions';
 import { deriveNodeTitle, isAgentKind, isCanvasView, type ProjectContent, type ProjectNode, type Task } from '@ruimte/contracts';
-import { field, orNote } from '../canvas/host.ts';
+import { field, orNote } from '../agent-calls/host.ts';
+import { readPromptFile, readResultFile } from '../agent-calls/project-paths.ts';
+import { MAX_RESULT_LENGTH, MAX_TASK_PROMPT_LENGTH, requireChatParent, taskLine } from '../agent-calls/tasks.ts';
 import { ownViewOf, refuseOwnView } from '../canvas/own-view.ts';
-import { readPromptFile, readResultFile } from '../canvas/project-paths.ts';
-import { MAX_RESULT_LENGTH, MAX_TASK_PROMPT_LENGTH, requireChatParent, taskLine } from '../canvas/tasks.ts';
 import type { ServerActionContext } from './context.ts';
 
 const NEEDS_RESULT = 'result needs what came of the task, in quotes';

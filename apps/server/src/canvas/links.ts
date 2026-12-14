@@ -1,5 +1,5 @@
 import { EDGE_ROLES, type ProjectCanvasView, type ProjectEdge } from '@ruimte/contracts';
-import { field, orNote, type AgentCall } from './host.ts';
+import { field, orNote, type AgentCall } from '../agent-calls/host.ts';
 
 // Lines drawn per call. Past this it is not linking any more, it is an agent in a loop.
 export const MAX_LINKS = 20;

@@ -1,6 +1,6 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { z } from 'zod';
-import { ANSWER_WAKES_NOTE, field, orNote, requiredField } from '../canvas/host.ts';
+import { ANSWER_WAKES_NOTE, field, orNote, requiredField } from '../agent-calls/host.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { TAIL_INPUT, defineToolkit } from './tool.ts';
 

@@ -19,9 +19,9 @@ import {
     type RuntimeMode,
     type Worktree
 } from '@ruimte/contracts';
+import type { AgentStart, CanvasHost, NoticeDelivery } from '../agent-calls/host.ts';
+import { StartClaims } from '../agent-calls/start-claims.ts';
 import { ArtifactError } from '../artifacts/artifact-names.ts';
-import type { AgentStart, CanvasHost, NoticeDelivery } from '../canvas/host.ts';
-import { StartClaims } from '../canvas/start-claims.ts';
 import { ManualTimers } from '../computer/computer-test-helpers.ts';
 import { DatabaseAccessStore } from '../database/agent-access.ts';
 import { AgentDatabases } from '../database/agent-databases.ts';

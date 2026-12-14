@@ -1,6 +1,6 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { z } from 'zod';
-import { field } from '../canvas/host.ts';
+import { field } from '../agent-calls/host.ts';
 import { accepted, scopedProjects } from './external-reach.ts';
 import { defineTool, type ToolCall } from './tool.ts';
 

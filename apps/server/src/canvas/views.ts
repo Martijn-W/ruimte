@@ -11,8 +11,8 @@ import {
     type ProjectView,
     type ProjectViewKind
 } from '@ruimte/contracts';
+import { field } from '../agent-calls/host.ts';
 import type { IndexedPlace } from '../projects/project-index.ts';
-import { field } from './host.ts';
 
 /*
  * A ceiling on the sidebar, not a budget: a project with this many rows is one nobody can read any

@@ -1,7 +1,7 @@
 import { readableAssistantText } from '@adecore/agents/chat';
 import type { OutboxOutcome } from '@adecore/agents/coordination';
 import { isCanvasView, type ChatInfo, type ChatItem, type ChatSummarizeResult, type ProjectContent, type ProjectEdge } from '@ruimte/contracts';
-import type { ProjectHost } from '../canvas/host.ts';
+import type { ProjectHost } from '../agent-calls/host.ts';
 import { newId } from '../canvas/nodes.ts';
 import type { ChatManager } from '../chat/chat-manager.ts';
 import { ChatError } from '../chat/errors.ts';

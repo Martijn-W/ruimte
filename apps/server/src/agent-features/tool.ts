@@ -2,7 +2,7 @@ import { toolActions } from '../actions/tool-actions.ts';
 import { toolToolkit } from '../tools/tool-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
-declare module '../canvas/host.ts' {
+declare module '../agent-calls/host.ts' {
     interface CanvasHost {
         /* The tools extensions bring, which an agent lists and runs; absent on a host without extensions. */
         extensions?: {

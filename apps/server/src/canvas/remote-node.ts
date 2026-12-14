@@ -1,5 +1,5 @@
 import { ToolRefusal } from '@adecore/agents/context';
-import { type CanvasHost } from './host.ts';
+import { type CanvasHost } from '../agent-calls/host.ts';
 
 /*
  * A line on this machine never reaches a node that runs on another one: what it would read or

@@ -21,11 +21,11 @@ import {
     type RuntimeMode,
     type Task
 } from '@ruimte/contracts';
+import { MAX_AGENT_DEPTH } from '../../agent-calls/depth.ts';
+import type { PendingPromptStore } from '../../agent-calls/pending-prompts.ts';
+import { checkCwd } from '../../agent-calls/project-paths.ts';
+import { taskFirstPrompt } from '../../agent-calls/tasks.ts';
 import { bestEffort } from '../../best-effort.ts';
-import { MAX_AGENT_DEPTH } from '../../canvas/depth.ts';
-import type { PendingPromptStore } from '../../canvas/pending-prompts.ts';
-import { checkCwd } from '../../canvas/project-paths.ts';
-import { taskFirstPrompt } from '../../canvas/tasks.ts';
 import { errorText } from '../../error-text.ts';
 import { BundleStore, fetchBundle, makeBundle } from '../../git/bundles.ts';
 import type { CheckpointService } from '../../git/checkpoints.ts';

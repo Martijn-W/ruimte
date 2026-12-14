@@ -1,7 +1,7 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { ARRANGE_LAYOUTS, type ActionHandlers, type ActionInput, type ActionName } from '@ruimte/actions';
 import { gridPoint, type ProjectCanvasView, type ProjectContent, type ProjectNode } from '@ruimte/contracts';
-import { canvasNamed } from '../canvas/host.ts';
+import { canvasNamed } from '../canvas/canvases.ts';
 import { anchorOf, carriedBy, movedTo, overlapsOf, refuseUnknownNode, resized, settled, sideSpot, type Settling } from '../canvas/layout.ts';
 import { nodesNamed } from '../canvas/nodes.ts';
 import { arrangeRects, gridColumns, spreadRects } from '../canvas/placement.ts';

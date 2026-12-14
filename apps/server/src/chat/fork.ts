@@ -31,12 +31,12 @@ import {
     type ProjectNode,
     type Worktree
 } from '@ruimte/contracts';
-import { agentNode, grownGroup } from '../canvas/agents.ts';
-import { withDesignChat } from '../canvas/design-chats.ts';
-import type { CanvasHost, MachineHost, ProjectHost } from '../canvas/host.ts';
+import { withDesignChat } from '../agent-calls/design-chats.ts';
+import type { CanvasHost, MachineHost, ProjectHost } from '../agent-calls/host.ts';
+import { branchSlug } from '../agent-calls/worktree.ts';
+import { agentNode, grownGroup } from '../canvas/agent-nodes.ts';
 import { MAX_CANVAS_NODES, newId } from '../canvas/nodes.ts';
 import { containersOf, groupMembers, placeFree, placeInGroup } from '../canvas/placement.ts';
-import { branchSlug } from '../canvas/worktree.ts';
 import { errorText } from '../error-text.ts';
 import type { Checkpoints } from '../git/checkpoints.ts';
 import { git } from '../git/run.ts';

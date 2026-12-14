@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
 import type { ProjectContent } from '@ruimte/contracts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { catalog } from './catalog-test-helpers.ts';
 import type { InputSchema, Tool } from './catalog.ts';
 import { visibleTools } from './mcp-route.ts';

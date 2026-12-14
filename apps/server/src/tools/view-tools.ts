@@ -3,7 +3,7 @@ import { DEFAULT_EDGE_TONE, DEFAULT_GROUP_TONE, DEFAULT_NODE_TONE } from '@adeco
 import { DRAWING_EDIT_LIMITS, DrawingElementPatchSchema, NewDrawingElementSchema } from '@adecore/drawing';
 import { DIAGRAM_LIMITS, DRAWING_COLORS, DiagramEdgeSchema, DiagramGroupSchema, DiagramMetaSchema, DiagramNodeSchema } from '@ruimte/contracts';
 import { z } from 'zod';
-import { field, titleField } from '../canvas/host.ts';
+import { field, titleField } from '../agent-calls/host.ts';
 import { VIEW_KINDS } from '../canvas/views.ts';
 import { ICON_MAX_BYTES } from '../projects/project-identity.ts';
 import { defineActionTool, runAction } from './action-tool.ts';

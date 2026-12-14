@@ -1,8 +1,8 @@
 import { CodedError } from '@adecore/agents';
 import type { TaskCoordinator, TaskStore } from '@adecore/agents/coordination';
 import { BYTES_CHUNK_MAX, type PeerResultResult, type PeerTaskStartPayload, type PeerTaskStartResult } from '@ruimte/contracts';
+import { MAX_RESULT_LENGTH } from '../../agent-calls/tasks.ts';
 import { bestEffort } from '../../best-effort.ts';
-import { MAX_RESULT_LENGTH } from '../../canvas/tasks.ts';
 import { errorText } from '../../error-text.ts';
 import { BundleStore, bundleIdFor, fetchBundle, makeBundle } from '../../git/bundles.ts';
 import type { CheckpointService } from '../../git/checkpoints.ts';

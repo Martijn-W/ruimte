@@ -8,7 +8,7 @@ import { agentToolkit } from '../tools/agent-tools.ts';
 import { openedAgentCount } from '../wiring/agent-state.ts';
 import { defineAgentFeature } from './feature.ts';
 
-declare module '../canvas/host.ts' {
+declare module '../agent-calls/host.ts' {
     interface CanvasHost {
         /* What the chats of agent nodes ask and wait on, which `answer` reaches. */
         requests?: ChatRequests;

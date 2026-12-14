@@ -1,6 +1,6 @@
 import { uiSessionNote } from '@adecore/intelligent-ui/text';
 import { DESIGN_ASSET_MAX_BYTES, DESIGN_PAGE_MAX_BYTES, type ContextSource } from '@ruimte/contracts';
-import { MAX_AGENT_DEPTH, MAX_TEAM_DEPTH } from '../canvas/depth.ts';
+import { MAX_AGENT_DEPTH, MAX_TEAM_DEPTH } from '../agent-calls/depth.ts';
 import { NODE_NEW_KINDS } from '../canvas/node-kinds.ts';
 import { tableKinds } from '../providers/table.ts';
 import { uiSourceExamples } from './ui-source-args.ts';

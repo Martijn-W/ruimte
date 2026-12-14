@@ -1,6 +1,6 @@
 import type { ActionOutput } from '@ruimte/actions';
 import { z } from 'zod';
-import { field, orNote } from '../canvas/host.ts';
+import { field, orNote } from '../agent-calls/host.ts';
 import { defineActionTool, jsonLines, runAction } from './action-tool.ts';
 import { defineTool, defineToolkit, type ToolCall } from './tool.ts';
 

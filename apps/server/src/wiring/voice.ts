@@ -1,6 +1,6 @@
 import type { ChatCore } from '@adecore/agents/chat';
 import type { ServerActions } from '../actions/server-actions.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import type { ServerConfig } from '../config.ts';
 import type { ProjectStore } from '../projects/project-store.ts';
 import { SYSTEM_CLOCK } from '../voice/clock.ts';

@@ -18,7 +18,7 @@ import type {
     RuntimeMode,
     Task
 } from '@ruimte/contracts';
-import type { FirstPrompt } from '../canvas/pending-prompts.ts';
+import type { FirstPrompt } from '../agent-calls/pending-prompts.ts';
 import {
     chatNote,
     chatPrompt,

@@ -1,6 +1,6 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { z } from 'zod';
-import { field, orNote } from '../canvas/host.ts';
+import { field, orNote } from '../agent-calls/host.ts';
 import { jsonLines, runAction } from './action-tool.ts';
 import { defineTool, defineToolkit, type ToolCall } from './tool.ts';
 

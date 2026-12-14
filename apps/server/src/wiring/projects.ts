@@ -1,6 +1,6 @@
 import { chatIsWorking } from '@ruimte/contracts';
+import { StartClaims } from '../agent-calls/start-claims.ts';
 import { bestEffort } from '../best-effort.ts';
-import { StartClaims } from '../canvas/start-claims.ts';
 import type { MachineHome } from '../disk/machine-home.ts';
 import { errorText } from '../error-text.ts';
 import { HeldDesignPages } from '../fs/held-design-pages.ts';

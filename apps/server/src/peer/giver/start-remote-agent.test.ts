@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CodedError } from '@adecore/agents';
 import { ManualClock } from '@adecore/agents/testing';
-import { MAX_RESULT_LENGTH } from '../../canvas/tasks.ts';
+import { MAX_RESULT_LENGTH } from '../../agent-calls/tasks.ts';
 import { projectOverlays } from '../../projects/overlays.ts';
 import { projectLinks } from '../../projects/project-file-test-helpers.ts';
 import { ProjectStore } from '../../projects/project-store.ts';

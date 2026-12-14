@@ -19,35 +19,26 @@ import {
     type ProjectNode,
     type RuntimeMode
 } from '@ruimte/contracts';
-import { agentNode, groupLines, grownGroup, namedAccount, readsOf, requireInstalled, requireOfferedKind, startPrompt, terminalMode } from '../canvas/agents.ts';
-import { depthForOpening } from '../canvas/depth.ts';
-import { freeAgentDesignFolder, refuseDesignStart } from '../canvas/design-agent.ts';
-import { designChatName, designNamed, reachesDesign, refuseDesignChatStart, withDesignChat, withoutDesignChat } from '../canvas/design-chats.ts';
-import {
-    NEW_NODE,
-    OPENING_OFF_CANVAS,
-    canvasFor,
-    canvasLines,
-    field,
-    newNode,
-    referencedBy,
-    type AgentStartHost,
-    type ProjectHost,
-    type AgentCall
-} from '../canvas/host.ts';
-import { modeForOpening } from '../canvas/mode.ts';
-import { EFFORT_REFUSALS, selectionForOpening } from '../canvas/model.ts';
-import { MAX_CANVAS_NODES, canvasFull, newId, nodeLines, nodesNamed } from '../canvas/nodes.ts';
+import { namedAccount, requireInstalled, requireOfferedKind, startPrompt, terminalMode } from '../agent-calls/agents.ts';
+import { depthForOpening } from '../agent-calls/depth.ts';
+import { freeAgentDesignFolder, refuseDesignStart } from '../agent-calls/design-agent.ts';
+import { designChatName, designNamed, reachesDesign, refuseDesignChatStart, withDesignChat, withoutDesignChat } from '../agent-calls/design-chats.ts';
+import { field, referencedBy, type AgentStartHost, type ProjectHost, type AgentCall } from '../agent-calls/host.ts';
+import { modeForOpening } from '../agent-calls/mode.ts';
+import { EFFORT_REFUSALS, selectionForOpening } from '../agent-calls/model.ts';
+import type { FirstPrompt } from '../agent-calls/pending-prompts.ts';
+import { checkCwd } from '../agent-calls/project-paths.ts';
+import { reachedPlace } from '../agent-calls/reach.ts';
+import { refuseRemoteStart, resolveMachine, sourceCheckout } from '../agent-calls/remote-agent.ts';
+import { startInputHash } from '../agent-calls/start-claims.ts';
+import { MAX_TASK_PROMPT_LENGTH, requireChatParent, taskFirstPrompt } from '../agent-calls/tasks.ts';
+import { branchSlug, makeWorktrees, requireRepository } from '../agent-calls/worktree.ts';
+import { agentNode, groupLines, grownGroup, readsOf } from '../canvas/agent-nodes.ts';
+import { OPENING_OFF_CANVAS, canvasFor, canvasLines } from '../canvas/canvases.ts';
+import { MAX_CANVAS_NODES, NEW_NODE, canvasFull, newId, newNode, nodeLines, nodesNamed } from '../canvas/nodes.ts';
 import { refuseMissingNodes } from '../canvas/own-view.ts';
-import type { FirstPrompt } from '../canvas/pending-prompts.ts';
 import { groupMembers, placeBeside, placeFree, placeInGroup, placeTeam } from '../canvas/placement.ts';
-import { checkCwd } from '../canvas/project-paths.ts';
-import { reachedPlace } from '../canvas/reach.ts';
-import { refuseRemoteStart, resolveMachine, sourceCheckout } from '../canvas/remote-agent.ts';
-import { startInputHash } from '../canvas/start-claims.ts';
-import { MAX_TASK_PROMPT_LENGTH, requireChatParent, taskFirstPrompt } from '../canvas/tasks.ts';
 import { MAX_PROJECT_VIEWS } from '../canvas/views.ts';
-import { branchSlug, makeWorktrees, requireRepository } from '../canvas/worktree.ts';
 import { designTaskNote } from '../context/context-note.ts';
 import { errorText } from '../error-text.ts';
 import type { WorktreeWant } from '../git/worktree-host.ts';

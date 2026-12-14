@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { refuseDesignStart } from '../canvas/design-agent.ts';
+import { refuseDesignStart } from '../agent-calls/design-agent.ts';
 import { canvasFixture, type CanvasFixture, TOKENS } from './canvas-fixture-test-helpers.ts';
 
 let fx: CanvasFixture;

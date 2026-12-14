@@ -1,6 +1,6 @@
 import { DEFAULT_SECRET_LIFETIME, SECRET_LIMITS, SECRET_VARIABLE_PATTERN, secretPageUrl } from '@ruimte/contracts';
 import { z } from 'zod';
-import { field } from '../canvas/host.ts';
+import { field } from '../agent-calls/host.ts';
 import { DECLINED_NOTE, fileNote } from '../secrets/secret-requests.ts';
 import { defineActionTool, runAction } from './action-tool.ts';
 import { defineToolkit, textInput } from './tool.ts';

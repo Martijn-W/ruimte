@@ -1,5 +1,5 @@
-import type { ExternalCaller } from '../canvas/external-caller.ts';
-import type { CanvasHost } from '../canvas/host.ts';
+import type { ExternalCaller } from '../agent-calls/external-caller.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { EXTERNAL_PROJECT_TOOLS } from '../tools/external-project-tools.ts';
 import type { Tool as KitTool } from '../tools/tool.ts';
 import { listed, type InputSchema, type Tool } from './catalog.ts';

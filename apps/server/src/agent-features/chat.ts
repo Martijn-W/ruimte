@@ -8,7 +8,7 @@ interface AgentImageHost {
     attach(chatId: string, upload: { name: string; mime: string; bytes: Uint8Array }): Promise<ChatAttachment>;
 }
 
-declare module '../canvas/host.ts' {
+declare module '../agent-calls/host.ts' {
     interface CanvasHost {
         /* The images and models the caller's own chat holds from its agent; absent on a host that keeps none. */
         agentImages?: AgentImageHost;

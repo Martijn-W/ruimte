@@ -1,8 +1,8 @@
 import { deliverToChat, MAX_MESSAGE_TURNS, type ChatDelivery, type ChatNoticeTargets, type MessageWords } from '@adecore/agents/coordination';
 import type { Notice, NoticeStore } from '@adecore/agents/coordination';
 import { isExternalActor, type AgentInfo } from '@ruimte/contracts';
+import type { NoticeDelivery } from '../agent-calls/host.ts';
 import { takesHookContext } from '../agents/hooks.ts';
-import type { NoticeDelivery } from '../canvas/host.ts';
 
 /* What the receiving agent hears: the id to act on, the title to read, and the message itself. */
 export function renderNotice(notice: Notice): string {

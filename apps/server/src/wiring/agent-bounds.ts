@@ -1,5 +1,5 @@
 import type { RuntimeMode } from '@ruimte/contracts';
-import { startCwdGuard } from '../canvas/project-paths.ts';
+import { startCwdGuard } from '../agent-calls/project-paths.ts';
 import { openerOf } from '../opener.ts';
 import type { CommandApprovals } from '../sessions/command-approvals.ts';
 import { SessionError, type CommandGate } from '../sessions/manager.ts';

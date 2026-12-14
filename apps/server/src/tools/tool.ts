@@ -8,10 +8,10 @@ import {
 } from '@adecore/agents/context';
 import { z } from 'zod';
 import type { ServerActions } from '../actions/server-actions.ts';
+import type { AgentCall, CanvasHost } from '../agent-calls/host.ts';
+import { reachedPlace } from '../agent-calls/reach.ts';
 import type { AgentFiles } from '../agent-files/files.ts';
 import type { ArtifactUploads } from '../agent-files/uploads.ts';
-import type { AgentCall, CanvasHost } from '../canvas/host.ts';
-import { reachedPlace } from '../canvas/reach.ts';
 import { countToolCall } from '../stats/usage-stats.ts';
 import { noteActivity } from '../telemetry/activity.ts';
 

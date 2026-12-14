@@ -23,11 +23,11 @@ import {
 import { AccountSchema } from '@ruimte/pulsar';
 import { z } from 'zod';
 import type { ServerActions } from '../actions/server-actions.ts';
+import type { CanvasHost } from '../agent-calls/host.ts';
 import { crossOriginHeaders, decideAccess, handleLocalTicketRequest, isOwner, preflightHeaders, withHeaders } from '../auth/access.ts';
 import { handleLocalProofRequest } from '../auth/local-proof.ts';
 import { MachineAccountError, signForAccount, signLinkRequest } from '../auth/registration.ts';
 import { SOCKET_BACKPRESSURE_LIMIT } from '../backpressure.ts';
-import type { CanvasHost } from '../canvas/host.ts';
 import { ATTACHMENTS_PATH, handleAttachmentRequest } from '../chat/attachment-route.ts';
 import type { ServerConfig } from '../config.ts';
 import { socketChannel, socketCloseLine } from '../connection.ts';

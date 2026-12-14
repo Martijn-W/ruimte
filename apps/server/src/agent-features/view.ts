@@ -7,7 +7,7 @@ import type { ProjectStore } from '../projects/project-store.ts';
 import { viewToolkit } from '../tools/view-tools.ts';
 import { defineAgentFeature } from './feature.ts';
 
-declare module '../canvas/host.ts' {
+declare module '../agent-calls/host.ts' {
     interface CanvasHost {
         /* Replaces the diagram of a view, whether or not anyone has its project open, and answers the new rev. */
         diagrams: Pick<DiagramStore, 'write'> & Partial<Pick<DiagramStore, 'read'>>;

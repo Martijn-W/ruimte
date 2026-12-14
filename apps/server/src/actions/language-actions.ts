@@ -1,5 +1,5 @@
 import type { ActionHandlers } from '@ruimte/actions';
-import { checkInsideFile } from '../canvas/project-paths.ts';
+import { checkInsideFile } from '../agent-calls/project-paths.ts';
 import type { LanguageAgentHost } from '../language/agent-language.ts';
 import { hostService, type ServerActionContext } from './context.ts';
 
