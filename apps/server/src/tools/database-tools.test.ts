@@ -10,7 +10,7 @@ import { DatabasePasswords } from '../database/agent-passwords.ts';
 import { DatabaseService } from '../database/database-service.ts';
 import { FakeHelper, type FakeAnswer } from '../database/fake-helper.ts';
 import { MachineHome } from '../disk/machine-home.ts';
-import { toolAnswer, toolCall } from './tool-test-helpers.ts';
+import { externalToolCall, toolAnswer, toolCall } from './tool-test-helpers.ts';
 import { SHOWN_LINE } from './visual-tools.ts';
 
 const PAGE = {
@@ -265,6 +265,29 @@ describe('database tools', () => {
         ]);
         expect(opened()).toEqual([{ engine: 'sqlite', path: join(folder, 'data', 'local.sqlite') }]);
         expect(released).toHaveLength(1);
+    });
+
+    test('a client elsewhere writes in the mode on its credential, and never under a supervised one', async () => {
+        await agents.setAccess('p1', 'local', 'write', 'client-1', true);
+        script = (method) =>
+            method === 'execute'
+                ? { result: { results: [{ kind: 'done', sql: 'DELETE FROM orders', affected: 2, lastInsertId: null, elapsedMs: 1 }], inTransaction: false } }
+                : undefined;
+
+        const sql = { connection: 'local', sql: 'DELETE FROM orders' };
+        const elsewhere = (ceiling: RuntimeMode) => externalToolCall(host, { projectId: 'p1', folder, canvasId: null }, ceiling);
+
+        // No node carries the id of a credential, so what a node would run in says nothing about it.
+        mode = 'supervised';
+        expect((await toolAnswer('database_execute', sql, elsewhere('full-access'))).lines).toEqual([
+            'statement\t1\tDELETE FROM orders',
+            'done\t2',
+            'elapsed\t1 ms'
+        ]);
+        mode = 'full-access';
+        expect((await toolAnswer('database_execute', sql, elsewhere('supervised'))).lines[0]).toStartWith(
+            'refused\tdatabase-write-mode\tYou run in supervised'
+        );
     });
 
     test('a statement that fails ends execute with its code and what ran before it', async () => {

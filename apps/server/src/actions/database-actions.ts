@@ -2,6 +2,7 @@ import { CodedError } from '@adecore/agents';
 import { ToolRefusal } from '@adecore/agents/context';
 import { MODE_ORDER } from '@adecore/agents/providers';
 import { DATABASE_QUERY_ROWS, type ActionHandlers } from '@ruimte/actions';
+import { callerMode } from '../agent-calls/mode.ts';
 import type { AgentQuery, DatabaseAgentHost } from '../database/agent-databases.ts';
 import { tableVisual } from '../database/table-visual.ts';
 import { hostService, type ServerActionContext } from './context.ts';
@@ -62,7 +63,7 @@ export const databaseActions: ActionHandlers<ServerActionContext> = {
         };
     },
     'database.execute': async ({ connection, sql, schema }, { actor, context }) => {
-        const mode = context.host.starts.modeOf(actor.id);
+        const mode = callerMode({ caller: actor.id, host: context.host, external: context.external });
         // The narrowest mode promises the person that nothing changes without asking them, and a statement cannot ask.
         if (mode === MODE_ORDER[0]) {
             throw new ToolRefusal(

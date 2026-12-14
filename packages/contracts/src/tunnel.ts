@@ -21,12 +21,12 @@ export function isExternalActor(id: string): boolean {
 /* The tier a hosted client gets when a person names none. */
 export const DEFAULT_EXTERNAL_TIER: ExternalTier = 'work';
 
-/* The widest mode an agent a hosted client starts may run in, unless a person chose higher on the credential. */
+/* The mode a hosted client works in, and the widest an agent it starts may run in, unless a person chose higher on the credential. */
 export const DEFAULT_EXTERNAL_CEILING = 'supervised' as const;
 
 /*
  * What a credential reaches, which only a person in the app sets: its projects (null for all of them), its tier,
- * the mode ceiling of the agents it starts and the approvals box.
+ * the mode it works in, which is also the ceiling of the agents it starts, and the approvals box.
  */
 export const ExternalGrantSchema = z.object({
     tier: ExternalTierSchema,

@@ -7,7 +7,7 @@ import { agentRoutines } from '../routines/agent-host.ts';
 import { scheduleText } from '../routines/routine-words.ts';
 import type { Routines } from '../routines/routines.ts';
 import { parseSchedule, routineToolkit } from './routine-tools.ts';
-import { launchReading, toolAnswer, toolCall } from './tool-test-helpers.ts';
+import { externalToolCall, launchReading, toolAnswer, toolCall } from './tool-test-helpers.ts';
 
 const providers = new ProviderRegistry();
 
@@ -221,6 +221,19 @@ describe('the routine tools', () => {
 
         expect(lines[0]).toBe('saved\tfixer\tFixer\tagent\tauto-accept-edits\tprivate');
         expect(lines[2]).toBe('note\tmode full-access is wider than your own, so it runs in auto-accept-edits');
+    });
+
+    test('a client elsewhere saves a routine in the mode on its credential at most', async () => {
+        const fixer = { title: 'Fixer', at: 'daily 08:00', prompt: 'Fix.', mode: 'full-access' };
+        const elsewhere = (ceiling: RuntimeMode) => externalToolCall(host, { projectId: 'p1', folder: '/tmp/p1', canvasId: null }, ceiling);
+
+        // No node carries the id of a credential, so what a node would run in says nothing about it.
+        callerMode = 'supervised';
+        expect((await toolAnswer('routine_new', fixer, elsewhere('full-access'))).lines[0]).toBe('saved\tfixer\tFixer\tagent\tfull-access\tprivate');
+        callerMode = 'full-access';
+        expect((await toolAnswer('routine_new', { ...fixer, title: 'Fixer two' }, elsewhere('supervised'))).lines[0]).toBe(
+            'saved\tfixer-two\tFixer two\tagent\tsupervised\tprivate'
+        );
     });
 
     test('a command routine keeps its folder relative and inside the project', async () => {

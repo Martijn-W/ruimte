@@ -1,10 +1,13 @@
 import { refusalBody, ToolRefusal } from '@adecore/agents/context';
+import type { RuntimeMode } from '@ruimte/contracts';
 import { serverActions } from '../actions/server-actions-test-helpers.ts';
+import { externalActorId, type ExternalCaller } from '../agent-calls/external-caller.ts';
 import type { AgentHost } from '../agent-calls/host.ts';
 import { AGENT_TOOLKITS } from '../agent-features/list.ts';
 import type { LaunchReading } from '../launches/agent-host.ts';
 import { guideTool } from '../mcp/guide.ts';
 import { ProjectError } from '../projects/project-error.ts';
+import type { IndexedPlace } from '../projects/project-index.ts';
 import { runTool, type ToolCaller } from './tool.ts';
 
 export interface ToolAnswer {
@@ -16,6 +19,19 @@ export interface ToolAnswer {
 /* A call for a tool that reads no file the agent names; one that does gets `files` of its own. */
 export function toolCall(caller: string, host: AgentHost): ToolCaller {
     return { caller, host, actions: serverActions, files: () => Promise.reject(new Error('This test hands the tool no files')) };
+}
+
+/* A call of a client elsewhere whose credential has this mode ceiling, in the project that credential reached. */
+export function externalToolCall(host: AgentHost, reached: IndexedPlace, ceiling: RuntimeMode): ToolCaller {
+    const external: ExternalCaller = {
+        kind: 'external',
+        id: externalActorId('cred-1'),
+        credentialId: 'cred-1',
+        label: 'Hosted bot',
+        grant: { tier: 'machine', projects: null, ceiling, approvals: false }
+    };
+
+    return { ...toolCall(external.id, host), reached, external };
 }
 
 /*
