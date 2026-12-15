@@ -47,6 +47,22 @@ final class PortHTTPTests: XCTestCase {
             Data((expectedHead + "\(String(body.count, radix: 16))\r\n").utf8) + body + Data("\r\n0\r\n\r\n".utf8))
     }
 
+    func testACookieScopedToLoopbackIsScopedToTheStandIn() throws {
+        let exchange = PortHTTPExchange(port: 3000)
+        _ = try exchange.fromPage(
+            Data("POST /login HTTP/1.1\r\nHost: localhost.test:3000\r\nContent-Length: 0\r\n\r\n".utf8))
+        let answer = try exchange.fromService(
+            Data(
+                ("HTTP/1.1 204 No Content\r\nSet-Cookie: session=abc; Path=/; Domain=localhost; HttpOnly\r\n"
+                    + "Set-Cookie: domain=x; domain=.127.0.0.1\r\nSet-Cookie: other=1; Domain=example.com\r\n\r\n").utf8
+            ))
+
+        XCTAssertEqual(
+            text(answer),
+            "HTTP/1.1 204 No Content\r\nSet-Cookie: session=abc; Path=/; Domain=localhost.test; HttpOnly\r\n"
+                + "Set-Cookie: domain=x; Domain=localhost.test\r\nSet-Cookie: other=1; Domain=example.com\r\n\r\n")
+    }
+
     func testTheAnswerToAHeadCarriesNoBodyWhateverItsLengthSays() throws {
         let exchange = PortHTTPExchange(port: 3000)
         _ = try exchange.fromPage(

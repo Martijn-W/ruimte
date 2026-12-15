@@ -313,10 +313,28 @@ struct PortHTTPHead {
             switch field.name.lowercased() {
             case "location", "content-location", "access-control-allow-origin":
                 return (field.name, Self.standInAddress(field.value))
+            case "set-cookie": return (field.name, Self.standInCookie(field.value))
             default: return field
             }
         }
         return copy.serialized
+    }
+
+    /// A cookie the dev server scopes to loopback is scoped to the stand-in, or WebKit drops it and a sign-in never
+    /// sticks. The first part is the cookie's own name and value, never an attribute.
+    private static func standInCookie(_ value: String) -> String {
+        let loopback: Set<String> = ["localhost", "127.0.0.1", "[::1]", "::1"]
+        let parts = value.split(separator: ";", omittingEmptySubsequences: false)
+        return parts.enumerated().map { index, part in
+            let attribute = part.trimmingCharacters(in: .whitespaces)
+            guard index > 0, let equals = attribute.firstIndex(of: "="),
+                attribute[..<equals].trimmingCharacters(in: .whitespaces).lowercased() == "domain"
+            else { return String(part) }
+            let domain = attribute[attribute.index(after: equals)...].trimmingCharacters(in: .whitespaces)
+            let bare = domain.hasPrefix(".") ? String(domain.dropFirst()) : domain
+            guard loopback.contains(bare.lowercased()) else { return String(part) }
+            return " Domain=\(PortStandIn.host)"
+        }.joined(separator: ";")
     }
 
     private var serialized: Data {
