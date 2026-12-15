@@ -57488,7 +57488,7 @@
           },
           "host": {
             "type": "string",
-            "enum": [
+            "x-open-enum": [
               "127.0.0.1",
               "::1"
             ]
@@ -57643,7 +57643,7 @@
             },
             "host": {
               "type": "string",
-              "enum": [
+              "x-open-enum": [
                 "127.0.0.1",
                 "::1"
               ]
@@ -57781,7 +57781,7 @@
       },
       "host": {
         "type": "string",
-        "enum": [
+        "x-open-enum": [
           "127.0.0.1",
           "::1"
         ]
@@ -57811,7 +57811,7 @@
           },
           "host": {
             "type": "string",
-            "enum": [
+            "x-open-enum": [
               "127.0.0.1",
               "::1"
             ]
@@ -97063,7 +97063,7 @@
       },
       "reason": {
         "type": "string",
-        "enum": [
+        "x-open-enum": [
           "eof",
           "closed",
           "error",

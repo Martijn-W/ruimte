@@ -20,6 +20,7 @@ import { HostCheckStateSchema, HostStateSchema, HostUnreachableReasonSchema, typ
 import { KeepAwakeModeSchema, type KeepAwakeMode } from './keep-awake.ts';
 import { TerminalShellSchema, type TerminalShell } from './machine-settings.ts';
 import { MachineUpdateStatusSchema } from './machine-update.ts';
+import { PortEndReasonSchema, PortHostSchema, type PortEndReason, type PortHost } from './port.ts';
 import { ProjectSidebarResultSchema, ProjectSidebarViewSchema, type ProjectSidebarView } from './project-sidebar.ts';
 import { NodeTitleSourceSchema, PROJECT_ICON_NAMES, ProjectIconNameSchema, ProjectListResultSchema, ProjectNameSourceSchema } from './project.ts';
 import { PushNotifyKindSchema, type PushNotifyKind } from './push.ts';
@@ -46,6 +47,9 @@ openValues(VoicePhaseSchema, 'VoicePhase', { words: 'strings' });
 openValues(VoiceActivityKindSchema, 'VoiceActivityKind', { words: 'strings' });
 openValues(VoiceActivityStatusSchema, 'VoiceActivityStatus', { words: 'strings' });
 openValues(TunnelProposalActionSchema, 'TunnelProposalAction', { words: 'strings' });
+// A later release may share another address family or end a stream for a reason of its own.
+openValues(PortHostSchema, 'PortHost', { words: 'strings' });
+openValues(PortEndReasonSchema, 'PortEndReason', { words: 'strings' });
 openValues(MergeProposalStrategySchema, 'MergeProposalStrategy', { words: 'strings' });
 // A host or provider added later brings states, check words and reasons of its own.
 openValues(HostStateSchema, 'HostState', { words: 'strings' });
@@ -88,6 +92,8 @@ export type MachineOpenWords = {
     KeepAwakeMode: KeepAwakeMode;
     MachineUpdateStatus: z.infer<typeof MachineUpdateStatusSchema>;
     MergeProposalStrategy: MergeProposalStrategy;
+    PortEndReason: PortEndReason;
+    PortHost: PortHost;
     ProjectSidebarNodeKind: ProjectSidebarView['nodes'][number]['kind'];
     ProjectSidebarViewKind: ProjectSidebarView['kind'];
     PushNotifyKind: PushNotifyKind;

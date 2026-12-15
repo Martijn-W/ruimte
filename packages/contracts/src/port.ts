@@ -109,6 +109,7 @@ export const PortDataEventSchema = z.object({
 
 export const PORT_END_REASONS = ['eof', 'closed', 'error', 'revoked', 'overload'] as const;
 export const PortEndReasonSchema = z.enum(PORT_END_REASONS);
+export type PortEndReason = z.infer<typeof PortEndReasonSchema>;
 
 /* The last word of a stream. `offset` is how many bytes it sent, so a client that has fewer knows it lost some. */
 export const PortEndEventSchema = z.object({
