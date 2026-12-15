@@ -58,7 +58,8 @@ interface ContextReaders {
     /* A routine node's routine and its newest runs, checked against the project of the one reading, or `projectId`; null when it is not there. */
     routineReport?(targetId: string, routineId: string, projectId?: string): Promise<string | null>;
     terminalText(sessionId: string): Promise<string | null>;
-    chatItems(chatId: string): ChatItem[] | null | Promise<ChatItem[] | null>;
+    /* A chat's thread with the model and usage a read of it starts with, from one read of its record. */
+    chat(chatId: string): ChatReading | null | Promise<ChatReading | null>;
     /* The page under a browser node wherever it is open, here or in a client holding it; null when nobody has it open. */
     browserPage?(browserId: string): Promise<PageReading | null>;
     /* The devices this machine has right now, for looking up what a device node points at. */
@@ -70,9 +71,12 @@ interface ContextReaders {
     /* The canvas this agent is a node on, for saying why a read of a neighbor is refused; null when
        it is a view of its own, or when no known project places it. */
     canvasOf?(targetId: string): ProjectCanvasView | null;
-    /* The model and usage of a chat, which a read of it starts with; null when there is none. */
-    chatInfo?(chatId: string): ChatUsageInfo | null | Promise<ChatUsageInfo | null>;
     now?(): number;
+}
+
+export interface ChatReading {
+    items: ChatItem[];
+    info?: ChatUsageInfo | null;
 }
 
 /*
@@ -198,15 +202,15 @@ export class ContextStore {
     }
 
     private async readChat(chatId: string, tail: number | null): Promise<ContextReading | null> {
-        const items = await this.readers.chatItems(chatId);
-        if (!items) {
+        const chat = await this.readers.chat(chatId);
+        if (!chat) {
             return null;
         }
-        const thread = lastLines(renderTranscript(items), tail);
+        const thread = lastLines(renderTranscript(chat.items), tail);
         // Above the thread, where a tail never cuts it off: how far a child got is what its parent reads for first.
         const plans = (await this.readers.chatPlans?.(chatId).catch(() => [])) ?? [];
         const text = plans.length === 0 ? thread : `${plans.map((plan) => renderPlanText(plan)).join('\n\n')}\n\n${thread}`;
-        const info = (await this.readers.chatInfo?.(chatId)) ?? null;
+        const info = chat.info ?? null;
         if (info === null) {
             return { text };
         }

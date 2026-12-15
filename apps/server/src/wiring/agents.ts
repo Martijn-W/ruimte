@@ -286,8 +286,10 @@ export async function wireAgents({ runtime, identity, stores, providers, compute
             openedChildSource(targetId, sourceId, { startedBy: (id) => lineage.startedBy(id), agentSource: (id) => index().agentSource(id) }),
         terminalText: (sessionId) => sessions.get(sessionId)?.plainText() ?? Promise.resolve(null),
         // A chat no window read for a while is out of memory, so its record answers; reading it starts no CLI.
-        chatItems: async (chatId) => chats.get(chatId)?.thread.list() ?? (await chats.readChat(chatId))?.items ?? null,
-        chatInfo: async (chatId) => chats.get(chatId)?.info ?? (await chats.readChat(chatId))?.info ?? null,
+        chat: async (chatId) => {
+            const held = chats.get(chatId);
+            return held ? { items: held.thread.list(), info: held.info } : await chats.readChat(chatId);
+        },
         now: () => clock.now(),
         extensionNode: (extension, type, data) => later.extensions().nodeText(extension, type, data),
         browserPage: (browserId) => later.devices().browserDriver.read(browserId),

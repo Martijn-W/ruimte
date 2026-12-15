@@ -40,7 +40,7 @@ function storeWith(readers: Partial<ConstructorParameters<typeof ContextStore>[0
         sources: () => [],
         extensionNode: async () => null,
         terminalText: async () => null,
-        chatItems: () => null,
+        chat: () => null,
         drawingElements: async () => null,
         diagramDocument: async () => null,
         ...readers
@@ -119,7 +119,7 @@ const store = new ContextStore({
     sources: (targetId) => linked.get(targetId) ?? [],
     extensionNode: async () => null,
     terminalText: async (id) => (id === 'term' ? `${Array.from({ length: 2500 }, (_, i) => `line ${i}`).join('\n')}` : null),
-    chatItems: (id) => (id === 'chat' ? items : null),
+    chat: (id) => (id === 'chat' ? { items } : null),
     browserPage: async (id) => {
         if (id === 'page') {
             return { url: 'https://ruimte.app/notes', text: 'Release notes\n\nEverything is new.' };
@@ -281,7 +281,7 @@ describe('ContextStore', () => {
         };
         const withPlans = storeWith({
             sources: () => [{ id: 'chat', kind: 'chat', title: 'Child' }],
-            chatItems: (id) => (id === 'chat' ? items : null),
+            chat: (id) => (id === 'chat' ? { items } : null),
             chatPlans: async (id) => (id === 'chat' ? [plan] : [])
         });
         const whole = await withPlans.read('agent', 'chat');
@@ -320,10 +320,24 @@ describe('a chat read with its usage', () => {
             { id: 'chat', kind: 'chat', title: 'Child' },
             { id: 'note', kind: 'text', title: 'Sprint', text: 'ship it' }
         ],
-        chatItems: (id) => (id === 'chat' ? items : null),
-        chatInfo: (id) => (id === 'chat' ? info : null),
+        chat: (id) => (id === 'chat' ? { items, info } : null),
         subagentItems: async () => items,
         now: () => NOW
+    });
+
+    test('reads the chat once for its thread and its usage line', async () => {
+        const read: string[] = [];
+        const counted = storeWith({
+            sources: () => [{ id: 'chat', kind: 'chat', title: 'Child' }],
+            chat: (id) => {
+                read.push(id);
+                return { items, info };
+            },
+            now: () => NOW
+        });
+
+        expect(await counted.read('agent', 'chat')).toStartWith('> Usage: claude claude-opus-4-5');
+        expect(read).toEqual(['chat']);
     });
 
     test('starts with one line of model, context and prompt cache, and a tail keeps it', async () => {
@@ -354,7 +368,7 @@ describe('a subagent of a linked chat', () => {
             { id: 'chat', kind: 'chat', title: 'planner' },
             { id: 'note', kind: 'text', title: 'Sprint', text: 'ship it' }
         ],
-        chatItems: (id) => (id === 'chat' ? items : null),
+        chat: (id) => (id === 'chat' ? { items } : null),
         subagentItems: async (chatId, toolUseId) => {
             if (chatId !== 'chat' || toolUseId !== 'toolu_1') {
                 throw new Error('Claude has not written a transcript for this subagent');

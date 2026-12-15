@@ -59,7 +59,7 @@ beforeEach(async () => {
         drawingElements: async () => null,
         diagramDocument: async () => null,
         terminalText: async (id) => (id === 'others-child' || id === 'shell' ? `${id} screen` : null),
-        chatItems: (id) => thread(`the thread of ${id}`),
+        chat: (id) => ({ items: thread(`the thread of ${id}`) }),
         subagentItems: async (chatId, toolUseId) => thread(`${toolUseId} of ${chatId}`),
         canvasOf: (id) => index.canvasOf(id)
     });

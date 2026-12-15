@@ -157,7 +157,10 @@ describe('reading what a message referenced', () => {
         extensionNode: async () => null,
         referenced: (targetId) => referenced(threads.get(targetId) ?? [], lookupFor(targetId)),
         terminalText: async () => null,
-        chatItems: (id) => threads.get(id) ?? null,
+        chat: (id) => {
+            const items = threads.get(id);
+            return items === undefined ? null : { items };
+        },
         drawingElements: async () => null,
         diagramDocument: async () => null
     });
