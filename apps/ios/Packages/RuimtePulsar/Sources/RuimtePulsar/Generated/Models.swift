@@ -14603,23 +14603,28 @@ public enum DeviceFrameEventFormat: String, CaseIterable, Codable, Sendable, Equ
 
 public struct ChatListResult: Codable, Sendable, Equatable {
     public let `chats`: [ChatInfo]
+    public let `sendsOnce`: Bool?
 
-    public init(`chats`: [ChatInfo]) {
+    public init(`chats`: [ChatInfo], `sendsOnce`: Bool? = nil) {
         self.`chats` = `chats`
+        self.`sendsOnce` = `sendsOnce`
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         `chats` = try container.decodeLossy([ChatInfo].self, forKey: .`chats`)
+        `sendsOnce` = try container.decodeIfPresent(Bool.self, forKey: .`sendsOnce`)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(`chats`, forKey: .`chats`)
+        try container.encodeIfPresent(`sendsOnce`, forKey: .`sendsOnce`)
     }
 
     private enum CodingKeys: String, CodingKey {
         case `chats` = "chats"
+        case `sendsOnce` = "sendsOnce"
     }
 }
 
