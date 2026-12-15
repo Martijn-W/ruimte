@@ -9,7 +9,7 @@ import {
     PROMPT_SURFACE,
     PromptView
 } from '@adecore/agents-react/prompts';
-import { useChats, type ChatState, useProviders } from '@adecore/agents-react/state';
+import { type ChatState, useProviders } from '@adecore/agents-react/state';
 import { Button, ButtonGroup, ErrorBoundary, IconButton, PreviewCard } from '@adecore/ui';
 import type { ChatAttachResult, ComputerApproval, FromMachine, MergeProposal, ProjectProposal, SecretRequest, TunnelProposal } from '@ruimte/contracts';
 import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PERSON_PROMPT_CLIENTS } from '@/action-port/person-actions';
 import { canvasPrompts, stackFront, type CanvasPrompt } from '@/attention/canvas-prompts';
+import { useHeldChat } from '@/attention/held-chat';
 import { WaitAge } from '@/attention/WaitLabel';
 import { useComputer } from '@/computer/computer';
 import { useProposals } from '@/proposals/proposals';
@@ -136,7 +137,7 @@ function useWaitingPrompts(endpointId: string, node: SidebarNode): WaitingPrompt
     const isChat = node.kind === 'chat' || node.kind === 'design';
     const [held] = useState(() => isChat && (chatClientFor(endpointId)?.isMounted(node.id) ?? false));
     const inspects = isChat && !held;
-    const heldChat = useChats((state) => (held ? state.byKey[key] : undefined));
+    const heldChat = useHeldChat(held ? key : null);
     // The machine's cards are only answered through the workspace's own actions.
     const computer = useComputer((state) => (local ? (state.approvals[endpointId] ?? NO_APPROVALS) : NO_APPROVALS));
     const secrets = useSecrets((state) => state.requests[endpointId] ?? NO_SECRETS);
