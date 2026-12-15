@@ -1725,6 +1725,11 @@
             "selectLabel": "Connection service for {{machine}}",
             "urlLabel": "Address of the connection service for {{machine}}"
         },
+        "newClient": {
+            "title": "{{client}} connected to {{machine}}",
+            "description": "A new device on your account. Not yours? Revoke it under Access.",
+            "open": "Open Access"
+        },
         "lanDoor": {
             "label": "Local network",
             "search": "Lets a device on the same network connect to the machine directly.",

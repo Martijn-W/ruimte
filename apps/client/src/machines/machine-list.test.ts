@@ -114,6 +114,8 @@ describe('what the Account pane shows', () => {
         // Without a pick, the Storage of a window on another machine is that machine's, not this one's.
         expect(pickForTarget('machines.machine.storage.output', entries, null, studio.endpoint!.id)).toEqual({ kind: 'machine', id: 'studio' });
         expect(pickForTarget('machines.machine.storage.output', entries, null)).toEqual({ kind: 'machine', id: 'home' });
+        // The Access tab a new client's toast opens names its machine, whatever is picked.
+        expect(pickForTarget(`machines.machine.access:${studio.endpoint!.id}`, entries, attic)).toEqual({ kind: 'machine', id: 'studio' });
         expect(pickForTarget('machines.machine.keepRunning', entries, studio)).toEqual({ kind: 'machine', id: 'home' });
         expect(pickForTarget('machines.machine.keepRunning', remoteOnly, null)).toBeNull();
         expect(pickForTarget('machines.machine.stopRunning', entries, studio)).toEqual({ kind: 'machine', id: 'home' });

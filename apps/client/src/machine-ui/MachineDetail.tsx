@@ -45,6 +45,9 @@ type MachineTab = 'overview' | 'connection' | 'storage' | 'access';
 
 const MACHINE_TABS: readonly MachineTab[] = ['overview', 'connection', 'storage', 'access'];
 
+// The Access tab of one machine, named after the colon by its endpoint (`openMachineAccess`).
+const ACCESS_TARGET = 'machines.machine.access';
+
 const CONNECTION_TARGETS = ['machines.machine.broker', 'machines.machine.lanDoor', 'machines.machine.reach', 'machines.machine.direct'];
 
 /* The tab that holds the row a search result names; every other row of a machine is on its overview. */
@@ -55,6 +58,10 @@ function tabOfTarget(target: string | null): MachineTab | null {
 
     if (CONNECTION_TARGETS.includes(target)) {
         return 'connection';
+    }
+
+    if (target.startsWith(ACCESS_TARGET)) {
+        return 'access';
     }
 
     return target.startsWith('machines.machine.storage.') ? 'storage' : 'overview';

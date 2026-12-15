@@ -1725,6 +1725,11 @@
             "selectLabel": "Verbindingsdienst voor {{machine}}",
             "urlLabel": "Adres van de verbindingsdienst voor {{machine}}"
         },
+        "newClient": {
+            "title": "{{client}} is verbonden met {{machine}}",
+            "description": "Een nieuw apparaat op je account. Niet van jou? Trek het in onder Toegang.",
+            "open": "Toegang openen"
+        },
         "lanDoor": {
             "label": "Lokaal netwerk",
             "search": "Laat een apparaat op hetzelfde netwerk direct verbinden met de machine.",

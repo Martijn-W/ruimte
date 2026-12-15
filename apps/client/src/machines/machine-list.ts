@@ -113,6 +113,12 @@ export function pickForTarget(
     if (!target.startsWith('machines.machine.')) {
         return null;
     }
+    // A target that names its machine, as the Access tab of the machine a new client came in on.
+    const named = /^machines\.machine\.access:(.+)$/.exec(target)?.[1];
+    const namedEntry = named === undefined ? undefined : entries.find((entry) => entry.endpoint?.id === named);
+    if (namedEntry !== undefined) {
+        return { kind: 'machine', id: namedEntry.id };
+    }
     const local = entries.find((entry) => entry.local) ?? null;
     const windowEntry = entries.find((entry) => entry.endpoint !== null && entry.endpoint.id === windowEndpointId) ?? null;
     const opened = picked?.endpoint ? picked : (windowEntry ?? local ?? entries.find((entry) => entry.endpoint !== null) ?? null);
