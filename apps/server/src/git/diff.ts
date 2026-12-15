@@ -5,6 +5,7 @@ import { missingSides, patchFits } from '@adecore/merge';
 import { climbsOut, isWithin } from '@adecore/utils/path';
 import {
     applyUnifiedDiff,
+    GIT_STATUS_MAX_FILES,
     textCheck,
     type ChatCheckpointDiff,
     type ChatCheckpointFile,
@@ -29,7 +30,8 @@ interface DiffCaps {
 const CHAT_CAPS: DiffCaps = { files: 100, fileLines: 2000, fileBytes: 128 * 1024, totalBytes: 512 * 1024 };
 
 // The git panel reads a diff once and keeps nothing, so only the frame ceiling of a reply bounds it.
-const PANEL_CAPS: DiffCaps = { files: 1000, fileLines: 50_000, fileBytes: 2 * 1024 * 1024, totalBytes: 6 * 1024 * 1024 };
+// Every file the status lists can open its diff.
+const PANEL_CAPS: DiffCaps = { files: GIT_STATUS_MAX_FILES, fileLines: 50_000, fileBytes: 2 * 1024 * 1024, totalBytes: 6 * 1024 * 1024 };
 // Beyond this a side of one file is not handed over whole, and its diff shows only its hunks.
 const MAX_SIDE_BYTES = 512 * 1024;
 

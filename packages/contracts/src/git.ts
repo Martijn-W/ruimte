@@ -75,7 +75,7 @@ export const GitOperationSchema = z.enum(['merge', 'rebase', 'cherry-pick', 'rev
 export type GitOperation = z.infer<typeof GitOperationSchema>;
 
 // A list past this is one nobody reads, and a status that carries it is one nobody wants on the wire.
-export const GIT_STATUS_MAX_FILES = 1000;
+export const GIT_STATUS_MAX_FILES = 5000;
 
 export const GitStatusSchema = z.object({
     // False when the folder is not inside a repository; everything below is then empty.
