@@ -1,5 +1,5 @@
 import { mkdir, realpath, rm } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { KeyedSerializer } from '@adecore/utils/async';
 import { fileExists } from '@adecore/utils/fs';
 import type { GitRepo, Worktree, WorktreeWork } from '@ruimte/contracts';
@@ -14,6 +14,7 @@ import { GitError, READ_ONLY_GIT, git, gitOrThrow as run, runGit, toplevel, veri
 import { parsePorcelain, resolveBase } from './status.ts';
 import type { WorktreeAgents } from './worktree-merge.ts';
 import { WorktreeRegister, type WorktreeRecord } from './worktree-register.ts';
+import { clearSubmodules, initSubmodules } from './worktree-submodules.ts';
 
 // Branch names carry slashes; the folder name must not.
 function safeName(branch: string): string {
@@ -271,13 +272,15 @@ export class Worktrees {
         branch: string,
         origin: WorktreeOrigin = { madeBy: 'client' },
         options: MakeOptions = {}
-    ): Promise<{ worktree: Worktree; created: boolean }> {
+    ): Promise<{ worktree: Worktree; created: boolean; skipped?: string[] }> {
         const { main } = await this.read(repo);
         return await this.serialize(main, async () => {
             const { entries } = await this.read(repo);
             const existing = entries.find((entry) => entry.path !== main && entry.branch === branch);
             if (existing === undefined) {
-                return { worktree: await this.make(repo, main, branch, origin, options), created: true };
+                const { worktree, skipped } = await this.make(repo, main, branch, origin, options);
+
+                return { worktree, created: true, ...(skipped.length === 0 ? {} : { skipped }) };
             }
             const record = (await this.registerOf(main).read()).get(existing.path);
             if (origin.madeBy !== 'client' && record?.nodeId !== undefined && record.nodeId !== origin.nodeId) {
@@ -296,18 +299,24 @@ export class Worktrees {
         return await this.serialize(main, async () => {
             const { entries } = await this.read(repo);
             const taken = new Set([...(await this.branches(main)), ...entries.map((entry) => basename(entry.path))]);
-            return await this.make(repo, main, freeBranch(name, taken), origin, options);
+            return (await this.make(repo, main, freeBranch(name, taken), origin, options)).worktree;
         });
     }
 
-    private async make(repo: string, main: string, branch: string, origin: WorktreeOrigin, options: MakeOptions): Promise<Worktree> {
+    private async make(
+        repo: string,
+        main: string,
+        branch: string,
+        origin: WorktreeOrigin,
+        options: MakeOptions
+    ): Promise<{ worktree: Worktree; skipped: string[] }> {
         const register = this.registerOf(main);
         const branchExists = await this.branchExists(main, branch);
         const based = options.base === undefined ? null : await this.resolveBase(repo, main, options.base, branchExists);
-        const dir = join(this.checkoutRoot() ?? this.root, folderKey(main));
+        const dir = options.path === undefined ? join(this.checkoutRoot() ?? this.root, folderKey(main)) : dirname(options.path);
         await mkdir(dir, { recursive: true, mode: 0o700 });
         // Git answers real paths, and the register is keyed on what git answers.
-        const path = join(await realpath(dir), safeName(branch));
+        const path = join(await realpath(dir), options.path === undefined ? safeName(branch) : basename(options.path));
         const fromBranch = based?.branch ?? (await git(['rev-parse', '--abbrev-ref', 'HEAD'], repo))?.trim();
         const head = based?.commit ?? (await git(['rev-parse', 'HEAD'], repo))?.trim();
         const fork = branchExists && head ? (await git(['merge-base', `refs/heads/${branch}`, head], repo))?.trim() : head;
@@ -336,8 +345,9 @@ export class Worktrees {
         if (record) {
             await register.put(path, record);
         }
+        const skipped = await initSubmodules(await toplevel(repo), path, branch);
         this.announce(main);
-        return { path, branch, ...(record ? recordFields(record) : {}) };
+        return { worktree: { path, branch, ...(record ? recordFields(record) : {}) }, skipped };
     }
 
     /*
@@ -583,7 +593,8 @@ export class Worktrees {
             return { work: { changed: 0, untracked: 0, ahead, ...moved }, target };
         }
         const [status, operation] = await Promise.all([
-            run(['status', '--porcelain=v2', '-z', '-uall', '--ignore-submodules=all'], entry.path, READ_ONLY_GIT),
+            // A submodule with changes, or with commits its pointer does not hold yet, is work too.
+            run(['status', '--porcelain=v2', '-z', '-uall'], entry.path, READ_ONLY_GIT),
             this.operationIn(entry.path)
         ]);
         const { changed, untracked } = countStatus(status);
@@ -599,6 +610,10 @@ export class Worktrees {
     }
 
     private async removeCheckout(main: string, entry: Listed, missing: boolean, force: boolean): Promise<void> {
+        // Git refuses a worktree whose submodules hold a checkout; the count before this found no work in them.
+        if (!missing) {
+            await clearSubmodules(entry.path);
+        }
         // Without a person's force git does the last check itself, which closes the gap between the count and the removal.
         const flags = !force ? [] : entry.locked ? ['--force', '--force'] : ['--force'];
         const removed = await runGit(['worktree', 'remove', ...flags, entry.path], main);
@@ -652,6 +667,8 @@ interface MakeOptions {
     hooksOff?: boolean;
     /* Called with the folder before git makes it, so a caller can write it down before anything of it exists. */
     beforeAdd?: (path: string, branch: string) => Promise<void>;
+    /* Where the checkout goes instead of `<worktree folder>/<repo key>/<branch>`, for a member of a worktree set. */
+    path?: string;
 }
 
 function recordFields(record: WorktreeRecord): Pick<Worktree, 'from' | 'projectId' | 'nodeId' | 'madeAt'> {

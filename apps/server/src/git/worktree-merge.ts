@@ -6,6 +6,7 @@ import { abortOperation, conflictedFiles, dropSquashMessage, existingGitPaths, h
 import { mergeHookEvents, readMergeHooks, type MergeHooks } from './merge-hooks.ts';
 import { GitError, git, readGit, runGit, streamGit, verifyRev } from './run.ts';
 import { resolveBase } from './status.ts';
+import { carrySubmoduleCommits, commitSubmodules } from './worktree-submodules.ts';
 import type { WorktreeState, Worktrees } from './worktrees.ts';
 
 export interface WorktreeAgent {
@@ -252,6 +253,7 @@ export class WorktreeMerge {
                 );
             }
             const subject = payload.subject?.trim() || `Work in ${branch}`;
+            await commitSubmodules(entry.path, subject);
             await must('stage', ['add', '--all'], entry.path);
             await must('commit', ['commit', '--message', subject, ...messageBody(payload.body)], entry.path);
         }
@@ -261,6 +263,7 @@ export class WorktreeMerge {
             throw new GitError('target-not-checked-out', `${target.path} is no longer on ${into}, so nothing was merged into it.`);
         }
 
+        await carrySubmoduleCommits(main, entry.path, target.path, into, branch);
         const ahead = Number.parseInt((await git(['rev-list', '--count', `refs/heads/${into}..refs/heads/${branch}`], main))?.trim() ?? '0', 10) || 0;
         const base: WorktreeMergeResult = { actionId: payload.actionId, summary: '', output: '', cwd: target.path, into };
         let summary: string;
@@ -381,10 +384,13 @@ export class WorktreeMerge {
             throw new GitError('target-busy', `A ${busy} waits halfway in ${target.path}. Finish or abort it there first.`);
         }
         /* Untracked files do not count: git refuses a merge that would overwrite one. Neither does
-           `.ruimte`, tracked or not: a person moving a node dirties it all day. */
+           `.ruimte`, tracked or not: a person moving a node dirties it all day. Nor do submodules: a merge moves
+           only their pointers, and a submodule stays where it was after one, for a person to move. */
         if (
             limits.cleanTarget === true &&
-            (await readGit(['status', '--porcelain', '--untracked-files=no', '--', '.', `:(exclude)${PROJECT_DIR}`], target.path))?.trim() !== ''
+            (
+                await readGit(['status', '--porcelain', '--untracked-files=no', '--ignore-submodules=all', '--', '.', `:(exclude)${PROJECT_DIR}`], target.path)
+            )?.trim() !== ''
         ) {
             throw new GitError('target-dirty', `${target.path} has uncommitted changes of its own; a person merges into a checkout like that, not an agent.`);
         }

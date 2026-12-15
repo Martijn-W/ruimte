@@ -267,8 +267,15 @@ export async function readConflict(cwd: string, path: string): Promise<GitConfli
 export async function resolveConflict(payload: GitResolvePayload): Promise<number> {
     const root = await toplevel(payload.cwd);
     const { path } = payload;
-    if ((await stagesOf(root, path)).get(path) === undefined) {
+    const stages = (await stagesOf(root, path)).get(path);
+    if (stages === undefined) {
         throw new GitError('git-failed', `${path} is not waiting on a merge anymore.`);
+    }
+    // `checkout --ours` leaves a submodule pointer unmerged, so the side's commit goes into the index itself; the submodule's checkout stays.
+    const pointer = payload.take === 'ours' || payload.take === 'theirs' ? stages.get(payload.take === 'ours' ? 2 : 3) : undefined;
+    if (pointer?.mode === '160000') {
+        await mustRun(['update-index', '--cacheinfo', `160000,${pointer.object},${path}`], root, `git update-index ${path} failed`);
+        return (await conflictedFiles(root)).length;
     }
     if (payload.hash !== undefined && (await workingDigest(root, path)) !== payload.hash) {
         throw new GitError('git-failed', `${path} changed on disk while it was being resolved.`);

@@ -16,7 +16,9 @@ export const WorktreeAddPayloadSchema = z.object({
 export const WorktreeAddResultSchema = z.object({
     worktree: WorktreeSchema,
     // False when the branch already had a worktree and that one was answered.
-    created: z.boolean()
+    created: z.boolean(),
+    // The submodules left empty, relative to the worktree: ones the checkout it came from never initialized or could not hand over.
+    skipped: z.array(z.string()).optional()
 });
 
 export const WorktreeListPayloadSchema = z.object({
