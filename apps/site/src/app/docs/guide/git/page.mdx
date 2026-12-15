@@ -88,6 +88,8 @@ A worktree is a second checkout of the repository on its own branch, so two agen
 
 **Merge worktree…** can commit what is still uncommitted first, and remove the worktree and its branch afterwards. A conflict waits for you to resolve.
 
+A worktree of a repository with submodules gets the submodules you have checked out, copied from your own checkout without going online. Merging moves the submodule's commit in the target branch, while your own submodule checkout stays where it was until you update it. When both branches moved a submodule, the conflict offers the commit of either side.
+
 An agent can merge the worktree of an agent it started. A merge runs the repository's hooks, so an agent below **Full access** asks first when the merge would run one. A card in its chat names the branch, the checkout it merges into and every hook, with the command of a hook set in git config. **Confirm** runs the merge and the agent hears how it went. **Decline** merges nothing. If a hook changes before you answer, the card can only be declined, and the agent can ask again.
 
 **Remove worktree…** deletes the checkout, and its branch when Ruimte made it. If an agent still works there, Ruimte stops it first. Nothing removes a worktree by itself.

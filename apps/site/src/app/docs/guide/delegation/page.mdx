@@ -49,7 +49,9 @@ Messages between agents stop waking each other after a few steps. A terminal is 
 
 ## Worktrees
 
-An agent can open a child in a worktree: a separate checkout on a new branch. The child's node shows its branch. When the child is done, the parent can merge the worktree into a branch without uncommitted changes. A conflict goes back to the parent to resolve.
+An agent can open a child in a worktree: a separate checkout on a new branch. The child's node shows its branch. The branch starts from the branch the parent works on, so the child's work merges back into the parent's. When the child is done, the parent can merge the worktree into a branch without uncommitted changes. A conflict goes back to the parent to resolve.
+
+In a project folder with several repositories, the child gets one folder with a worktree of each repository, all on the same branch, laid out as in your project folder. When the agent names a folder inside one repository, it gets a worktree of that repository only and starts in the same folder there. Submodules you have checked out come along in every worktree.
 
 The worktree and its branch stay until you remove them. See [Worktrees](/docs/guide/git#worktrees).
 
