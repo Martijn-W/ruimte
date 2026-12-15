@@ -86,7 +86,7 @@ A client acts as you. You choose what it may do when you approve it or create th
 | Expires | Never | A credential lasts until you revoke it, unless you set an end. |
 | Approve on your behalf | Off | The client can run shell commands. See below. |
 
-A client never types into a terminal, and a terminal's prompts stay where they are. It can read every chat and terminal in the projects it reaches. It cannot make a credential, change its own reach or open the tunnels.
+A client never types into a terminal, and a terminal's prompts stay where they are. It can read every chat and terminal in the projects it reaches. At every reach it can stop a chat's turn, as the Stop button does; the chat keeps what it wrote. It cannot make a credential, change its own reach or open the tunnels.
 
 <Note tone="warning">With **Approve on your behalf** on, the client can run shell commands on this machine as you. It approves what an agent, a launch or a routine waits on, so a supervised agent no longer waits for you. A yes holds only for the command it saw.</Note>
 
