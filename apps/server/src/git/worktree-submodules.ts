@@ -2,7 +2,7 @@ import { mkdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileExists } from '@adecore/utils/fs';
 import { parseSubmodulePaths } from './repos.ts';
-import { git, gitOrThrow, runGit } from './run.ts';
+import { git, GitError, gitOrThrow, runGit } from './run.ts';
 
 /*
  * Git may only clone and fetch over the local file protocol here, so a submodule commit the checkout it comes from
@@ -131,18 +131,32 @@ export async function commitSubmodules(worktree: string, message: string): Promi
     }
 }
 
-/* The submodule pointers a branch changed since it left `into`, as path and commit. */
-async function changedPointers(main: string, into: string, branch: string): Promise<Array<{ path: string; commit: string }>> {
-    const output = (await git(['diff', '--raw', '--no-abbrev', '--no-renames', '-z', `refs/heads/${into}...refs/heads/${branch}`], main)) ?? '';
+interface Pointer {
+    path: string;
+    from: string;
+    commit: string;
+}
+
+const NO_COMMIT = /^0+$/;
+
+/* The submodule pointers that moved between two revisions of a checkout, as path, old and new commit; null when git cannot tell. */
+async function changedPointers(checkout: string, range: readonly string[]): Promise<Pointer[] | null> {
+    // A person's `submodule.<name>.ignore` would hide the very pointers a merge moves.
+    const output = await git(['diff', '--raw', '--no-abbrev', '--no-renames', '--ignore-submodules=none', '-z', ...range], checkout);
+
+    if (output === null) {
+        return null;
+    }
+
     const parts = output.split('\0');
-    const pointers: Array<{ path: string; commit: string }> = [];
+    const pointers: Pointer[] = [];
 
     for (let i = 0; i + 1 < parts.length; i += 2) {
-        const [, mode, , commit] = (parts[i] ?? '').split(' ');
+        const [, mode, from, commit] = (parts[i] ?? '').split(' ');
         const path = parts[i + 1];
 
-        if (mode === '160000' && commit !== undefined && path !== undefined) {
-            pointers.push({ path, commit });
+        if (mode === '160000' && from !== undefined && commit !== undefined && path !== undefined) {
+            pointers.push({ path, from, commit });
         }
     }
 
@@ -151,19 +165,52 @@ async function changedPointers(main: string, into: string, branch: string): Prom
 
 /*
  * Before a merge moves a submodule pointer, its commit goes from the worktree's submodule into the target checkout's,
- * under `refs/ruimte/worktrees/<branch>`, offline. The target's submodule stays where it is; only the pointer moves.
+ * under `refs/ruimte/worktrees/<branch>`, offline, and so does each pointer that commit moved in a submodule of its own.
+ * The target's submodules stay where they are; only the pointer moves. A commit that cannot be carried fails the merge
+ * before it starts, since the person's checkout would point at a commit it lacks.
  */
 export async function carrySubmoduleCommits(main: string, worktree: string, target: string, into: string, branch: string): Promise<void> {
-    for (const { path, commit } of await changedPointers(main, into, branch)) {
+    const pointers = await changedPointers(main, [`refs/heads/${into}...refs/heads/${branch}`]);
+
+    await carryPointers(worktree, target, pointers ?? [], branch, '');
+}
+
+async function carryPointers(worktree: string, target: string, pointers: readonly Pointer[], branch: string, prefix: string): Promise<void> {
+    for (const { path, from, commit } of pointers) {
         const source = join(worktree, path);
         const destination = join(target, path);
+        const label = `${prefix}${path}`;
 
-        if (!(await fileExists(join(source, '.git'))) || !(await fileExists(join(destination, '.git')))) {
+        // A submodule the target never initialized has no checkout to miss the commit in.
+        if (!(await fileExists(join(destination, '.git')))) {
             continue;
         }
 
-        await runGit([...LOCAL_ONLY, 'fetch', '--quiet', '--no-tags', source, `+${commit}:refs/ruimte/worktrees/${branch}`], destination, {
-            env: LOCAL_ONLY_ENV
-        });
+        const sourced = await fileExists(join(source, '.git'));
+
+        if (sourced) {
+            await runGit([...LOCAL_ONLY, 'fetch', '--quiet', '--no-tags', source, `+${commit}:refs/ruimte/worktrees/${branch}`], destination, {
+                env: LOCAL_ONLY_ENV
+            });
+        }
+
+        if ((await runGit(['cat-file', '-e', `${commit}^{commit}`], destination)).code !== 0) {
+            throw new GitError(
+                'git-failed',
+                `The submodule ${label} on ${branch} points at a commit its worktree could not hand to ${target}, so nothing was merged.`
+            );
+        }
+
+        if (!sourced || NO_COMMIT.test(from)) {
+            continue;
+        }
+
+        const nested = await changedPointers(source, [from, commit]);
+
+        if (nested === null) {
+            throw new GitError('git-failed', `What ${branch} changed in the submodule ${label} could not be read, so nothing was merged.`);
+        }
+
+        await carryPointers(source, destination, nested, branch, `${label}/`);
     }
 }

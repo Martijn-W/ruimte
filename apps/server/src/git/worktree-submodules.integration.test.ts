@@ -119,3 +119,42 @@ test('two branches that moved one pointer apart conflict on it, and an agent get
     expect((await gitIn(app, ['rev-parse', ':lib'])).trim()).toBe(theirs);
     await abortOperation(app);
 });
+
+test('a pointer to a commit the worktree cannot hand over fails the merge before it moves anything', async () => {
+    const { worktree } = await worktrees.add(app, 'lost', { madeBy: 'verb', nodeId: 'chat-4' });
+    await gitIn(worktree.path, ['update-index', '--cacheinfo', `160000,${'d'.repeat(40)},lib`]);
+    await gitIn(worktree.path, ['commit', '--quiet', '--message', 'lost pointer']);
+    // Otherwise the checkout of lib, which differs from the pointer, counts as uncommitted work before the carry is reached.
+    await gitIn(app, ['config', 'submodule.lib.ignore', 'all']);
+    const before = (await gitIn(app, ['rev-parse', 'HEAD'])).trim();
+
+    await expect(
+        new WorktreeMerge(worktrees, NO_WORKTREE_AGENTS).merge({ repo: app, path: worktree.path, actionId: 'merge-4', strategy: 'merge' }, () => undefined)
+    ).rejects.toMatchObject({ code: 'git-failed', message: expect.stringContaining('The submodule lib on lost') });
+    expect((await gitIn(app, ['rev-parse', 'HEAD'])).trim()).toBe(before);
+    await gitIn(app, ['config', '--unset', 'submodule.lib.ignore']);
+});
+
+test('a merge carries the commit of a submodule inside a submodule too', async () => {
+    const outer = join(root, 'outer');
+    const shell = join(root, 'shell');
+    await initRepo(join(root, 'inner'), { 'inner.txt': 'inner\n' });
+    await initRepo(outer, { 'outer.txt': 'outer\n' });
+    await gitIn(outer, [...LOCAL, 'submodule', '--quiet', 'add', join(root, 'inner'), 'inner']);
+    await gitIn(outer, ['commit', '--quiet', '--message', 'inner']);
+    await initRepo(shell, { 'shell.txt': 'shell\n' });
+    await gitIn(shell, [...LOCAL, 'submodule', '--quiet', 'add', outer, 'outer']);
+    await gitIn(shell, [...LOCAL, 'submodule', '--quiet', 'update', '--init', '--recursive']);
+    await gitIn(shell, ['commit', '--quiet', '--message', 'outer']);
+    const { worktree } = await worktrees.add(shell, 'deep', { madeBy: 'verb', nodeId: 'chat-5' });
+    const inner = join(worktree.path, 'outer', 'inner');
+    await writeFile(join(inner, 'inner.txt'), 'deeper\n');
+    await gitIn(inner, ['commit', '--quiet', '--all', '--message', 'deeper']);
+    await gitIn(join(worktree.path, 'outer'), ['commit', '--quiet', '--all', '--message', 'inner moved']);
+    await gitIn(worktree.path, ['commit', '--quiet', '--all', '--message', 'outer moved']);
+    const pointer = (await gitIn(join(worktree.path, 'outer'), ['rev-parse', 'HEAD:inner'])).trim();
+
+    await new WorktreeMerge(worktrees, NO_WORKTREE_AGENTS).merge({ repo: shell, path: worktree.path, actionId: 'merge-5', strategy: 'merge' }, () => undefined);
+
+    expect((await gitIn(join(shell, 'outer', 'inner'), ['rev-parse', 'refs/ruimte/worktrees/deep'])).trim()).toBe(pointer);
+});
