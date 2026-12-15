@@ -200,7 +200,9 @@ export const AGENTS_ACTIONS = {
             mode: RuntimeModeSchema.nullish().describe(
                 'The permission mode the agent runs in: supervised, auto-accept-edits, auto or full-access, never wider than your own'
             ),
-            worktree: agentField(z.boolean()).describe('Starts the agent in a git worktree of its own on a new branch'),
+            worktree: agentField(z.boolean()).describe(
+                'Starts the agent in a git worktree of its own on a new branch: of the repository cwd is in, at the same path inside it, else of every repository of the project'
+            ),
             branch: agentField(z.string().min(1)).describe('The branch of that worktree instead of one named after the task or the title'),
             requestId: z
                 .string()
@@ -277,7 +279,11 @@ export const AGENTS_ACTIONS = {
             mode: RuntimeModeSchema.nullable().describe(
                 'The permission mode every role runs in: supervised, auto-accept-edits, auto or full-access, never wider than your own'
             ),
-            worktree: z.boolean().describe('Starts every role in a git worktree of its own, on a new branch named after the role'),
+            worktree: z
+                .boolean()
+                .describe(
+                    'Starts every role in a git worktree of its own, on a new branch named after the role: of the repository cwd is in, at the same path inside it, else of every repository of the project'
+                ),
             task: z
                 .boolean()
                 .describe(

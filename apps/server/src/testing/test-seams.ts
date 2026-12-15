@@ -4,7 +4,7 @@ import { nodeSessionFs } from '@adecore/agents/chat';
 import type { Clock } from '@adecore/agents/coordination';
 import { ProviderAccountsService } from '@adecore/agents/providers';
 import { fakeClaude, fakeCodex, inProcess, type FakeCli, type InProcessCli } from '@adecore/agents/testing';
-import type { AgentKind, Worktree } from '@ruimte/contracts';
+import type { AgentKind, GitRepo, Worktree } from '@ruimte/contracts';
 import { parseServerArgs, type ServerConfig } from '../config.ts';
 import type { MachineHome } from '../disk/machine-home.ts';
 import { Checkpoints } from '../git/checkpoints.ts';
@@ -40,6 +40,14 @@ class NoWorktrees extends Worktrees {
     }
 
     override async listedAndMade(): Promise<never> {
+        throw new Error('not a git repository');
+    }
+
+    override async repos(): Promise<GitRepo[]> {
+        return [];
+    }
+
+    override async checkoutOf(): Promise<never> {
         throw new Error('not a git repository');
     }
 

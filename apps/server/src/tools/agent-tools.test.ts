@@ -565,9 +565,9 @@ describe('the mode ceiling', () => {
 });
 
 describe('worktree', () => {
-    test('outside a repository is refused, and so is worktree beside cwd or branch without it', async () => {
+    test('outside a repository is refused, and so is branch or base without worktree', async () => {
         expect((await fx.invoke('agent_start', { cli: 'claude', worktree: true })).lines[0]).toStartWith('refused\tnot-a-repository\t');
-        expect((await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'src' })).lines[0]).toStartWith('refused\tworktree-and-cwd\t');
+        expect((await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'src' })).lines[0]).toStartWith('refused\tnot-a-repository\t');
         expect((await fx.invoke('agent_start', { cli: 'claude', branch: 'x' })).lines[0]).toStartWith('refused\tbranch-needs-worktree\t');
         expect((await fx.invoke('agent_start', { cli: 'claude', base: 'main' })).lines[0]).toStartWith('refused\tbase-needs-worktree\t');
         expect(
@@ -600,6 +600,82 @@ describe('worktree', () => {
         await fx.invoke('agent_start', { cli: 'claude', worktree: true, task: 'Fix the lexer', prompt: 'go', view: 'board' }, 'chat');
         await fx.invoke('agent_start', { cli: 'claude', worktree: true, branch: 'feature/own' });
         expect(fx.madeWorktrees.map((made) => made.branch)).toEqual(['fix-the-lexer', 'feature/own']);
+    });
+
+    describe('with cwd', () => {
+        let api: string;
+        let repoA: string;
+
+        beforeEach(async () => {
+            repoA = join(fx.folder, 'repo-a');
+            api = join(repoA, 'packages', 'api');
+            await mkdir(api, { recursive: true });
+            fx.knobs.branches = ['main'];
+            fx.knobs.repos = [
+                { path: repoA, label: 'repo-a', kind: 'nested' },
+                { path: join(fx.folder, 'repo-b'), label: 'repo-b', kind: 'nested' }
+            ];
+            fx.knobs.checkouts = [{ root: repoA, main: repoA }];
+        });
+
+        test('makes the worktree of the repository cwd is in and starts at the same path inside it', async () => {
+            const { lines } = await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'repo-a/packages/api' });
+            const worktree = fx.madeWorktrees[0]!.path;
+            const node = (await fx.canvasOnDisk()).nodes.find((candidate) => candidate.id === lines[0]!.split('\t')[0]);
+
+            expect(node?.cwd).toBe(join(worktree, 'packages', 'api'));
+            expect(fx.started.map((start) => start.cwd)).toEqual([join(worktree, 'packages', 'api')]);
+            expect(fx.worktreeCalls).toEqual([`add\t${repoA}\t${worktree}`, `claim\t${repoA}\t${worktree}\t${node?.id}`]);
+        });
+
+        test('a team gives every role a worktree of its own of that repository, each starting at that path', async () => {
+            const roles = JSON.stringify([
+                { provider: 'claude', title: 'One', prompt: 'a' },
+                { provider: 'claude', title: 'Two', prompt: 'b' }
+            ]);
+            await fx.invoke('agent_team', { label: 'Crew', worktree: true, cwd: 'repo-a/packages/api', roles });
+
+            expect(fx.started.map((start) => start.cwd)).toEqual(fx.madeWorktrees.map((made) => join(made.path, 'packages', 'api')));
+            expect(fx.worktreeCalls.filter((call) => call.startsWith('add\t')).map((call) => call.split('\t')[1])).toEqual([repoA, repoA]);
+        });
+
+        test('a refused write takes the worktree back from the repository it was made of', async () => {
+            fx.knobs.breakWrites = true;
+
+            expect((await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'repo-a' })).status).toBe(422);
+            expect(fx.worktreeCalls.at(-1)).toBe(`remove\t${repoA}\t${fx.madeWorktrees[0]!.path}`);
+        });
+
+        test('a cwd in a worktree, in no repository or in one that is none of the project folder is refused with what to give', async () => {
+            const own = join(fx.folder, 'own');
+            const stray = join(fx.folder, 'stray');
+            await mkdir(own, { recursive: true });
+            await mkdir(stray, { recursive: true });
+            fx.knobs.checkouts = [
+                { root: own, main: repoA },
+                { root: stray, main: stray }
+            ];
+
+            const inWorktree = await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'own' });
+            const inNone = await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'repo-a' });
+            const inOther = await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'stray' });
+
+            expect(inWorktree.lines).toEqual([expect.stringMatching(/^refused\tworktree-in-worktree\t/), `main\t${repoA}`]);
+            expect(inNone.lines).toEqual([expect.stringMatching(/^refused\tnot-a-repository\t/), 'repo\trepo-a', 'repo\trepo-b']);
+            expect(inOther.lines).toEqual([expect.stringMatching(/^refused\tnot-a-repository\t/), 'repo\trepo-a', 'repo\trepo-b']);
+            expect(fx.madeWorktrees).toEqual([]);
+        });
+    });
+
+    test('in a project of one repository, cwd starts the agent in that subfolder of its worktree', async () => {
+        fx.knobs.branches = ['main'];
+        fx.knobs.repos = [{ path: fx.folder, label: 'repo', kind: 'root' }];
+        fx.knobs.checkouts = [{ root: fx.folder, main: fx.folder }];
+        await mkdir(join(fx.folder, 'src'), { recursive: true });
+
+        await fx.invoke('agent_start', { cli: 'claude', worktree: true, cwd: 'src' });
+
+        expect(fx.started.map((start) => start.cwd)).toEqual([join(fx.madeWorktrees[0]!.path, 'src')]);
     });
 
     test('a dry run makes no worktree, and a write the store refuses takes back the ones it made', async () => {

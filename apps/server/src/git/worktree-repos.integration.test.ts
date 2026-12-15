@@ -1,0 +1,43 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { listRepos } from './repos.ts';
+import { initRepo, NO_WORKTREE_AGENTS } from './test-repo.ts';
+import { checkoutHost } from './worktree-host.ts';
+import { Worktrees } from './worktrees.ts';
+
+let root: string;
+let project: string;
+
+beforeAll(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'ruimte-worktree-repos-')));
+    project = join(root, 'project');
+    await initRepo(join(project, 'api'), { 'api.md': 'api' });
+    await initRepo(join(project, 'web'), { 'web.md': 'web' });
+});
+
+afterAll(async () => {
+    await rm(root, { recursive: true, force: true, maxRetries: 5 });
+});
+
+test('a worktree of one repository of a folder that is none is made under the worktree folder, counted for the folder and removed again', async () => {
+    const worktrees = new Worktrees(
+        join(root, 'home'),
+        NO_WORKTREE_AGENTS,
+        () => 1,
+        () => null,
+        undefined,
+        async (folder) => (await listRepos(folder)).repos
+    );
+    const host = checkoutHost(worktrees);
+    const { worktree } = await host.add(join(project, 'api'), { fresh: 'lexer' }, 'project-1');
+
+    expect(worktree.path.startsWith(join(root, 'home', 'worktrees'))).toBe(true);
+    expect(await host.paths(project)).toEqual([worktree.path]);
+    expect(await host.checkoutOf(worktree.path)).toEqual({ root: worktree.path, main: join(project, 'api') });
+
+    await host.remove(join(project, 'api'), worktree.path);
+
+    expect(await host.paths(project)).toEqual([]);
+});

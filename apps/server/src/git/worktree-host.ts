@@ -1,5 +1,6 @@
+import { basename } from 'node:path';
 import { isWithin } from '@adecore/utils/path';
-import type { GitDiffResult, Worktree, WorktreeMergePayload, WorktreeMergeResult } from '@ruimte/contracts';
+import type { GitDiffResult, GitRepo, Worktree, WorktreeMergePayload, WorktreeMergeResult } from '@ruimte/contracts';
 import { realOrNull } from '../disk/real-path.ts';
 import { diffCheckout } from './diff.ts';
 import type { MergeProposalAnswer, MergeProposals } from './merge-proposals.ts';
@@ -12,12 +13,16 @@ let merges = 0;
 /* A worktree a tool asks for: a new branch named after a title, or the branch it was given. */
 export type WorktreeWant = ({ fresh: string } | { branch: string }) & { base?: string };
 
-/* The repository a project folder is in, as far as a node that starts in it goes. */
+/* The repositories of a project folder, as far as a node that starts in it goes. */
 export interface CheckoutHost {
-    /* The worktrees of the repository the folder is in; empty when it is not in one. */
+    /* The made worktrees of every repository of the folder; empty when it holds none. */
     paths(folder: string): Promise<string[]>;
     /* The local branches of the repository the folder is in; null when it is in none. */
     branches(folder: string): Promise<string[] | null>;
+    /* The repositories of a project folder as the git panel lists them; empty when it holds none. */
+    repos(folder: string): Promise<GitRepo[]>;
+    /* The top of the checkout a folder is in and the main checkout of its repository; null when it is in none. */
+    checkoutOf(folder: string): Promise<{ root: string; main: string } | null>;
     /*
      * A worktree under the machine's worktrees folder, made from HEAD when the branch is new. `fresh`
      * is always a new one, on the first free branch after that name; `branch` takes that branch and
@@ -33,8 +38,12 @@ export interface CheckoutHost {
 /* A merge as an agent asks for it. */
 export type AgentMerge = Omit<WorktreeMergePayload, 'actionId' | 'stopAgent' | 'commitFirst' | 'into' | 'remove'>;
 
+/* A worktree of one of a project's repositories: `repo` is the label the git panel shows, `main` its main checkout. */
+export type RepoWorktree = Worktree & { repo: string; main: string };
+
 export interface WorktreeHost {
-    list(folder: string): Promise<Worktree[]>;
+    /* The worktrees of every repository of a project folder; refused with `not-a-repo` when it holds none. */
+    list(folder: string): Promise<RepoWorktree[]>;
     /* Everything a worktree holds over where it was made from, uncommitted and untracked files included. */
     diff(path: string, base: string | undefined): Promise<GitDiffResult>;
     /* The hooks of the repository this merge would run, refused where the merge would refuse before it starts. */
@@ -60,7 +69,7 @@ export function worktreeHost(worktrees: Worktrees, merge: WorktreeMerge, proposa
     const hooksOf = (payload: AgentMerge): Promise<PlannedHooks> => merge.hooks({ ...payload, commitFirst: true }, AGENT_LIMITS);
 
     return {
-        list: (folder) => worktrees.list(folder, { inspect: true }),
+        list: (folder) => everyWorktree(worktrees, folder),
         diff: async (path, base) => diffCheckout(path, await mergeBaseWith(path, base)),
         hooks: hooksOf,
         merge: (payload) => run(payload),
@@ -85,10 +94,37 @@ export function checkoutHost(worktrees: Worktrees): CheckoutHost {
     return {
         paths: (folder) => madeWorktreePaths(worktrees, folder).catch(() => []),
         branches: (folder) => worktrees.branches(folder).catch(() => null),
+        repos: (folder) => worktrees.repos(folder),
+        checkoutOf: (folder) => worktrees.checkoutOf(folder).catch(() => null),
         add: (folder, want, projectId) => addWanted(worktrees, folder, want, projectId),
         claim: (folder, path, nodeId) => worktrees.claim(folder, path, nodeId),
         remove: (folder, path) => worktrees.remove(folder, path)
     };
+}
+
+async function everyWorktree(worktrees: Worktrees, folder: string): Promise<RepoWorktree[]> {
+    const repos = await worktrees.repos(folder);
+
+    if (repos.length === 0) {
+        return (await worktrees.list(folder, { inspect: true })).map((worktree) => ({ ...worktree, repo: basename(folder), main: folder }));
+    }
+
+    const mains = new Set<string>();
+    const found: RepoWorktree[] = [];
+
+    for (const repo of repos) {
+        const checkout = await worktrees.checkoutOf(repo.path).catch(() => null);
+
+        // A worktree a person made inside the project folder is listed as a repository too, and is one of its main checkout's.
+        if (checkout === null || mains.has(checkout.main)) {
+            continue;
+        }
+
+        mains.add(checkout.main);
+        found.push(...(await worktrees.list(repo.path, { inspect: true })).map((worktree) => ({ ...worktree, repo: repo.label, main: checkout.main })));
+    }
+
+    return found;
 }
 
 /*

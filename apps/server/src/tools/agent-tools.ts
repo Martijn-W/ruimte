@@ -203,7 +203,7 @@ const agentStart = defineActionTool('agent', {
             .describe('With worktree, where a new branch starts'),
         machine: MACHINE_INPUT,
         terminal: z.boolean({ error: 'terminal is true or false' }).optional(),
-        worktree: z.boolean({ error: 'worktree is true or false' }).optional(),
+        worktree: z.boolean({ error: 'worktree is true or false' }).optional().describe('Of the repository of cwd, else of every repository'),
         design: z.boolean({ error: 'design is true or false' }).optional().describe('With task, from a chat: a hidden designer'),
         dry_run: DRY_RUN_INPUT
     }),
@@ -290,7 +290,7 @@ const agentTeam = defineActionTool('agent', {
         mode: MODE_INPUT,
         machine: MACHINE_INPUT,
         task: z.boolean({ error: 'task is true or false' }).optional().describe('A task per role; you wake once all settle'),
-        worktree: z.boolean({ error: 'worktree is true or false' }).optional(),
+        worktree: z.boolean({ error: 'worktree is true or false' }).optional().describe('Of the repository of cwd, else of every repository'),
         dry_run: DRY_RUN_INPUT
     }),
     async run(input, call) {

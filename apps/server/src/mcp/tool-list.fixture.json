@@ -344,7 +344,8 @@
                         "type": "boolean"
                     },
                     "worktree": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Of the repository of cwd, else of every repository"
                     },
                     "design": {
                         "type": "boolean",
@@ -412,7 +413,8 @@
                         "description": "A task per role; you wake once all settle"
                     },
                     "worktree": {
-                        "type": "boolean"
+                        "type": "boolean",
+                        "description": "Of the repository of cwd, else of every repository"
                     },
                     "dry_run": {
                         "type": "boolean"
@@ -3900,6 +3902,10 @@
                     "branch": {
                         "type": "string"
                     },
+                    "repo": {
+                        "type": "string",
+                        "description": "Its repository, as worktree_list names it"
+                    },
                     "tail": {
                         "type": "integer"
                     },
@@ -3919,7 +3925,7 @@
         },
         {
             "name": "worktree_list",
-            "description": "Lists the worktrees of the repository.",
+            "description": "Lists the worktrees of every repository.",
             "inputSchema": {
                 "type": "object",
                 "properties": {}
@@ -3937,6 +3943,10 @@
                 "properties": {
                     "branch": {
                         "type": "string"
+                    },
+                    "repo": {
+                        "type": "string",
+                        "description": "Its repository, as worktree_list names it"
                     },
                     "message": {
                         "type": "string",

@@ -64,6 +64,7 @@ import {
     routineRunFields,
     routineNamed,
     worktreeBranch,
+    worktreeRepo,
     repository,
     anyRepository,
     gitRun,
@@ -462,7 +463,8 @@ export const DEVELOPER_ACTIONS = {
         title: 'List worktrees',
         description:
             'Lists the worktrees of the project repository: the branch, the path, the nodes working in it, the branch it was made from and the work it holds.',
-        agentDescription: 'Lists the worktrees of the repository: branch, path, nodes, from, changed, new, commits',
+        agentDescription:
+            'Lists the worktrees of every repository: branch, path, nodes, from, changed, new, commits, and the repository when there are several',
         effect: 'read',
         domain: 'developer',
         actors: PERSON_VOICE_AND_AGENT,
@@ -470,6 +472,8 @@ export const DEVELOPER_ACTIONS = {
         output: z.object({
             worktrees: z.array(
                 z.object({
+                    // The repository as the git panel labels it; only when the project has several.
+                    repo: z.string().optional(),
                     branch: z.string(),
                     // Null when the folder is gone.
                     path: z.string().nullable(),
@@ -490,7 +494,7 @@ export const DEVELOPER_ACTIONS = {
         effect: 'read',
         domain: 'developer',
         actors: PERSON_VOICE_AND_AGENT,
-        input: z.object({ branch: worktreeBranch }),
+        input: z.object({ branch: worktreeBranch, repo: worktreeRepo }),
         output: z.object({
             branch: z.string(),
             from: z.string().nullable(),
@@ -529,6 +533,7 @@ export const DEVELOPER_ACTIONS = {
         actors: PERSON_VOICE_AND_AGENT,
         input: z.object({
             branch: worktreeBranch,
+            repo: worktreeRepo,
             // Putting the commits on top rewrites them, which Voice leaves to a person.
             strategy: z
                 .union([z.enum(['merge', 'squash']), z.enum(['rebase']).meta({ actors: [...PERSON_AND_AGENT] })])

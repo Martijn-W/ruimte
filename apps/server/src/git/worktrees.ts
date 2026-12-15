@@ -2,13 +2,14 @@ import { mkdir, realpath, rm } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { KeyedSerializer } from '@adecore/utils/async';
 import { fileExists } from '@adecore/utils/fs';
-import type { Worktree, WorktreeWork } from '@ruimte/contracts';
+import type { GitRepo, Worktree, WorktreeWork } from '@ruimte/contracts';
 import { homeFolder } from '@ruimte/service/home';
 import { ClientSinks } from '../client-sinks.ts';
 import type { SessionSink } from '../wire.ts';
 import { checkpointIndexFile, folderKey } from './checkpoints.ts';
 import { existingGitPaths } from './conflict.ts';
 import { parseWorktreeList, type Listed } from './refs.ts';
+import { cachedRepos } from './repo-cache.ts';
 import { GitError, READ_ONLY_GIT, git, gitOrThrow as run, runGit, toplevel, verifyRev } from './run.ts';
 import { parsePorcelain, resolveBase } from './status.ts';
 import type { WorktreeAgents } from './worktree-merge.ts';
@@ -114,6 +115,7 @@ export class Worktrees {
     private readonly agents: WorktreeAgents;
     private readonly foreign: ForeignWork | undefined;
     private readonly now: () => number;
+    private readonly listRepos: (folder: string) => Promise<GitRepo[]>;
     private readonly sinks = new ClientSinks();
     // One removal at a time per repository, so two clients never inspect the same worktree against each other's half-done work.
     private readonly locks = new KeyedSerializer();
@@ -125,8 +127,11 @@ export class Worktrees {
         now: () => number = Date.now,
         // Where new checkouts go, read for each one; null keeps them beside the register.
         checkoutRoot: () => string | null = () => null,
-        foreign?: ForeignWork
+        foreign?: ForeignWork,
+        // The repositories of a project folder, as the git panel lists them.
+        listRepos: (folder: string) => Promise<GitRepo[]> = async (folder) => (await cachedRepos(folder)).repos
     ) {
+        this.listRepos = listRepos;
         this.agents = agents;
         this.foreign = foreign;
         this.checkoutRoot = checkoutRoot;
@@ -139,16 +144,49 @@ export class Worktrees {
         return this.sinks.subscribe(clientId, sink);
     }
 
+    /* The repositories of a project folder as the git panel lists them; empty when it holds none. */
+    async repos(folder: string): Promise<GitRepo[]> {
+        return await this.listRepos(folder).catch(() => []);
+    }
+
     /*
-     * Every worktree git lists beside the main checkout, and the paths the daemon made for the repository
-     * wherever the worktree folder was then, from one run of git and one read of the register. A check of
-     * where a write may go holds the two against each other, and asks this on every save.
+     * Every worktree git lists beside the main checkout of each repository of a folder, and the paths the daemon
+     * made for them wherever the worktree folder was then, from one run of git and one read of the register per
+     * repository. A check of where a write may go holds the two against each other, and asks this on every save.
      */
     async listedAndMade(folder: string): Promise<{ listed: string[]; made: string[] }> {
-        const { main, entries } = await this.read(folder);
-        const records = await this.registerOf(main).read();
+        const repos = (await this.repos(folder)).map((repo) => repo.path);
+        const lists = await Promise.all(
+            (repos.length === 0 ? [folder] : repos).map(async (repo) => {
+                try {
+                    const { main, entries } = await this.read(repo);
 
-        return { listed: entries.map((entry) => entry.path), made: [...records.keys()] };
+                    return { main, listed: entries.map((entry) => entry.path), made: [...(await this.registerOf(main).read()).keys()] };
+                } catch (error) {
+                    if (error instanceof GitError && repos.length > 0) {
+                        return null;
+                    }
+
+                    throw error;
+                }
+            })
+        );
+        const mains = new Set<string>();
+        const listed = new Set<string>();
+        const made = new Set<string>();
+
+        for (const list of lists) {
+            // A repository a person made a worktree of inside the project folder is found twice, once from each checkout.
+            if (list === null || mains.has(list.main)) {
+                continue;
+            }
+
+            mains.add(list.main);
+            list.listed.forEach((path) => listed.add(path));
+            list.made.forEach((path) => made.add(path));
+        }
+
+        return { listed: [...listed], made: [...made] };
     }
 
     /*
@@ -206,6 +244,13 @@ export class Worktrees {
             });
         }
         return listed;
+    }
+
+    /* The top of the checkout a folder is in, and the main checkout of its repository. */
+    async checkoutOf(folder: string): Promise<{ root: string; main: string }> {
+        const [root, { main }] = await Promise.all([toplevel(folder), this.read(folder)]);
+
+        return { root, main };
     }
 
     /* The local branches, so a new one can be named clear of them. */

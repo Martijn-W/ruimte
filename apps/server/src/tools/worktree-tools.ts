@@ -8,10 +8,12 @@ function branchInput(tool: string) {
     return requiredField(`${tool} needs branch, the branch of a worktree; worktree_list lists them`);
 }
 
+const REPO_INPUT = z.string().min(1, 'repo needs a repository worktree_list names').optional().describe('Its repository, as worktree_list names it');
+
 const worktreeList = defineActionTool('worktree', {
     name: 'worktree_list',
     action: 'worktree.list',
-    description: 'Lists the worktrees of the repository.',
+    description: 'Lists the worktrees of every repository.',
     annotations: { readOnly: true },
     input: z.object({}),
     async run(_input, call) {
@@ -26,10 +28,11 @@ const worktreeList = defineActionTool('worktree', {
                     field(worktree.from ?? '-'),
                     String(worktree.changed),
                     String(worktree.untracked),
-                    String(worktree.ahead)
+                    String(worktree.ahead),
+                    ...(worktree.repo === undefined ? [] : [field(worktree.repo)])
                 ].join('\t')
             ),
-            'This repository has no worktrees'
+            'This project has no worktrees'
         );
     }
 });
@@ -39,9 +42,9 @@ const worktreeDiff = defineActionTool('worktree', {
     action: 'worktree.diff',
     description: 'Prints what a worktree changed since its base branch.',
     annotations: { readOnly: true },
-    input: z.object({ branch: branchInput('worktree_diff'), tail: TAIL_INPUT, stat: z.boolean().optional().describe('One line per file') }),
+    input: z.object({ branch: branchInput('worktree_diff'), repo: REPO_INPUT, tail: TAIL_INPUT, stat: z.boolean().optional().describe('One line per file') }),
     async run(input, call) {
-        const diff = await runAction(call, 'worktree.diff', { branch: input.branch });
+        const diff = await runAction(call, 'worktree.diff', { branch: input.branch, repo: input.repo ?? null });
         const since = diff.from ?? 'the base branch';
 
         if (input.stat === true) {
@@ -70,6 +73,7 @@ const worktreeMerge = defineActionTool('worktree', {
     annotations: { destructive: true },
     input: z.object({
         branch: branchInput('worktree_merge'),
+        repo: REPO_INPUT,
         message: z.string().trim().min(1, 'message needs the text of the message').optional().describe('For the commit of uncommitted files and a squash'),
         squash: z.boolean().optional(),
         rebase: z.boolean().optional()
@@ -80,7 +84,7 @@ const worktreeMerge = defineActionTool('worktree', {
         }
 
         const strategy = input.squash === true ? 'squash' : input.rebase === true ? 'rebase' : 'merge';
-        const merged = await runAction(call, 'worktree.merge', { branch: input.branch, strategy, message: input.message ?? null });
+        const merged = await runAction(call, 'worktree.merge', { branch: input.branch, repo: input.repo ?? null, strategy, message: input.message ?? null });
 
         // The call never waits for the person: their answer wakes the chat with how the merge ended.
         if (merged.waiting !== undefined) {

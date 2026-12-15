@@ -32,7 +32,7 @@ import { reachedPlace } from '../agent-calls/reach.ts';
 import { refuseRemoteStart, resolveMachine, sourceCheckout } from '../agent-calls/remote-agent.ts';
 import { startInputHash } from '../agent-calls/start-claims.ts';
 import { MAX_TASK_PROMPT_LENGTH, requireChatParent, taskFirstPrompt } from '../agent-calls/tasks.ts';
-import { branchSlug, makeWorktrees, requireRepository } from '../agent-calls/worktree.ts';
+import { branchSlug, makeWorktrees, worktreeSource, type StartWorktree } from '../agent-calls/worktree.ts';
 import { agentNode, groupLines, grownGroup, readsOf } from '../canvas/agent-nodes.ts';
 import { OPENING_OFF_CANVAS, canvasFor, canvasLines } from '../canvas/canvases.ts';
 import { MAX_CANVAS_NODES, NEW_NODE, canvasFull, newNode, nodeLines, nodesNamed } from '../canvas/nodes.ts';
@@ -253,17 +253,27 @@ async function startWorktrees(
     place: IndexedPlace,
     remote: boolean,
     dryRun: boolean,
+    cwd: string | undefined,
     wants: () => WorktreeWant[]
-): Promise<{ source: string | undefined; paths: string[]; undo(): Promise<void> }> {
+): Promise<{ source: string | undefined; repo: string; made: StartWorktree[]; undo(): Promise<void> }> {
     const source = remote ? await sourceCheckout(caller.host, place, caller.caller) : undefined;
-    await requireRepository(caller, place.folder);
+    const from = await worktreeSource(caller, place.folder, cwd);
     if (remote || dryRun) {
-        return { source, paths: [], undo: async () => undefined };
+        return { source, repo: from.repo, made: [], undo: async () => undefined };
     }
 
-    const made = await makeWorktrees(caller, place, wants());
+    const made = await makeWorktrees(caller, from, place.projectId, wants());
 
-    return { source, paths: made.worktrees.map((worktree) => worktree.path), undo: made.undo };
+    return { source, repo: from.repo, made: made.worktrees, undo: made.undo };
+}
+
+/* A worktree of a named repository is made here only: one on another machine is made there from the caller's checkout. */
+function refuseRemoteWorktreeCwd(worktree: boolean, cwd: string | null | undefined, machine: string | null | undefined): void {
+    if (worktree && cwd != null && machine != null) {
+        throw new ToolRefusal('worktree-and-cwd', 'worktree with machine is made there from your checkout; give one of cwd and machine', [
+            'note\ta worktree of the repository cwd names is made on this machine only'
+        ]);
+    }
 }
 
 function requireTaskPrompt(task: string | null, prompt: string | null): void {
@@ -487,6 +497,7 @@ const startAgentNow: StartHandler = async (input, call) => {
     // The machine is judged before the agent is: a name that is none, or a combination that means nothing there, makes nothing.
     const remote = input.machine == null ? null : resolveMachine(host, place.projectId, input.machine);
     if (remote !== null) {
+        refuseRemoteWorktreeCwd(input.worktree === true, input.cwd, input.machine);
         refuseRemoteStart({
             cwd: input.cwd ?? null,
             task: input.task != null,
@@ -506,9 +517,6 @@ const startAgentNow: StartHandler = async (input, call) => {
     }
     if (input.base != null && !input.worktree) {
         throw new ToolRefusal('base-needs-worktree', 'base says where the branch of a worktree starts; add worktree');
-    }
-    if (input.worktree && input.cwd != null) {
-        throw new ToolRefusal('worktree-and-cwd', 'worktree and cwd both say where the agent starts; give one of them');
     }
     if (input.beside != null && input.group != null) {
         throw new ToolRefusal('two-places', 'beside and group both say where the node goes; give one of them');
@@ -537,13 +545,14 @@ const startAgentNow: StartHandler = async (input, call) => {
     const account = await namedAccount(caller, kind, place.projectId, input.account, input.machine);
     context.stillAllowed?.();
     const worktrees = input.worktree
-        ? await startWorktrees(caller, place, remote !== null, dryRun, () => {
+        ? await startWorktrees(caller, place, remote !== null, dryRun, checkedCwd, () => {
               const want = input.branch == null ? { fresh: branchSlug(input.task ?? input.title ?? kind) } : { branch: input.branch };
               return [input.base == null ? want : { ...want, base: input.base }];
           })
         : null;
     const source = worktrees?.source;
-    const cwd = worktrees?.paths[0] ?? checkedCwd;
+    const made = worktrees?.made[0];
+    const cwd = made?.cwd ?? checkedCwd;
     // What a refusal of `stillAllowed` found already on disk, which is taken away again before the refusal answers.
     let withdrawn: ProjectNode | ProjectChatView | null = null;
 
@@ -707,8 +716,8 @@ const startAgentNow: StartHandler = async (input, call) => {
                     });
                     return;
                 }
-                if (input.worktree && cwd !== undefined) {
-                    await host.checkouts.claim(place.folder, cwd, id);
+                if (worktrees !== null && made !== undefined) {
+                    await host.checkouts.claim(worktrees.repo, made.worktree.path, id);
                     stillAllowed();
                 }
                 // Before the agent starts, so a child that is done at once finds its task open.
@@ -864,11 +873,9 @@ async function startTeam(...[input, call]: Parameters<TeamHandler>): Promise<Awa
     if (hidden && host.hiddenAgents === undefined) {
         throw new ToolRefusal('view-required', OPENING_OFF_CANVAS);
     }
-    if (input.worktree && input.cwd !== null) {
-        throw new ToolRefusal('worktree-and-cwd', 'worktree and cwd both say where the agents start; give one of them');
-    }
     const remote = input.machine == null ? null : resolveMachine(host, place.projectId, input.machine);
     if (remote !== null) {
+        refuseRemoteWorktreeCwd(input.worktree, input.cwd, input.machine);
         refuseRemoteStart({
             cwd: input.cwd,
             task: input.task,
@@ -895,10 +902,10 @@ async function startTeam(...[input, call]: Parameters<TeamHandler>): Promise<Awa
         context.origin === undefined ? undefined : place.folder
     );
     const worktrees = input.worktree
-        ? await startWorktrees(caller, place, remote !== null, dryRun, () => roles.map((role) => ({ fresh: branchSlug(role.title) })))
+        ? await startWorktrees(caller, place, remote !== null, dryRun, cwd, () => roles.map((role) => ({ fresh: branchSlug(role.title) })))
         : null;
     const source = worktrees?.source;
-    const roleCwds = roles.map((_role, index) => worktrees?.paths[index] ?? cwd);
+    const roleCwds = roles.map((_role, index) => worktrees?.made[index]?.cwd ?? cwd);
     const modes: Array<RuntimeMode | undefined> = roles.map((role) =>
         kindOf(host.starts, role) === 'chat' ? (input.mode ?? undefined) : terminalMode(caller, input.mode ?? undefined, ceiling)
     );
@@ -1028,9 +1035,9 @@ async function startTeam(...[input, call]: Parameters<TeamHandler>): Promise<Awa
                         made.taskId = task.id;
                         continue;
                     }
-                    const roleCwd = roleCwds[index];
-                    if (input.worktree && roleCwd !== undefined) {
-                        await host.checkouts.claim(place.folder, roleCwd, made.nodeId);
+                    const roleWorktree = worktrees?.made[index];
+                    if (worktrees !== null && roleWorktree !== undefined) {
+                        await host.checkouts.claim(worktrees.repo, roleWorktree.worktree.path, made.nodeId);
                     }
                     if (batchId !== undefined) {
                         const task = await host.tasks.open({

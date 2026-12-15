@@ -188,6 +188,7 @@ export const cases: WriteCases = {
             remove: { value: true, actors: ['person'] },
             stopAgent: { value: true, actors: ['person'] },
             into: { value: 'release', actors: ['person'] },
+            repo: { value: 'api', actors: ['agent'] },
             run
         },
         confirms: true

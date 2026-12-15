@@ -3,11 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AgentLineageStore, TaskStore, type Notice } from '@adecore/agents/coordination';
 import type { ChatProvider } from '@adecore/agents/providers';
+import { isWithin } from '@adecore/utils/path';
 import {
     nodeSizeOf,
     type AgentKind,
     type BrowserDriveAction,
     type BrowserPageState,
+    type GitRepo,
     type ModelSelection,
     type NodeSizes,
     type ProjectCanvasView,
@@ -59,6 +61,10 @@ export interface Knobs {
     providers: Partial<Record<AgentKind, ChatProvider>>;
     modes: Record<string, RuntimeMode>;
     worktrees: string[];
+    /* The repositories of the project folder, as the git panel lists them. */
+    repos: GitRepo[];
+    /* The checkouts a folder can be in, the deepest first: its top, and the main checkout of its repository. */
+    checkouts: Array<{ root: string; main: string }>;
 }
 
 /* A change the store's own check refuses after the tool had its say: `note-1` a second time, on the board. */
@@ -161,6 +167,8 @@ export class CanvasFixture {
     readonly driven: Array<{ browserId: string; action: BrowserDriveAction }> = [];
     readonly madeWorktrees: Worktree[] = [];
     readonly removedWorktrees: string[] = [];
+    /* Each add, remove and claim of a worktree, with the repository it was asked of. */
+    readonly worktreeCalls: string[] = [];
     /* When a person's snooze on a node ends, by node. */
     readonly snoozed: Record<string, number> = {};
     /* The nodes that stand for work on another machine. */
@@ -208,7 +216,9 @@ export class CanvasFixture {
             preferredSelections: {},
             providers: {},
             modes: {},
-            worktrees: []
+            worktrees: [],
+            repos: [],
+            checkouts: []
         } satisfies Knobs);
     }
 
@@ -476,17 +486,23 @@ const PARTS: readonly HostSource<CanvasFixture>[] = [
             checkouts: {
                 paths: async () => fixture.knobs.worktrees,
                 branches: async () => fixture.knobs.branches,
-                add: async (_folder, want) => {
+                repos: async () => fixture.knobs.repos,
+                checkoutOf: async (folder) => fixture.knobs.checkouts.find((checkout) => isWithin(checkout.root, folder)) ?? null,
+                add: async (repo, want) => {
                     const taken = new Set([...(fixture.knobs.branches ?? []), ...fixture.madeWorktrees.map((made) => made.branch)]);
                     const branch = 'branch' in want ? want.branch : freeBranch(want.fresh, taken);
                     const made = { path: join(fixture.worktree, branch), branch };
                     fixture.madeWorktrees.push(made);
+                    fixture.worktreeCalls.push(`add\t${repo}\t${made.path}`);
                     return { worktree: made, created: true };
                 },
-                remove: async (_folder, path) => {
+                remove: async (repo, path) => {
                     fixture.removedWorktrees.push(path);
+                    fixture.worktreeCalls.push(`remove\t${repo}\t${path}`);
                 },
-                claim: async () => undefined
+                claim: async (repo, path, nodeId) => {
+                    fixture.worktreeCalls.push(`claim\t${repo}\t${path}\t${nodeId}`);
+                }
             },
             lineage: fixture.lineage,
             machine: { agentsDeleteAnyView: fixture.knobs.deleteAnyView, nodeSize: (kind) => nodeSizeOf(fixture.knobs.nodeSizes, kind) },

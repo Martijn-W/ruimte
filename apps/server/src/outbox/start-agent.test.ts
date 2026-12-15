@@ -187,6 +187,8 @@ async function boot(): Promise<Daemon> {
         checkouts: {
             paths: async () => [],
             branches: async () => null,
+            repos: async () => [],
+            checkoutOf: async () => null,
             add: () => Promise.reject(new Error('not used here')),
             remove: async () => undefined,
             claim: async () => undefined

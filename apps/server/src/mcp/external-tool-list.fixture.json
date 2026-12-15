@@ -294,6 +294,13 @@
                     "required": true
                 },
                 {
+                    "key": "repo",
+                    "type": "string",
+                    "items": null,
+                    "enum": null,
+                    "required": false
+                },
+                {
                     "key": "stat",
                     "type": "boolean",
                     "items": null,
@@ -2072,6 +2079,13 @@
                     "items": null,
                     "enum": null,
                     "required": true
+                },
+                {
+                    "key": "repo",
+                    "type": "string",
+                    "items": null,
+                    "enum": null,
+                    "required": false
                 },
                 {
                     "key": "stat",
@@ -5931,6 +5945,13 @@
                     "items": null,
                     "enum": null,
                     "required": true
+                },
+                {
+                    "key": "repo",
+                    "type": "string",
+                    "items": null,
+                    "enum": null,
+                    "required": false
                 },
                 {
                     "key": "stat",
