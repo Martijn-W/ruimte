@@ -1,3 +1,5 @@
+import type { EditMenuParams } from '@ruimte/desktop-bridge';
+
 /* Which guest a right-click came from, so the client draws a preview's menu without a page's history. */
 export type GuestKind = 'browser' | 'preview';
 
@@ -78,6 +80,28 @@ export function editableMenuTemplate(
         template.push({ type: 'separator' }, { label: 'Inspect element', click: () => inspect() });
     }
     return template;
+}
+
+/* What the client draws its own menu from over a text field of its page. */
+export function editMenuPayload(params: Electron.ContextMenuParams, platform: NodeJS.Platform): EditMenuParams {
+    const flags = params.editFlags;
+
+    return {
+        x: params.x,
+        y: params.y,
+        selectionText: params.selectionText,
+        suggestions: params.dictionarySuggestions.slice(0, SPELLING_SUGGESTIONS),
+        can: {
+            undo: flags.canUndo,
+            redo: flags.canRedo,
+            cut: flags.canCut,
+            copy: flags.canCopy,
+            paste: flags.canPaste,
+            delete: flags.canDelete,
+            selectAll: flags.canSelectAll
+        },
+        lookUp: platform === 'darwin'
+    };
 }
 
 export function contextMenuPayload(webContentsId: number, guest: GuestKind, params: Electron.ContextMenuParams) {

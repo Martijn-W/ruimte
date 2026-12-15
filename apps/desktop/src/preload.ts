@@ -83,6 +83,8 @@ const bridge = {
     capturePage: (webContentsId) => invoke('browser:capture', webContentsId),
     onBrowserContextMenu: on('browser:context-menu'),
     browserContextAction: (action) => send('browser:context-action', action),
+    onEditMenu: on('page:edit-menu'),
+    editAction: (action) => send('page:edit-action', action),
     onGuestFocus: on('guest:focus'),
     onOpenSettings: on('menu:settings'),
     quit: () => send('app:quit'),

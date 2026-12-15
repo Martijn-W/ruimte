@@ -1,6 +1,14 @@
 import type { ThemeState, WindowControlsState } from '@adecore/shell/bridge';
 import type { SessionLoginCode } from '@ruimte/pulsar';
-import type { BrowserContextAction, BrowserContextParams, OpenAiCredentialStatus, OpenAiLiveSession, WindowPoint } from './bridge.ts';
+import type {
+    BrowserContextAction,
+    BrowserContextParams,
+    EditMenuAction,
+    EditMenuParams,
+    OpenAiCredentialStatus,
+    OpenAiLiveSession,
+    WindowPoint
+} from './bridge.ts';
 import type { BrowserRouteBinding, BrowserRouteBlocked } from './browser.ts';
 import type { OpenPathRequest, SavePathRequest } from './database.ts';
 import type { InstalledClientExtension } from './extensions.ts';
@@ -127,6 +135,7 @@ export const IPC_SEND = {
     'quick-look:close': send(),
     'devtools:guest': send<[webContentsId: number]>(),
     'browser:context-action': send<[action: BrowserContextAction]>(),
+    'page:edit-action': send<[action: EditMenuAction]>(),
     'app:quit': send(),
     'app:language': send<[language: string]>(),
     'menu:set': send<[spec: MenuSpec]>(),
@@ -147,6 +156,7 @@ export const IPC_EVENT = {
     'extensions:changed': push(),
     'browser:route-blocked': push<[event: BrowserRouteBlocked]>(),
     'browser:context-menu': push<[params: BrowserContextParams]>(),
+    'page:edit-menu': push<[params: EditMenuParams]>(),
     'guest:focus': push<[webContentsId: number]>(),
     'menu:settings': push<[section: string | null]>(),
     'menu:run': push<[id: string]>(),

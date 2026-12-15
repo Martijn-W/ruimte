@@ -1,7 +1,8 @@
 import { createGestureGate, isExternalLink } from '@adecore/shell';
+import type { EditMenuAction } from '@ruimte/desktop-bridge';
 import { electron } from '../electron';
 import { editFrameOf, runGuestEdit } from '../guest-edit';
-import { contextMenuPayload, editableMenuTemplate, guestActionAllowed, type BrowserContextAction, type GuestKind } from '../guest-menu';
+import { contextMenuPayload, editableMenuTemplate, editMenuPayload, guestActionAllowed, type BrowserContextAction, type GuestKind } from '../guest-menu';
 import { openInspectorWindow } from '../inspector-window';
 import { BROWSER_PARTITION, PREVIEW_PARTITION } from '../web-guards';
 import type { DesktopIpc } from './ipc';
@@ -107,7 +108,46 @@ export function installGuests(ipc: DesktopIpc, options: GuestsOptions): Guests {
         Menu.buildFromTemplate(template).popup({ window: options.windowOf(contents) ?? undefined, ...(params.frame ? { frame: params.frame } : {}) });
     };
 
-    // What the renderer cannot reach itself. Editing rows never get here: an editable field's menu stays native.
+    // The row picked in the client's menu over one of its own text fields, carried out on the field that has the focus there.
+    ipc.on('page:edit-action', (event, action: EditMenuAction) => {
+        const contents = event.sender;
+
+        if (contents.isDestroyed() || contents.getType() !== 'window') {
+            return;
+        }
+
+        switch (action.kind) {
+            case 'undo':
+                contents.undo();
+                return;
+            case 'redo':
+                contents.redo();
+                return;
+            case 'cut':
+                contents.cut();
+                return;
+            case 'copy':
+                contents.copy();
+                return;
+            case 'paste':
+                contents.paste();
+                return;
+            case 'delete':
+                contents.delete();
+                return;
+            case 'select-all':
+                contents.selectAll();
+                return;
+            case 'look-up':
+                contents.showDefinitionForSelection();
+                return;
+            case 'replace-misspelling':
+                contents.replaceMisspelling(action.word);
+                return;
+        }
+    });
+
+    // What the renderer cannot reach itself. Editing rows never get here: a guest's editable field keeps a native menu.
     ipc.on('browser:context-action', (_event, request: BrowserContextAction) => {
         const contents = webContents.fromId(request.webContentsId);
         if (!contents || contents.isDestroyed()) {
@@ -171,9 +211,18 @@ export function installGuests(ipc: DesktopIpc, options: GuestsOptions): Guests {
             options.windowOf(contents)?.webContents.send('browser:context-menu', contextMenuPayload(contents.id, guest, params));
         },
         pageContextMenu: (contents, params) => {
-            if (params.isEditable) {
-                editableMenu(contents, params, false);
+            if (!params.isEditable) {
+                return;
             }
+
+            // AutoFill hangs only off a native menu, and a click in a frame is not in the window's coordinates.
+            if (params.formControlType === 'input-password' || (params.frame !== null && params.frame !== contents.mainFrame)) {
+                editableMenu(contents, params, false);
+
+                return;
+            }
+
+            contents.send('page:edit-menu', editMenuPayload(params, process.platform));
         }
     };
 }

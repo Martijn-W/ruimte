@@ -48,6 +48,24 @@ export interface BrowserContextAction {
     payload?: { url?: string; x?: number; y?: number };
 }
 
+/* A right-click on a text field of the client's own page: what the field can do now, and what the spell checker says of the word. */
+export interface EditMenuParams {
+    /* Where the click landed, in the window's coordinates. */
+    x: number;
+    y: number;
+    selectionText: string;
+    /* At most a handful, best first; empty for a word that is spelled right. */
+    suggestions: string[];
+    can: { undo: boolean; redo: boolean; cut: boolean; copy: boolean; paste: boolean; delete: boolean; selectAll: boolean };
+    /* Whether the system has a dictionary to look the selection up in. */
+    lookUp: boolean;
+}
+
+/* What the field with the focus is asked to do; only the shell reaches its undo history, the clipboard as the system keeps it and the spell checker. */
+export type EditMenuAction =
+    | { kind: 'undo' | 'redo' | 'cut' | 'copy' | 'paste' | 'delete' | 'select-all' | 'look-up' }
+    | { kind: 'replace-misspelling'; word: string };
+
 /*
  * A file written to this computer piece by piece. An id answers only the window that began it, and a
  * save that is not ended leaves nothing under the chosen name, also when the window goes.
@@ -142,6 +160,9 @@ export interface DesktopBridge {
     /* A right-click inside a page. The shell says what the click landed on, the client draws the menu. */
     onBrowserContextMenu?(listener: (params: BrowserContextParams) => void): () => void;
     browserContextAction?(action: BrowserContextAction): void;
+    /* A right-click on a text field of the client's own page, which the client draws a menu for. A password field never gets here. */
+    onEditMenu?(listener: (params: EditMenuParams) => void): () => void;
+    editAction?(action: EditMenuAction): void;
     /* A guest page took the focus, which a press inside it never tells the page around it. */
     onGuestFocus?(listener: (webContentsId: number) => void): () => void;
     /* Where a file dragged in from the file manager lives, which a browser never tells a page.

@@ -9,6 +9,8 @@ export type {
     BrowserContextParams,
     DaemonCrash,
     DesktopBridge,
+    EditMenuAction,
+    EditMenuParams,
     KeepAwakeRequest,
     MachineMode,
     MachineStopPreview,
