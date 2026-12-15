@@ -8,6 +8,7 @@ import { BundleStore } from '../git/bundles.ts';
 import { Checkpoints } from '../git/checkpoints.ts';
 import { MergeProposals } from '../git/merge-proposals.ts';
 import { forgetRepos, provideAddedFolders } from '../git/repo-cache.ts';
+import { readGit } from '../git/run.ts';
 import { GitStatusWatcher } from '../git/status-watcher.ts';
 import { readStatusAt } from '../git/status.ts';
 import { worktreeAgents } from '../git/worktree-agents.ts';
@@ -15,6 +16,8 @@ import { checkoutHost, type CheckoutHost } from '../git/worktree-host.ts';
 import { WorktreeMerge } from '../git/worktree-merge.ts';
 import { WorktreeSets } from '../git/worktree-sets.ts';
 import type { Worktrees } from '../git/worktrees.ts';
+import { GitHubProvider } from '../hosts/providers/github/github-provider.ts';
+import { HostRegistry } from '../hosts/registry.ts';
 import { AddedFolders } from '../projects/added-folders.ts';
 import type { PeerLinks } from '../projects/peer-links.ts';
 import type { AgentWorkBundle } from './agent-work.ts';
@@ -39,6 +42,8 @@ export interface GitBundle {
     /* The bundles written for and received from other machines. */
     bundles: BundleStore;
     checkpoints: Checkpoints;
+    /* The code hosts the checkouts' remotes are on, read through the person's own CLIs. */
+    hosts: HostRegistry;
 }
 
 export function wireGit(
@@ -87,6 +92,13 @@ export function wireGit(
         answered: (chatId, wake) =>
             void agents.outboxLink.oweAnswer(chatId, wake).catch((e: unknown) => console.error(`Owing the answer of a card failed: ${errorText(e)}`))
     });
+    const hosts = new HostRegistry({
+        providers: [new GitHubProvider(seams.git.gh)],
+        repos: (folder) => worktrees.repos(folder),
+        remoteOf: async (path) => (await readGit(['remote', 'get-url', 'origin'], path))?.trim() || null,
+        branchOf: async (path) => (await readGit(['branch', '--show-current'], path))?.trim() || null,
+        now: () => seams.clock.now()
+    });
     const bundles = new BundleStore(home);
     // Nothing is in flight at start, so what an earlier run left is of no one.
     bundles.sweep().catch((e: unknown) => console.warn('Clearing the bundles failed:', errorText(e)));
@@ -101,6 +113,7 @@ export function wireGit(
         mergeProposals,
         checkouts: checkoutHost(worktrees, sets),
         bundles,
-        checkpoints: agents.checkpoints
+        checkpoints: agents.checkpoints,
+        hosts
     };
 }

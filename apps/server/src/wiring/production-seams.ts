@@ -4,6 +4,7 @@ import { systemClock } from '@adecore/agents/coordination';
 import { ProviderAccountsService } from '@adecore/agents/providers';
 import { errorText } from '../error-text.ts';
 import { Checkpoints } from '../git/checkpoints.ts';
+import { runGh } from '../git/github.ts';
 import { Worktrees } from '../git/worktrees.ts';
 import { runCommand } from '../language/runtime.ts';
 import { toolchainCandidates } from '../language/toolchain.ts';
@@ -38,7 +39,8 @@ export function productionSeams(runtime: DaemonRuntime): DaemonSeams {
         git: {
             worktrees: ({ home, agents, now, checkoutRoot, foreign }) => new Worktrees(home, agents, now, checkoutRoot, foreign),
             checkpoints: (home, machineHome) => new Checkpoints(home, machineHome),
-            repositoryOf
+            repositoryOf,
+            gh: runGh
         },
         projectStore: ({ home, links, overlays, now }) => new ProjectStore(home, links, overlays, SYSTEM_WATCH, PROJECT_WRITE_IO, now),
         nameChat: suggestChatTitle,
