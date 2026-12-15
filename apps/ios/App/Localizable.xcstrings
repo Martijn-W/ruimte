@@ -432,6 +432,16 @@
         }
       }
     },
+    "A person on %@ shares this port with your phone in Ruimte there. Ask, and Ruimte there asks them." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Iemand op %@ deelt deze poort met je telefoon in Ruimte daar. Vraag het, en Ruimte daar vraagt het die persoon."
+          }
+        }
+      }
+    },
     "A sample notification." : {
       "localizations" : {
         "en" : {
@@ -639,6 +649,16 @@
         }
       }
     },
+    "Ask %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vraag het %@"
+          }
+        }
+      }
+    },
     "Background commands" : {
       "localizations" : {
         "en" : {
@@ -719,6 +739,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Build"
+          }
+        }
+      }
+    },
+    "Bytes of the page were lost on the way." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Bytes van de pagina gingen onderweg verloren."
           }
         }
       }
@@ -1474,6 +1504,16 @@
         }
       }
     },
+    "localhost:%@ is on %@" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "localhost:%@ staat op %@"
+          }
+        }
+      }
+    },
     "Looking for new machines" : {
       "localizations" : {
         "en" : {
@@ -1731,6 +1771,16 @@
         }
       }
     },
+    "Nobody on %@ shared it." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Niemand op %@ heeft hem gedeeld."
+          }
+        }
+      }
+    },
     "Not in the conversation" : {
       "localizations" : {
         "en" : {
@@ -1848,6 +1898,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Only an http address of the project's machine opens here." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alleen een http-adres van de machine van het project opent hier."
           }
         }
       }
@@ -2117,6 +2177,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Opname"
+          }
+        }
+      }
+    },
+    "Refused %@. A shared port's page loads only from its own port." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ geweigerd. Een pagina van een gedeelde poort laadt alleen van zijn eigen poort."
           }
         }
       }
@@ -2968,6 +3038,26 @@
         }
       }
     },
+    "The connection to the machine dropped." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De verbinding met de machine viel weg."
+          }
+        }
+      }
+    },
+    "The connection to the page ended." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De verbinding met de pagina is verbroken."
+          }
+        }
+      }
+    },
     "The machine searches the names of every file in %@." : {
       "comment" : "%@ is a folder",
       "localizations" : {
@@ -3013,6 +3103,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Het streepje toont waar het gebruik bij een gelijkmatig tempo zou staan. Voorbij het streepje raakt het sneller op dan het reset."
+          }
+        }
+      }
+    },
+    "The page closed." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "De pagina is gesloten."
+          }
+        }
+      }
+    },
+    "the project's machine" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "de machine van het project"
           }
         }
       }
@@ -3240,6 +3350,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wacht op"
+          }
+        }
+      }
+    },
+    "Waiting for a person on %@ to share it." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wacht tot iemand op %@ hem deelt."
           }
         }
       }

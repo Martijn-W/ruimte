@@ -900,7 +900,13 @@ struct ProjectItemPage: View {
                     Text("Open this browser in Ruimte on the machine running the session.")
                 }
             } else {
-                BrowserPage(url: current.url ?? "", machineName: workspace.session.machine.name)
+                BrowserPage(url: current.url ?? "", machineName: workspace.session.machine.name) {
+                    // Asked at each navigation, since the machine says what it answers only once its link is open.
+                    guard PortSite.available(on: workspace.client) else { return nil }
+                    return PortSite.of(
+                        client: workspace.client, machineID: workspace.session.machine.id,
+                        projectID: workspace.projectID)
+                }
             }
         case "device":
             DeviceViewPage(

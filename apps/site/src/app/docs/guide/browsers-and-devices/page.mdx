@@ -26,9 +26,15 @@ A `localhost` page belongs to the project's machine. It opens in that machine's 
 
 ### Open a dev server on your phone
 
-On the machine, open a browser node. Its start page lists the dev servers that run there. The tunnel button under a running server opens Tunnels, and once the port has a hostname that runs, the same button copies its public address. Open that address in the browser on your phone or on any other device.
+In the iPhone app, open a browser view of the project and go to its `localhost` address, such as `localhost:5173`. The page comes from the dev server on the project's machine, over your connection to that machine.
 
-In the web app and in the iPhone app the machine draws the page itself, so a `localhost` page of the project opens there without a hostname.
+The phone opens only a port you shared. On the machine, open a browser node: its start page lists the dev servers that run there, and **Share with your phone** under one shares it. When the phone opens a port you did not share, tap **Ask** and the machine's name. Ruimte on the machine then asks you to share it. **Stop sharing** sits on the same start page.
+
+For now this carries http and the WebSocket of that one port. An asset from another site or another port does not load, and the page names it.
+
+For a browser outside Ruimte, the tunnel button under a running server opens Tunnels. Once the port has a hostname that runs, the same button copies its public address.
+
+In the web app the machine draws the page itself, so a `localhost` page of the project opens there without a hostname.
 
 ### What an agent may do in a browser
 
