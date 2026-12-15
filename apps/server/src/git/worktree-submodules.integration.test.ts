@@ -74,6 +74,9 @@ test('a commit in a submodule is work, and a clean worktree with submodules is r
 test("a merge commits a submodule's work, carries its commit into the main checkout's submodule and moves only the pointer", async () => {
     const { worktree } = await worktrees.add(app, 'pointer', { madeBy: 'verb', nodeId: 'chat-1' });
     await writeFile(join(worktree.path, 'lib', 'lib.txt'), 'changed\n');
+    // The merge commits in the submodule with git as the daemon runs it, which reads the identity from the clone's own configuration on a runner.
+    await gitIn(join(worktree.path, 'lib'), ['config', 'user.name', 'Ada']);
+    await gitIn(join(worktree.path, 'lib'), ['config', 'user.email', 'a@a']);
 
     const result = await new WorktreeMerge(worktrees, NO_WORKTREE_AGENTS).merge(
         { repo: app, path: worktree.path, actionId: 'merge-1', strategy: 'merge', commitFirst: true, subject: 'Change lib' },
