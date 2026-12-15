@@ -96,7 +96,10 @@ describe('a running dev port on the start page of a browser node', () => {
 
         expect(machine.sent.find((request) => request.type === 'port.share')?.payload).toEqual({ projectId: PROJECT_ID, port: 5173 });
 
-        machine.answer('port.list', () => ({ grants: [{ id: 'grant-1', projectId: PROJECT_ID, host: '127.0.0.1', port: 5173, createdAt: 1 }], asks: [] }));
+        machine.answer('port.list', () => ({
+            grants: [{ id: 'grant-1', projectId: PROJECT_ID, host: '127.0.0.1' as const, port: 5173, createdAt: 1 }],
+            asks: []
+        }));
         await act(async () => machine.emit('port.changed', {}));
         await until(() => (document.body.textContent ?? '').includes('Shared with your phone'));
 
