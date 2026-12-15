@@ -49,6 +49,8 @@ export const MACHINE_SETTINGS = {
     steerMessages: row({ schema: z.boolean(), default: false }),
     // Browser pages and device screens.
     streamingAllowed: row({ schema: z.boolean(), default: true }),
+    // The person's own devices open any loopback port of this machine but Ruimte's own (`port.*`). Every client reads it, so a phone says where to turn it on.
+    devicesOpenLocalServers: row({ schema: z.boolean(), default: true, ownerOnly: true }),
     // Lets a chat that stopped on a limit resume on a clock when its own switch allows.
     resumeAtReset: row({ schema: z.boolean(), default: false }),
     // The `visual_*` tools. Off only when a person turned it off.

@@ -17,6 +17,7 @@ export interface MachineSettingPatch extends Partial<Record<MachineSwitch, boole
     readonly worktreeRoot?: string;
     readonly terminalShell?: TerminalShell;
     readonly usageStats?: boolean;
+    readonly devicesOpenLocalServers?: boolean;
     readonly textModel?: TextModelChoice | null;
 }
 

@@ -114,20 +114,7 @@ export function daemonAreas(input: AreaInput, later: AreaLater): Area[] {
                 connected.externalChanged();
             }
         }),
-        portsArea({
-            grants: ports.grants,
-            streams: ports.streams,
-            changes: ports.sinks,
-            deviceOf: async (access) => {
-                const sessionId = access?.sessionId;
-
-                if (sessionId === null || sessionId === undefined) {
-                    return undefined;
-                }
-
-                return (await machine.auth.list(null)).find((session) => session.id === sessionId)?.label;
-            }
-        }),
+        portsArea({ streams: ports.streams }),
         clientArea({ connected, auth: machine.auth, external: () => tunnels.credentials.active() }),
         maintenanceLifecycle(maintenance),
         extensionsArea({ host: extensions.host, ...extensions.handlerDeps(), readChat: extensions.readChat }),

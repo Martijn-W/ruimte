@@ -7,6 +7,7 @@ const SWITCHES = [
     'reachOpenProjects',
     'steerMessages',
     'streamingAllowed',
+    'devicesOpenLocalServers',
     'resumeAtReset',
     'visualReplies',
     'promptSuggestions',
@@ -39,7 +40,7 @@ describe('the machine settings table', () => {
     });
 
     test('refuses the owner-only settings to other clients and keeps two of them from the event', () => {
-        expect(MACHINE_SETTING_KEYS.filter(isOwnerOnlySetting).toSorted()).toEqual(['terminalShell', 'usageStats', 'worktreeRoot']);
+        expect(MACHINE_SETTING_KEYS.filter(isOwnerOnlySetting).toSorted()).toEqual(['devicesOpenLocalServers', 'terminalShell', 'usageStats', 'worktreeRoot']);
         expect(MACHINE_SETTING_KEYS.filter(isOwnerSeenSetting).toSorted()).toEqual(['terminalShell', 'worktreeRoot']);
     });
 });

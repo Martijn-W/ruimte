@@ -54,6 +54,10 @@ describe('machine settings', () => {
         });
         await expect(prepareSettings({ terminalShell: 'wsl' }, context())).rejects.toMatchObject({ code: 'owner-only' });
         await expect(prepareSettings({ worktreeRoot: '/work' }, context())).rejects.toMatchObject({ code: 'owner-only' });
+        await expect(prepareSettings({ devicesOpenLocalServers: false }, context())).rejects.toMatchObject({
+            code: 'owner-only',
+            message: 'Only a person on this machine can let your devices open its local servers'
+        });
         expect(await prepareSettings({ usageStats: false, terminalShell: 'wsl' }, context({ owner: true }))).toEqual({
             usageStats: false,
             terminalShell: 'wsl'
@@ -82,16 +86,18 @@ describe('machine settings', () => {
         const keepAwakeChanged = mock(() => undefined);
         const streamingChanged = mock((_allowed: boolean) => undefined);
         const brokerChanged = mock(async () => undefined);
-        const ports = { ...NO_SETTING_PORTS, keepAwakeChanged, streamingChanged, brokerChanged };
+        const localServersChanged = mock((_on: boolean) => undefined);
+        const ports = { ...NO_SETTING_PORTS, keepAwakeChanged, streamingChanged, brokerChanged, localServersChanged };
         const before = defaultSettings();
 
         await followSettings(
             before,
-            withSettings(before, { keepAwake: 'always', keepAwakeDisplay: true, streamingAllowed: false, steerMessages: true }),
+            withSettings(before, { keepAwake: 'always', keepAwakeDisplay: true, streamingAllowed: false, steerMessages: true, devicesOpenLocalServers: false }),
             () => ports
         );
         expect(keepAwakeChanged).toHaveBeenCalledTimes(1);
         expect(streamingChanged).toHaveBeenCalledWith(false);
+        expect(localServersChanged).toHaveBeenCalledWith(false);
         expect(brokerChanged).not.toHaveBeenCalled();
 
         await followSettings(before, withSettings(before, { lanDoor: true, broker: { mode: 'default' } }), () => ports);

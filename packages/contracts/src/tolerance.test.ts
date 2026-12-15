@@ -88,7 +88,6 @@ describe('the table that types a read from a machine', () => {
             MachineUpdateStatus: true,
             MergeProposalStrategy: true,
             PortEndReason: true,
-            PortHost: true,
             ProjectSidebarNodeKind: true,
             ProjectSidebarViewKind: true,
             PushNotifyKind: true,

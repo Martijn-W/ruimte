@@ -3,7 +3,7 @@ import { PORT_ANSWER_MS } from '@ruimte/contracts';
 import type { PortConnect, PortSocket } from './port-streams.ts';
 
 /*
- * A real connection to the literal loopback address of a grant. The address is never looked up: `host` is
+ * A real connection to the literal loopback address a stream names. The address is never looked up: `host` is
  * `127.0.0.1` or `::1` and a failed attempt does not try the other family.
  */
 export const connectLoopback: PortConnect = (host, port, handlers) =>

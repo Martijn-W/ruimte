@@ -70,28 +70,6 @@
         "tunnel": {
             "putOnTunnel": "Deze poort op een tunnel zetten",
             "copyPublic": "{{address}} kopiëren"
-        },
-        "phone": {
-            "share": "Delen met je telefoon",
-            "shared": "Gedeeld met je telefoon",
-            "sharedHint": "Je telefoon opent deze poorten van dit project in Ruimte, via deze machine.",
-            "stop": "Niet meer delen",
-            "shareFailed": "Kon deze poort niet delen",
-            "stopFailed": "Kon het delen van deze poort niet stoppen"
-        }
-    },
-    "portShare": {
-        "ask": {
-            "title": "localhost:{{port}} delen met {{device}}?",
-            "someDevice": "je telefoon",
-            "description": "Die wil deze poort van {{project}} openen in Ruimte, via deze machine.",
-            "descriptionNoProject": "Die wil deze poort openen in Ruimte, via deze machine.",
-            "access": "De pagina daar kan alles wat deze dev server toestaat, inloggen en wijzigingen ook. Stop met delen op de startpagina van een browserweergave.",
-            "others_one": "Nog {{count}} wacht",
-            "others_other": "Nog {{count}} wachten",
-            "decline": "Niet nu",
-            "share": "Delen",
-            "failed": "Kon het antwoord niet versturen."
         }
     },
     "node": {

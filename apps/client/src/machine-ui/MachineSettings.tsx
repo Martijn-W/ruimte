@@ -350,6 +350,32 @@ export function StreamingRow({ endpoint, reason }: { endpoint: Endpoint; reason:
     );
 }
 
+/*
+ * Whether the person's own devices open the machine's local servers through the machine link. Only the app on the
+ * machine may change it, so the row is not drawn for another machine, nor for one from before the switch.
+ */
+export function LocalServersRow({ endpoint, reason }: { endpoint: Endpoint; reason: string | null }) {
+    const { t } = useTranslation('settings');
+    const on = useServers((s) => s.byEndpoint[endpoint.id]?.devicesOpenLocalServers ?? true);
+
+    return (
+        <SettingsRow
+            searchId="machines.machine.localServers"
+            label={t('machine.localServers.label')}
+            description={reason !== null ? t('machine.notAnswering') : t('machine.localServers.description')}
+            control={
+                <MachineSettingSwitch
+                    endpoint={endpoint}
+                    reason={reason}
+                    checked={on}
+                    label={t('machine.localServers.toggle', { machine: endpoint.label })}
+                    patch={(devicesOpenLocalServers) => ({ devicesOpenLocalServers })}
+                />
+            }
+        />
+    );
+}
+
 const PRIVACY_URL = 'https://ruimte.app/privacy';
 
 function openPrivacy(): void {

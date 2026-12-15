@@ -3,6 +3,7 @@ import type { SettingPorts } from '../machine-settings.ts';
 import type { AgentsBundle } from './agents.ts';
 import type { DevicesBundle } from './devices.ts';
 import type { NetworkBundle } from './network.ts';
+import type { PortsBundle } from './ports.ts';
 import type { PowerBundle } from './power.ts';
 import type { ProvidersBundle } from './providers.ts';
 import type { UsageStatsBundle } from './usage-stats.ts';
@@ -14,10 +15,11 @@ interface SettingPortsInput {
     devices: DevicesBundle;
     power: PowerBundle;
     network: NetworkBundle;
+    ports: PortsBundle;
 }
 
 /* What the machine's settings follow a change with, and describe themselves by, in the parts that run them. */
-export function wireSettingPorts({ stats, providers, agents, devices, power, network }: SettingPortsInput): SettingPorts {
+export function wireSettingPorts({ stats, providers, agents, devices, power, network, ports }: SettingPortsInput): SettingPorts {
     return {
         describe: () => ({
             keepAwakeLidRule: power.closedLid.ruleInstalled,
@@ -31,6 +33,12 @@ export function wireSettingPorts({ stats, providers, agents, devices, power, net
             if (!allowed) {
                 devices.browsers.closeAll();
                 devices.devices.closeAll();
+            }
+        },
+        // Turning it off ends the streams already open as well as refusing the next one.
+        localServersChanged: (on) => {
+            if (!on) {
+                ports.streams.closeAll();
             }
         },
         // Chats take up a limited turn on a clock only while this is on.

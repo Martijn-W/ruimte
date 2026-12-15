@@ -86,6 +86,16 @@
         }
       }
     },
+    "%@ does not let your devices open its sites. In Ruimte on %@, go to Settings, Account, pick the machine and turn on Let your devices open sites here." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ laat je apparaten zijn sites niet openen. Ga in Ruimte op %2$@ naar Instellingen, Account, kies de machine en zet Je apparaten sites hier laten openen aan."
+          }
+        }
+      }
+    },
     "%lld changes" : {
       "localizations" : {
         "en" : {
@@ -432,16 +442,6 @@
         }
       }
     },
-    "A person on %@ shares this port with your phone in Ruimte there. Ask, and Ruimte there asks them." : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Iemand op %@ deelt deze poort met je telefoon in Ruimte daar. Vraag het, en Ruimte daar vraagt het die persoon."
-          }
-        }
-      }
-    },
     "A sample notification." : {
       "localizations" : {
         "en" : {
@@ -645,16 +645,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "App"
-          }
-        }
-      }
-    },
-    "Ask %@" : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Vraag het %@"
           }
         }
       }
@@ -1767,16 +1757,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Volgende run"
-          }
-        }
-      }
-    },
-    "Nobody on %@ shared it." : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Niemand op %@ heeft hem gedeeld."
           }
         }
       }
@@ -3350,16 +3330,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Wacht op"
-          }
-        }
-      }
-    },
-    "Waiting for a person on %@ to share it." : {
-      "localizations" : {
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wacht tot iemand op %@ hem deelt."
           }
         }
       }

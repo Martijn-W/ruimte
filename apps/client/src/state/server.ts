@@ -77,6 +77,8 @@ export interface ServerInfo {
     nodeSizes: NodeSizes;
     /* Whether the machine sends its anonymous usage counts; undefined from a machine without the switch. */
     usageStats: boolean | undefined;
+    /* Whether the person's devices open the machine's local servers; undefined from a machine without the switch. */
+    devicesOpenLocalServers: boolean | undefined;
     /* Where browsing starts on the machine, for every client of it; empty means its home folder, and so does a machine that has no such setting. */
     startFolder: string;
     /* Whether the machine resolves `references` on `chat.send`; without it a `#` reaches only chats. */
@@ -119,6 +121,7 @@ const UNKNOWN: ServerInfo = {
     gitBashMissing: false,
     nodeSizes: {},
     usageStats: undefined,
+    devicesOpenLocalServers: undefined,
     startFolder: '',
     viewReferences: false
 };
@@ -161,6 +164,7 @@ interface ServersStore {
             | 'gitBashMissing'
             | 'nodeSizes'
             | 'usageStats'
+            | 'devicesOpenLocalServers'
             | 'startFolder'
             | 'viewReferences'
         >
@@ -196,6 +200,7 @@ interface ServersStore {
                     | 'terminalShell'
                     | 'nodeSizes'
                     | 'usageStats'
+                    | 'devicesOpenLocalServers'
                     | 'startFolder'
                 >
             >

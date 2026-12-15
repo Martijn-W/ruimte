@@ -56,6 +56,13 @@ export const MACHINE_SETTINGS_ROWS: readonly SettingsSearchRow[] = [
         description: 'settings:machine.streaming.description',
         available: hasOpenedMachine
     },
+    {
+        id: 'machines.machine.localServers',
+        section: 'machines',
+        label: 'settings:machine.localServers.label',
+        description: 'settings:machine.localServers.description',
+        available: hasLocalMachine
+    },
     // On the Storage tab of a machine's detail.
     {
         id: 'machines.machine.storage.output',

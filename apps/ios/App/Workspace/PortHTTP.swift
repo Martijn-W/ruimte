@@ -1,6 +1,6 @@
 import Foundation
 
-/// The name a page of a shared port runs under on this phone. WebKit on a device never hands a loopback address to a
+/// The name a page of the machine's local server runs under on this phone. WebKit on a device never hands a loopback address to a
 /// proxy, so the page loads under this name instead, which the proxy carries to the port on the project's machine. The
 /// address bar still says `localhost`.
 enum PortStandIn {

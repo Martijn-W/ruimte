@@ -122,18 +122,14 @@ final class PortProxyParsingTests: XCTestCase {
     }
 }
 
-/// A machine that shares port 5173 of `project-1` and answers its streams as a small dev server would, in memory.
+/// A machine that lets devices open its local servers while `opens` holds, and answers the streams as a small dev
+/// server would, in memory.
 @MainActor private final class FakePortMachine: MachineRequesting, MachineFeatures {
     var sent: [(WireRequest, JSONValue)] = []
     var hosts: [String] = []
     var paths: [String] = []
     var credited: [Int] = []
-    var grants: JSONValue = .array([
-        .object([
-            "id": .string("grant-1"), "projectId": .string("project-1"), "host": .string("127.0.0.1"),
-            "port": .number(5173), "createdAt": .number(1),
-        ])
-    ])
+    var opens = true
     var page = "<html><body>hello</body></html>"
     private var handlers: [WireEvent: [UUID: @MainActor @Sendable (JSONValue) -> Void]] = [:]
     private var incoming: [String: Data] = [:]
@@ -145,7 +141,7 @@ final class PortProxyParsingTests: XCTestCase {
         sent.append((type, payload))
         let stream = payload["streamId"]?.stringValue ?? ""
         switch type {
-        case .portList: return .object(["grants": grants, "asks": .array([])])
+        case .endpointInfo: return .object(["devicesOpenLocalServers": .bool(opens)])
         case .portOpen: return .object(["window": .number(262_144)])
         case .portWrite:
             let data = Data(base64Encoded: payload["data"]?.stringValue ?? "") ?? Data()
@@ -215,12 +211,30 @@ final class PortProxyParsingTests: XCTestCase {
     }
 }
 
+@MainActor final class PortSiteTests: XCTestCase {
+    func testFollowsTheMachineSwitchFromItsInfoAndItsChanges() async throws {
+        let machine = FakePortMachine()
+        machine.opens = false
+        let site = PortSite.of(client: machine, machineID: "machine-switch", projectID: "project-1")
+        for _ in 0..<50 where !site.loaded { try await Task.sleep(for: .milliseconds(10)) }
+
+        XCTAssertFalse(site.opensLocalServers)
+
+        machine.emit(.endpointChanged, .object(["label": .string("Studio")]))
+        XCTAssertFalse(site.opensLocalServers, "A change that does not name the switch leaves it")
+        machine.emit(.endpointChanged, .object(["devicesOpenLocalServers": .bool(true)]))
+        XCTAssertTrue(site.opensLocalServers)
+    }
+}
+
 @MainActor final class PortStreamTests: XCTestCase {
     func testCreditsTheMachineOnlyForWhatThePageTookAndEndsOnALostByte() async throws {
         let machine = FakePortMachine()
         let hub = PortStreamHub(client: machine)
         let reader = Reader()
-        let stream = try await hub.open(grantId: "grant-1", reader: reader)
+        let stream = try await hub.open(port: 5173, reader: reader)
+
+        XCTAssertEqual(machine.sent.first { $0.0 == .portOpen }?.1["port"]?.numberValue, 5173)
 
         machine.send(stream.id, Data(repeating: 1, count: 20_000))
         XCTAssertEqual(reader.bytes, 20_000)
@@ -238,7 +252,7 @@ final class PortProxyParsingTests: XCTestCase {
     func testWritesFollowOneAnotherAtTheirOffsets() async throws {
         let machine = FakePortMachine()
         let hub = PortStreamHub(client: machine)
-        let stream = try await hub.open(grantId: "grant-1", reader: Reader())
+        let stream = try await hub.open(port: 5173, reader: Reader())
 
         stream.write(Data(repeating: 2, count: 40_000))
         for _ in 0..<50 where machine.sent.filter({ $0.0 == .portWrite }).count < 3 {
@@ -274,8 +288,8 @@ final class PortProxyParsingTests: XCTestCase {
             </script></body></html>
             """
         let site = PortSite.of(client: machine, machineID: "machine-test", projectID: "project-1")
-        for _ in 0..<50 where site.grantID(forPort: 5173) == nil { try await Task.sleep(for: .milliseconds(10)) }
-        XCTAssertEqual(site.grantID(forPort: 5173), "grant-1")
+        for _ in 0..<50 where !site.loaded { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertTrue(site.opensLocalServers)
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = try await site.dataStore()

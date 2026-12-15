@@ -1,6 +1,5 @@
 import type { ServerFrame } from '@ruimte/contracts';
 import type { ClientConnection } from '../wire.ts';
-import { PortGrants, portsStore } from './port-grants.ts';
 import type { PortConnect, PortSocket, PortSocketHandlers, PortTimers } from './port-streams.ts';
 
 export class FakeService implements PortSocket {
@@ -145,20 +144,23 @@ export function eventsOf(client: FakeClient, event: string): Array<Record<string
     return client.frames.flatMap((frame) => ('event' in frame && frame.event === event ? [frame.payload as Record<string, unknown>] : []));
 }
 
-export function testGrants(denied: number[] = [4210]): { grants: PortGrants; changes: () => number } {
-    let changes = 0;
-    let counter = 0;
-    const grants = new PortGrants({
-        store: portsStore(undefined),
-        deniedPorts: () => denied,
-        random: () => `grant-${++counter}`,
-        now: () => 1000,
-        changed: () => {
-            changes += 1;
-        }
-    });
+/* The machine's switch and Ruimte's own ports as a test sets them; the switch starts on. */
+export interface TestAccess {
+    on: boolean;
+    readonly denied: number[];
+    allowed(): boolean;
+    deniedPorts(): readonly number[];
+}
 
-    return { grants, changes: () => changes };
+export function testAccess(denied: number[] = [4210]): TestAccess {
+    const access: TestAccess = {
+        on: true,
+        denied,
+        allowed: () => access.on,
+        deniedPorts: () => access.denied
+    };
+
+    return access;
 }
 
 export function base64Of(text: string): string {

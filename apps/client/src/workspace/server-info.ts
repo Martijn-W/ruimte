@@ -75,6 +75,7 @@ export function adoptEndpointInfo(endpointId: string, info: FromMachine<Endpoint
         gitBashMissing: info.gitBashMissing === true,
         nodeSizes: knownNodeSizes(info.nodeSizes),
         usageStats: info.usageStats,
+        devicesOpenLocalServers: info.devicesOpenLocalServers,
         startFolder: info.startFolder ?? '',
         viewReferences: info.viewReferences === true
     });

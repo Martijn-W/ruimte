@@ -132,6 +132,7 @@ describe('readOrCreateEndpointIdentity', () => {
                     reachOpenProjects: false,
                     steerMessages: false,
                     streamingAllowed: true,
+                    devicesOpenLocalServers: true,
                     resumeAtReset: false,
                     visualReplies: true,
                     promptSuggestions: false,

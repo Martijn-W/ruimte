@@ -12,6 +12,7 @@ export const NO_SETTING_PORTS: SettingPorts = {
     }),
     keepAwakeChanged: () => undefined,
     streamingChanged: () => undefined,
+    localServersChanged: () => undefined,
     resumeChanged: () => undefined,
     usageStatsChanged: async () => undefined,
     brokerChanged: async () => undefined,

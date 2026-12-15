@@ -3,21 +3,6 @@ import SwiftUI
 import UIKit
 import WebKit
 
-/// Why a loopback address of the project's machine does not show yet: nobody there shared its port with this phone,
-/// or this phone asked and waits for a person there.
-enum PortWait: Equatable {
-    case notShared(port: Int)
-    case asked(port: Int)
-    case declined(port: Int)
-    case failed(port: Int, message: String)
-
-    var port: Int {
-        switch self {
-        case .notShared(let port), .asked(let port), .declined(let port), .failed(let port, _): port
-        }
-    }
-}
-
 @MainActor @Observable
 private final class BrowserState {
     var address: String
@@ -26,9 +11,10 @@ private final class BrowserState {
     var forward = false
     var problem: String?
     var webView: WKWebView?
-    /// The store of a shared port's pages while the view shows one; nil for the phone's own pages.
+    /// The store of a local server's pages while the view shows one; nil for the phone's own pages.
     var portStore: WKWebsiteDataStore?
-    var wait: PortWait?
+    /// The port of the machine that does not show because the machine does not let devices open its local servers.
+    var closedPort: Int?
     /// How many refusals of the proxy the page on screen had seen when it started, so only its own ones show.
     var refusalMark = 0
     @ObservationIgnored let site: () -> PortSite?
@@ -52,15 +38,15 @@ private final class BrowserState {
         open(url)
     }
 
-    /// Opens an address, in the view for its kind: the phone's own pages, or a port the project's machine shared.
+    /// Opens an address, in the view for its kind: the phone's own pages, or a local server of the project's machine.
     func open(_ url: URL) {
         problem = nil
         let target = PortStandIn.shown(url)
         guard BrowserLoopback.isLoopback(target) else {
-            wait = nil
+            closedPort = nil
             return show(target, portStore: nil)
         }
-        // The web view runs on this phone, so a loopback address goes to the machine only through a port it shared.
+        // The web view runs on this phone, so a loopback address goes to the machine, only while the machine allows it.
         guard let site = site() else {
             problem = BrowserLoopback.refusal(for: target)
             return
@@ -70,12 +56,12 @@ private final class BrowserState {
             return
         }
         address = target.absoluteString
-        guard site.grantID(forPort: port) != nil else {
+        guard site.opensLocalServers else {
             waitingFor = target
-            wait = site.asked.contains(port) ? .asked(port: port) : .notShared(port: port)
+            closedPort = port
             return
         }
-        wait = nil
+        closedPort = nil
         if let portStore {
             return show(standIn, portStore: portStore)
         }
@@ -88,41 +74,21 @@ private final class BrowserState {
         }
     }
 
-    /// The grants or asks of the machine changed: an address that waited opens once its port is shared.
-    func sharesChanged() {
+    /// The machine's switch moved: an address that waited opens once it is on, and the page on screen says so once it
+    /// is off instead of failing its requests.
+    func switchChanged() {
         guard let site = site() else { return }
-        // A person on the machine stopped sharing the port on screen: the page says so instead of failing its requests.
-        if wait == nil, inPortMode, site.loaded, let shown = URL(string: address),
-            let port = PortStandIn.port(of: shown),
-            BrowserLoopback.isLoopback(shown), site.grantID(forPort: port) == nil
+        if closedPort == nil, inPortMode, site.loaded, !site.opensLocalServers, let shown = URL(string: address),
+            let port = PortStandIn.port(of: shown), BrowserLoopback.isLoopback(shown)
         {
             waitingFor = shown
-            wait = .notShared(port: port)
+            closedPort = port
             return
         }
-        guard let wait, let waitingFor else { return }
-        if site.grantID(forPort: wait.port) != nil {
-            self.wait = nil
-            self.waitingFor = nil
-            return open(waitingFor)
-        }
-        if case .asked = wait, site.loaded, !site.asked.contains(wait.port) {
-            self.wait = .declined(port: wait.port)
-        }
-    }
-
-    func ask() {
-        guard let wait, let site = site() else { return }
-        let port = wait.port
-        self.wait = .asked(port: port)
-        Task {
-            do {
-                try await site.ask(port: port)
-                sharesChanged()
-            } catch {
-                self.wait = .failed(port: port, message: error.localizedDescription)
-            }
-        }
+        guard closedPort != nil, site.opensLocalServers, let waitingFor else { return }
+        closedPort = nil
+        self.waitingFor = nil
+        open(waitingFor)
     }
 
     private func show(_ url: URL, portStore: WKWebsiteDataStore?) {
@@ -163,7 +129,7 @@ private final class BrowserState {
 
 /// A page in the browser of a view, with its address under the title, the way back and forward, reloading and
 /// sharing in the bar at the bottom, and a new address from the menu. A loopback address belongs to the project's
-/// machine and opens through the machine connection once a person there shared its port.
+/// machine and opens through the machine connection while the machine lets the person's devices open its local servers.
 struct BrowserPage: View {
     @State private var state: BrowserState
     @State private var editing = false
@@ -196,8 +162,8 @@ struct BrowserPage: View {
                 .id(state.inPortMode)
         }
         .overlay {
-            if let wait = state.wait {
-                PortWaitCard(wait: wait, machineName: machineName, ask: state.ask)
+            if let port = state.closedPort {
+                LocalServersOffCard(port: port, machineName: machineName)
             }
         }
         .overlay(alignment: .bottom) {
@@ -208,8 +174,7 @@ struct BrowserPage: View {
                     .padding(.horizontal, 16).padding(.bottom, 8)
             }
         }
-        .onChange(of: state.site()?.grants) { state.sharesChanged() }
-        .onChange(of: state.site()?.asked) { state.sharesChanged() }
+        .onChange(of: state.site()?.opensLocalServers) { state.switchChanged() }
         .pageBottomBar {
             Button {
                 state.webView?.goBack()
@@ -278,56 +243,26 @@ struct BrowserPage: View {
     }
 }
 
-/// A port of the project's machine nobody shared with this phone yet: what it is, and the way to ask for it.
-private struct PortWaitCard: View {
-    let wait: PortWait
+/// A port of a machine that does not let devices open its local servers: what it is, and where to turn that on.
+private struct LocalServersOffCard: View {
+    let port: Int
     let machineName: String?
-    let ask: () -> Void
 
     private var machine: String { machineName ?? String(localized: "the project's machine") }
 
     var body: some View {
         ContentUnavailableView {
             Label {
-                Text("localhost:\(String(wait.port)) is on \(machine)")
+                Text("localhost:\(String(port)) is on \(machine)")
             } icon: {
-                Image(lucide: wait.isAsked ? "hourglass" : "smartphone", size: 48)
+                Image(lucide: "smartphone", size: 48)
             }
         } description: {
-            Text(description)
-        } actions: {
-            switch wait {
-            case .asked:
-                ProgressView()
-            case .notShared, .declined, .failed:
-                Button(String(localized: "Ask \(machine)"), action: ask)
-                    .buttonStyle(.glassProminent)
-            }
+            Text(
+                "\(machine) does not let your devices open its sites. In Ruimte on \(machine), go to Settings, Account, pick the machine and turn on Let your devices open sites here."
+            )
         }
         .background(MobileStyle.surface)
-    }
-
-    private var description: String {
-        switch wait {
-        case .notShared:
-            String(
-                localized:
-                    "A person on \(machine) shares this port with your phone in Ruimte there. Ask, and Ruimte there asks them."
-            )
-        case .asked:
-            String(localized: "Waiting for a person on \(machine) to share it.")
-        case .declined:
-            String(localized: "Nobody on \(machine) shared it.")
-        case .failed(_, let message):
-            message
-        }
-    }
-}
-
-extension PortWait {
-    fileprivate var isAsked: Bool {
-        if case .asked = self { return true }
-        return false
     }
 }
 
@@ -338,7 +273,7 @@ private struct BrowserContent: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         if let portStore = state.portStore {
-            // A shared port's pages run in a store of their own, whose every connection goes to the proxy.
+            // A local server's pages run in a store of their own, whose every connection goes to the proxy.
             configuration.websiteDataStore = portStore
             configuration.userContentController.addUserScript(
                 WKUserScript(source: PortStandIn.pageScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
@@ -387,12 +322,11 @@ private struct BrowserContent: UIViewRepresentable {
             if url.scheme?.lowercased() == "about" { return .allow }
             let onMachine = BrowserLoopback.isLoopback(url) || PortStandIn.isStandIn(url)
             if state.inPortMode {
-                if PortStandIn.isStandIn(url), let port = PortStandIn.port(of: url),
-                    state.site()?.grantID(forPort: port) != nil
+                if PortStandIn.isStandIn(url), PortStandIn.port(of: url) != nil, state.site()?.opensLocalServers == true
                 {
                     return .allow
                 }
-                // Another port asks the machine first; another site opens as an ordinary page of the phone.
+                // A port while the machine says no shows why; another site opens as an ordinary page of the phone.
                 if mainFrame { state.open(url) }
                 return mainFrame || onMachine ? .cancel : .allow
             }

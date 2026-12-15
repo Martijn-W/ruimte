@@ -5,14 +5,14 @@ import RuimtePulsar
 import RuimteTransport
 import WebKit
 
-/// The dev ports of one project on one machine that a person there shared with this phone, and the browser store that
-/// reaches them. The pages of a shared port get a data store of their own, kept in memory for the app's life, so two
-/// machines' `localhost:3000` never share cookies, storage or cache, and none of it touches the phone's own pages.
+/// The local servers of one machine as a project there opens them on this phone, and the browser store that reaches
+/// them. The pages of a local server get a data store of their own per project, kept in memory for the app's life, so
+/// two machines' `localhost:3000` never share cookies, storage or cache, and none of it touches the phone's own pages.
 @MainActor @Observable final class PortSite: PortProxyHost {
     /// Whether the machine answers the port streams; an older one keeps refusing every loopback address.
     static func available(on client: any MachineRequesting) -> Bool {
         guard let features = client as? MachineFeatures else { return false }
-        return features.answers(.portOpen) && features.answers(.portAsk)
+        return features.answers(.portOpen)
     }
 
     private static var sites: [String: PortSite] = [:]
@@ -29,11 +29,10 @@ import WebKit
 
     let client: any MachineRequesting
     let projectID: String
-    /// The shared ports of this project, each with its grant.
-    private(set) var grants: [Int: String] = [:]
-    /// The ports of this project somebody asked for and nobody answered yet.
-    private(set) var asked: Set<Int> = []
-    /// What the proxy refused, newest last: another site, or a port nobody shared.
+    /// The machine's switch that lets a person's devices open its local servers. A machine that answers the streams
+    /// starts with it on, so it reads as on until the machine says otherwise.
+    private(set) var opensLocalServers = true
+    /// What the proxy refused, newest last: another site, or a port while the switch is off.
     private(set) var refusals: [String] = []
     private(set) var loaded = false
     @ObservationIgnored private var proxy: PortProxy?
@@ -45,7 +44,7 @@ import WebKit
         self.client = client
         self.projectID = projectID
         stops = [
-            client.subscribe(.portChanged) { [weak self] _ in self?.refresh() },
+            client.subscribe(.endpointChanged) { [weak self] value in self?.apply(value) },
             // The link comes back after the app was away, and iOS may have taken the listener down meanwhile.
             client.observeConnection { [weak self] connected in
                 guard connected, let self else { return }
@@ -63,47 +62,26 @@ import WebKit
         return made
     }
 
-    func grantID(forPort port: Int) -> String? { grants[port] }
-
     func refused(_ address: String) {
         refusals = Array((refusals + [address]).suffix(64))
     }
 
     func refresh() {
         Task { [weak self] in
-            guard let self, let answer = try? await self.client.request(.portList, payload: .object([:])) else {
+            guard let self, let answer = try? await self.client.request(.endpointInfo, payload: .object([:])) else {
                 return
             }
             self.apply(answer)
         }
     }
 
-    func apply(_ answer: JSONValue) {
-        var grants: [Int: String] = [:]
-        for grant in answer["grants"]?.arrayValue ?? [] where grant["projectId"]?.stringValue == projectID {
-            if let port = grant["port"]?.numberValue, let id = grant["id"]?.stringValue { grants[Int(port)] = id }
-        }
-        var asked: Set<Int> = []
-        for ask in answer["asks"]?.arrayValue ?? [] where ask["projectId"]?.stringValue == projectID {
-            if let port = ask["port"]?.numberValue { asked.insert(Int(port)) }
-        }
-        self.grants = grants
-        self.asked = asked
+    /// Takes the switch from `endpoint.info` or `endpoint.changed`; a message without it leaves it as it stands.
+    func apply(_ settings: JSONValue) {
+        if let on = settings["devicesOpenLocalServers"]?.boolValue { opensLocalServers = on }
         loaded = true
     }
 
-    /// Asks a person on the machine to share the port; the answer comes as `port.changed`.
-    func ask(port: Int) async throws {
-        let answer = try await client.request(
-            .portAsk, payload: .object(["projectId": .string(projectID), "port": .number(Double(port))]))
-        if let grant = answer["grant"], let id = grant["id"]?.stringValue {
-            grants[port] = id
-        } else {
-            asked.insert(port)
-        }
-    }
-
-    /// The data store of this project's shared ports, with every connection sent to the proxy.
+    /// The data store of this project's local server pages, with every connection sent to the proxy.
     func dataStore() async throws -> WKWebsiteDataStore {
         let proxy = self.proxy ?? PortProxy(host: self)
         self.proxy = proxy

@@ -12,7 +12,6 @@ import {
 } from '@ruimte/contracts';
 import { errorText } from '../error-text.ts';
 import { sendEvent, type ClientConnection } from '../wire.ts';
-import type { PortGrants } from './port-grants.ts';
 
 export interface PortSocketHandlers {
     data(bytes: Uint8Array): void;
@@ -38,7 +37,10 @@ export interface PortTimers {
 }
 
 interface PortStreamsOptions {
-    grants: PortGrants;
+    /* The machine's `devicesOpenLocalServers` switch, read at every open. */
+    allowed(): boolean;
+    /* The ports Ruimte listens on, which no stream reaches; read at every open, since they can change. */
+    deniedPorts(): readonly number[];
     connect: PortConnect;
     timers: PortTimers;
 }
@@ -57,12 +59,20 @@ const RECHECK_MS = 20;
 
 class PortStreamError extends CodedError {}
 
+/* Why no stream may reach this port, or null: the ports Ruimte listens on stay Ruimte's. */
+export function deniedPortReason(port: number, denied: readonly number[]): string | null {
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        return `${port} is no port`;
+    }
+
+    return denied.includes(port) ? `Port ${port} belongs to Ruimte itself and never opens on another device` : null;
+}
+
 type Closing = Pick<PortEndEvent, 'reason' | 'message'>;
 
 interface Stream {
     readonly id: string;
     readonly client: ClientConnection;
-    readonly grantId: string;
     socket: PortSocket | null;
     ended: boolean;
     /* Bytes the client sent, and bytes of them the service took. */
@@ -93,8 +103,8 @@ function encodedBytes(length: number): number {
 }
 
 /*
- * The streams of shared ports, one connection to a granted loopback endpoint each. A stream belongs to the client
- * that opened it and to nobody else; the service never reads a destination from a client. Bytes toward a client
+ * The streams to the machine's local servers, one connection to a literal loopback endpoint each. A stream belongs
+ * to the client that opened it and to nobody else, and never reaches a port Ruimte listens on. Bytes toward a client
  * go as `port.data` events only within the credit it granted, within a budget of the channel, and wait in a
  * small queue otherwise while the service is paused. Bytes toward the service are acknowledged once written.
  */
@@ -104,27 +114,25 @@ export class PortStreams {
 
     constructor(options: PortStreamsOptions) {
         this.options = options;
-        options.grants.onRevoked((grant) => {
-            for (const stream of this.all()) {
-                if (stream.grantId === grant.id) {
-                    this.finish(stream, { reason: 'revoked', message: 'Sharing this port was stopped' }, true);
-                }
-            }
-        });
     }
 
     count(): number {
         return this.all().length;
     }
 
-    async open(client: ClientConnection, streamId: string, grantId: string): Promise<{ window: number }> {
-        const grant = this.options.grants.find(grantId);
+    /* The switch went off: every stream ends and tells its client why. */
+    closeAll(): void {
+        for (const stream of this.all()) {
+            this.finish(stream, { reason: 'revoked', message: 'This machine no longer lets your devices open its local servers' }, true);
+        }
+    }
 
-        if (grant === undefined) {
-            throw new PortStreamError('unknown-grant', 'That port is not shared');
+    async open(client: ClientConnection, streamId: string, port: number, host: PortHost): Promise<{ window: number }> {
+        if (!this.options.allowed()) {
+            throw new PortStreamError('local-servers-off', 'This machine does not let your devices open its local servers');
         }
 
-        const denied = this.options.grants.deniedReason(grant);
+        const denied = deniedPortReason(port, this.options.deniedPorts());
 
         if (denied !== null) {
             throw new PortStreamError('port-denied', denied);
@@ -137,14 +145,13 @@ export class PortStreams {
         }
 
         if (entry.streams.size >= PORT_CLIENT_STREAMS || this.count() >= PORT_MACHINE_STREAMS) {
-            throw new PortStreamError('port-busy', 'Too many connections to shared ports are open. Wait for one to finish');
+            throw new PortStreamError('port-busy', 'Too many connections to local servers are open. Wait for one to finish');
         }
 
         let leave: () => void = () => undefined;
         const stream: Stream = {
             id: streamId,
             client,
-            grantId,
             socket: null,
             ended: false,
             received: 0,
@@ -168,16 +175,13 @@ export class PortStreams {
         let socket: PortSocket;
 
         try {
-            socket = await this.options.connect(grant.host, grant.port, {
+            socket = await this.options.connect(host, port, {
                 data: (bytes) => this.arrived(stream, bytes),
                 ended: (error) => this.serviceEnded(stream, error)
             });
         } catch (e) {
             this.drop(stream);
-            throw new PortStreamError(
-                'port-unreachable',
-                `Nothing answers on ${grant.host === '::1' ? '[::1]' : grant.host} port ${grant.port}: ${errorText(e)}`
-            );
+            throw new PortStreamError('port-unreachable', `Nothing answers on ${host === '::1' ? '[::1]' : host} port ${port}: ${errorText(e)}`);
         }
 
         if (stream.ended) {
@@ -211,7 +215,7 @@ export class PortStreams {
 
         if (this.inboundOutstanding(client) + bytes.byteLength > PORT_CLIENT_BYTES) {
             this.finish(stream, { reason: 'overload', message: 'This client has too many bytes waiting' }, true);
-            throw new PortStreamError('port-busy', 'Too many bytes wait to reach shared ports');
+            throw new PortStreamError('port-busy', 'Too many bytes wait to reach local servers');
         }
 
         const socket = stream.socket;
@@ -483,7 +487,7 @@ export class PortStreams {
         try {
             stream.socket?.close();
         } catch (e) {
-            console.warn('A shared port socket would not close:', errorText(e));
+            console.warn('A local server socket would not close:', errorText(e));
         }
 
         if (tell && closing !== null && stream.client.closed !== true) {

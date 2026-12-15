@@ -1,58 +1,23 @@
 import { CodedError } from '@adecore/agents';
 import { PORT_CHUNK_BYTES } from '@ruimte/contracts';
-import type { Area, EventSource } from '../area.ts';
-import type { PortGrants } from '../ports/port-grants.ts';
+import type { Area } from '../area.ts';
 import type { PortStreams } from '../ports/port-streams.ts';
-import type { ClientAccess } from '../wire.ts';
 
 interface PortsDeps {
-    grants: PortGrants;
     streams: PortStreams;
-    changes: EventSource;
-    /* The name a person gave the device behind a client, for the ask they read on the machine. */
-    deviceOf(access: ClientAccess | undefined): Promise<string | undefined>;
 }
 
 /*
- * Shared development ports. Any client of the account reads the grants, asks a person on the machine for a port
- * and opens streams to a grant; only the local secret shares, revokes or declines. None of these is on a peer's
- * list, so another machine gets nothing here. The streams a client opened end with its channel.
+ * The machine's local servers, for the person's own devices. Any client of the account opens streams while the
+ * machine's `devicesOpenLocalServers` switch is on. None of these is on a peer's list, so another machine gets
+ * nothing here. The streams a client opened end with its channel.
  */
-export function portsArea({ grants, streams, changes, deviceOf }: PortsDeps): Area {
+export function portsArea({ streams }: PortsDeps): Area {
     return {
         name: 'port',
-        sources: [changes],
         holders: [{ detachAll: (clientId) => streams.channelClosed(clientId) }],
         handlers: (dispatcher) => {
-            dispatcher.register('port.list', () => ({ grants: grants.list(), asks: grants.pendingAsks() }));
-            dispatcher.register('port.share', ({ projectId, port, host }) => ({ grant: grants.share(projectId, port, host ?? '127.0.0.1') }), {
-                owner: true
-            });
-            dispatcher.register(
-                'port.revoke',
-                ({ id }) => {
-                    if (!grants.revoke(id)) {
-                        throw new CodedError('unknown-grant', 'That port is not shared');
-                    }
-
-                    return {};
-                },
-                { owner: true }
-            );
-            dispatcher.register('port.ask', async ({ projectId, port }, client) => grants.ask(projectId, port, await deviceOf(client.access)));
-            dispatcher.register(
-                'port.decline',
-                ({ id }) => {
-                    if (!grants.decline(id)) {
-                        throw new CodedError('unknown-ask', 'Nobody waits for that port any more');
-                    }
-
-                    return {};
-                },
-                { owner: true }
-            );
-
-            dispatcher.register('port.open', ({ streamId, grantId }, client) => streams.open(client, streamId, grantId));
+            dispatcher.register('port.open', ({ streamId, port, host }, client) => streams.open(client, streamId, port, host ?? '127.0.0.1'));
             dispatcher.register('port.write', ({ streamId, offset, data }, client) => {
                 const bytes = new Uint8Array(Buffer.from(data, 'base64'));
 

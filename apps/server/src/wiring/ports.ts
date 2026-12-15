@@ -1,30 +1,16 @@
-import { randomBytes } from 'node:crypto';
 import type { Clock } from '@adecore/agents/coordination';
-import { ClientSinks } from '../client-sinks.ts';
-import type { ServerConfig } from '../config.ts';
 import { connectLoopback } from '../ports/port-connect.ts';
-import { PortGrants, portsStore } from '../ports/port-grants.ts';
 import { PortStreams } from '../ports/port-streams.ts';
 
-/* The development ports a person shared with their phone, the asks for one, and the streams through them. */
+/* The streams through which the person's own devices open this machine's local servers. */
 export interface PortsBundle {
-    grants: PortGrants;
     streams: PortStreams;
-    /* What every client hears: the list of shared or asked ports moved. */
-    sinks: ClientSinks;
 }
 
-export function wirePorts(config: ServerConfig, clock: Clock, deniedPorts: () => readonly number[]): PortsBundle {
-    const sinks = new ClientSinks();
-    const grants = new PortGrants({
-        store: portsStore(config.home),
-        deniedPorts,
-        random: (bytes) => randomBytes(bytes).toString('base64url'),
-        now: () => clock.now(),
-        changed: () => sinks.emit({ event: 'port.changed', payload: {} })
-    });
+export function wirePorts(clock: Clock, allowed: () => boolean, deniedPorts: () => readonly number[]): PortsBundle {
     const streams = new PortStreams({
-        grants,
+        allowed,
+        deniedPorts,
         connect: connectLoopback,
         timers: {
             after: (ms, fire) => {
@@ -35,5 +21,5 @@ export function wirePorts(config: ServerConfig, clock: Clock, deniedPorts: () =>
         }
     });
 
-    return { grants, streams, sinks };
+    return { streams };
 }

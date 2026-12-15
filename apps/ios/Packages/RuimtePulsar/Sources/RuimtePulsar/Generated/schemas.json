@@ -42026,6 +42026,9 @@
       "streamingAllowed": {
         "type": "boolean"
       },
+      "devicesOpenLocalServers": {
+        "type": "boolean"
+      },
       "resumeAtReset": {
         "type": "boolean"
       },
@@ -42651,6 +42654,9 @@
         "type": "boolean"
       },
       "streamingAllowed": {
+        "type": "boolean"
+      },
+      "devicesOpenLocalServers": {
         "type": "boolean"
       },
       "resumeAtReset": {
@@ -43646,6 +43652,9 @@
       "streamingAllowed": {
         "type": "boolean"
       },
+      "devicesOpenLocalServers": {
+        "type": "boolean"
+      },
       "resumeAtReset": {
         "type": "boolean"
       },
@@ -44011,6 +44020,9 @@
         "type": "boolean"
       },
       "streamingAllowed": {
+        "type": "boolean"
+      },
+      "devicesOpenLocalServers": {
         "type": "boolean"
       },
       "resumeAtReset": {
@@ -44659,6 +44671,9 @@
       "streamingAllowed": {
         "type": "boolean"
       },
+      "devicesOpenLocalServers": {
+        "type": "boolean"
+      },
       "resumeAtReset": {
         "type": "boolean"
       },
@@ -45265,6 +45280,9 @@
       "streamingAllowed": {
         "type": "boolean"
       },
+      "devicesOpenLocalServers": {
+        "type": "boolean"
+      },
       "resumeAtReset": {
         "type": "boolean"
       },
@@ -45646,6 +45664,9 @@
       "streamingAllowed": {
         "type": "boolean"
       },
+      "devicesOpenLocalServers": {
+        "type": "boolean"
+      },
       "resumeAtReset": {
         "type": "boolean"
       },
@@ -46007,6 +46028,9 @@
         "type": "boolean"
       },
       "streamingAllowed": {
+        "type": "boolean"
+      },
+      "devicesOpenLocalServers": {
         "type": "boolean"
       },
       "resumeAtReset": {
@@ -57449,106 +57473,6 @@
       }
     }
   },
-  "request.port.ask.payload": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 256
-      },
-      "port": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 65535
-      }
-    },
-    "required": [
-      "projectId",
-      "port"
-    ]
-  },
-  "request.port.ask.result": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "grant": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "projectId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "host": {
-            "type": "string",
-            "x-open-enum": [
-              "127.0.0.1",
-              "::1"
-            ]
-          },
-          "port": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535
-          },
-          "createdAt": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "id",
-          "projectId",
-          "host",
-          "port",
-          "createdAt"
-        ]
-      },
-      "ask": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "projectId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "port": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535
-          },
-          "from": {
-            "type": "string",
-            "maxLength": 200
-          },
-          "askedAt": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "id",
-          "projectId",
-          "port",
-          "askedAt"
-        ]
-      }
-    }
-  },
   "request.port.close.payload": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -57597,121 +57521,6 @@
     "type": "object",
     "properties": {}
   },
-  "request.port.decline.payload": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 64
-      }
-    },
-    "required": [
-      "id"
-    ]
-  },
-  "request.port.decline.result": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {}
-  },
-  "request.port.list.payload": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {}
-  },
-  "request.port.list.result": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "grants": {
-        "maxItems": 256,
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "projectId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            },
-            "host": {
-              "type": "string",
-              "x-open-enum": [
-                "127.0.0.1",
-                "::1"
-              ]
-            },
-            "port": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 65535
-            },
-            "createdAt": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            }
-          },
-          "required": [
-            "id",
-            "projectId",
-            "host",
-            "port",
-            "createdAt"
-          ]
-        }
-      },
-      "asks": {
-        "maxItems": 16,
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            },
-            "projectId": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 256
-            },
-            "port": {
-              "type": "integer",
-              "minimum": 1,
-              "maximum": 65535
-            },
-            "from": {
-              "type": "string",
-              "maxLength": 200
-            },
-            "askedAt": {
-              "type": "integer",
-              "minimum": 0,
-              "maximum": 9007199254740991
-            }
-          },
-          "required": [
-            "id",
-            "projectId",
-            "port",
-            "askedAt"
-          ]
-        }
-      }
-    },
-    "required": [
-      "grants"
-    ]
-  },
   "request.port.open.payload": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -57721,15 +57530,22 @@
         "minLength": 8,
         "maxLength": 64
       },
-      "grantId": {
+      "port": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 65535
+      },
+      "host": {
         "type": "string",
-        "minLength": 1,
-        "maxLength": 64
+        "enum": [
+          "127.0.0.1",
+          "::1"
+        ]
       }
     },
     "required": [
       "streamId",
-      "grantId"
+      "port"
     ]
   },
   "request.port.open.result": {
@@ -57744,100 +57560,6 @@
     },
     "required": [
       "window"
-    ]
-  },
-  "request.port.revoke.payload": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 64
-      }
-    },
-    "required": [
-      "id"
-    ]
-  },
-  "request.port.revoke.result": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {}
-  },
-  "request.port.share.payload": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 256
-      },
-      "port": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 65535
-      },
-      "host": {
-        "type": "string",
-        "x-open-enum": [
-          "127.0.0.1",
-          "::1"
-        ]
-      }
-    },
-    "required": [
-      "projectId",
-      "port"
-    ]
-  },
-  "request.port.share.result": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {
-      "grant": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 64
-          },
-          "projectId": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 256
-          },
-          "host": {
-            "type": "string",
-            "x-open-enum": [
-              "127.0.0.1",
-              "::1"
-            ]
-          },
-          "port": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 65535
-          },
-          "createdAt": {
-            "type": "integer",
-            "minimum": 0,
-            "maximum": 9007199254740991
-          }
-        },
-        "required": [
-          "id",
-          "projectId",
-          "host",
-          "port",
-          "createdAt"
-        ]
-      }
-    },
-    "required": [
-      "grant"
     ]
   },
   "request.port.write.payload": {
@@ -95186,6 +94908,9 @@
       "streamingAllowed": {
         "type": "boolean"
       },
+      "devicesOpenLocalServers": {
+        "type": "boolean"
+      },
       "resumeAtReset": {
         "type": "boolean"
       },
@@ -97015,11 +96740,6 @@
       "chatId",
       "planId"
     ]
-  },
-  "event.port.changed": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "properties": {}
   },
   "event.port.data": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",

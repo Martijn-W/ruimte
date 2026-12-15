@@ -3,7 +3,7 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { PORT_CHUNK_BYTES, PORT_WINDOW_BYTES } from '@ruimte/contracts';
 import { connectLoopback } from './port-connect.ts';
 import { PortStreams } from './port-streams.ts';
-import { fakeClient, FakeTimers, testGrants } from './port-test-helpers.ts';
+import { fakeClient, FakeTimers, testAccess } from './port-test-helpers.ts';
 
 /* Real sockets on loopback: a service on each address family and a stream through the real connector. */
 const servers: Server[] = [];
@@ -22,10 +22,10 @@ async function listen(host: '127.0.0.1' | '::1', onSocket: (socket: Socket) => v
     return (server.address() as { port: number }).port;
 }
 
-function streamsFor(): { streams: PortStreams; grants: ReturnType<typeof testGrants>['grants'] } {
-    const { grants } = testGrants([]);
+function streamsFor(): PortStreams {
+    const access = testAccess([]);
 
-    return { grants, streams: new PortStreams({ grants, connect: connectLoopback, timers: new FakeTimers() }) };
+    return new PortStreams({ allowed: access.allowed, deniedPorts: access.deniedPorts, connect: connectLoopback, timers: new FakeTimers() });
 }
 
 async function until(done: () => boolean): Promise<void> {
@@ -39,11 +39,10 @@ describe('a stream through the real connector', () => {
         const port = await listen('127.0.0.1', (socket) => {
             socket.once('data', (data) => socket.end(`echo:${data.toString()}`));
         });
-        const { streams, grants } = streamsFor();
+        const streams = streamsFor();
         const client = fakeClient('client-1');
-        const grant = grants.share('project-1', port, '127.0.0.1');
 
-        await streams.open(client, 'stream-01', grant.id);
+        await streams.open(client, 'stream-01', port, '127.0.0.1');
 
         expect(await streams.write(client, 'stream-01', 0, Buffer.from('hello'))).toEqual({ flushed: 5 });
 
@@ -59,15 +58,13 @@ describe('a stream through the real connector', () => {
         expect(client.frames.at(-1)).toMatchObject({ event: 'port.end', payload: { reason: 'eof', offset: 10 } });
     });
 
-    test('reaches a service that listens on ::1 only, and only when the grant names ::1', async () => {
+    test('reaches a service that listens on ::1 only, and only when the stream names ::1', async () => {
         const port = await listen('::1', (socket) => socket.end('v6'));
-        const { streams, grants } = streamsFor();
+        const streams = streamsFor();
         const client = fakeClient('client-1');
-        const wrong = grants.share('project-1', port, '127.0.0.1');
-        const right = grants.share('project-1', port, '::1');
 
-        await expect(streams.open(client, 'stream-01', wrong.id)).rejects.toMatchObject({ code: 'port-unreachable' });
-        await streams.open(client, 'stream-02', right.id);
+        await expect(streams.open(client, 'stream-01', port, '127.0.0.1')).rejects.toMatchObject({ code: 'port-unreachable' });
+        await streams.open(client, 'stream-02', port, '::1');
         await until(() => client.frames.some((frame) => 'event' in frame && frame.event === 'port.end'));
 
         expect(client.frames.some((frame) => 'event' in frame && frame.event === 'port.data')).toBe(true);
@@ -79,10 +76,9 @@ describe('a stream through the real connector', () => {
         servers.splice(0).forEach((server) => server.close());
         await new Promise((resolve) => setTimeout(resolve, 20));
 
-        const { streams, grants } = streamsFor();
-        const grant = grants.share('project-1', port, '127.0.0.1');
+        const streams = streamsFor();
 
-        await expect(streams.open(fakeClient('client-1'), 'stream-01', grant.id)).rejects.toMatchObject({ code: 'port-unreachable' });
+        await expect(streams.open(fakeClient('client-1'), 'stream-01', port, '127.0.0.1')).rejects.toMatchObject({ code: 'port-unreachable' });
     });
 
     test('keeps a service that floods a slow client within the window, and loses no byte', async () => {
@@ -106,11 +102,10 @@ describe('a stream through the real connector', () => {
 
             push();
         });
-        const { streams, grants } = streamsFor();
+        const streams = streamsFor();
         const client = fakeClient('client-1');
-        const grant = grants.share('project-1', port, '127.0.0.1');
 
-        await streams.open(client, 'stream-01', grant.id);
+        await streams.open(client, 'stream-01', port, '127.0.0.1');
 
         let received = 0;
         let peak = 0;

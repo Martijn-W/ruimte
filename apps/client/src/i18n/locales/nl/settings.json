@@ -1832,6 +1832,11 @@
             "description": "Laat deze machine browserpagina's en schermen van apparaten tonen in apps die dat zelf niet kunnen.",
             "toggle": "Streamen van browser en apparaten toestaan vanaf {{machine}}"
         },
+        "localServers": {
+            "label": "Je apparaten sites hier laten openen",
+            "description": "Je telefoon opent een site die op deze machine draait, zoals een die je aan het bouwen bent.",
+            "toggle": "Je apparaten sites op {{machine}} laten openen"
+        },
         "usageStats": {
             "label": "Anonieme statistieken delen",
             "description": "Stuurt dagtotalen van functiegebruik, zonder namen, paden of iets dat jou herkenbaar maakt. <privacy>Wat er verstuurd wordt</privacy>",

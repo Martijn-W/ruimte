@@ -33,6 +33,7 @@ export function startEndpointWatch(): () => void {
                     ...(payload.agentIntegrations === undefined ? {} : { agentIntegrations: payload.agentIntegrations }),
                     ...(payload.nodeSizes === undefined ? {} : { nodeSizes: knownNodeSizes(payload.nodeSizes) }),
                     ...(payload.usageStats === undefined ? {} : { usageStats: payload.usageStats }),
+                    ...(payload.devicesOpenLocalServers === undefined ? {} : { devicesOpenLocalServers: payload.devicesOpenLocalServers }),
                     ...(payload.startFolder === undefined ? {} : { startFolder: payload.startFolder })
                 });
                 // An event without a URL says nothing about the broker; the same for the door.

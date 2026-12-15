@@ -2,18 +2,18 @@ import Foundation
 import Network
 import RuimteTransport
 
-/// What the proxy asks of the shared ports of one project on one machine.
+/// What the proxy asks of the local servers of one machine.
 @MainActor protocol PortProxyHost: AnyObject {
-    /// The grant of this project for a port, or nil when nobody on the machine shared it.
-    func grantID(forPort port: Int) -> String?
+    /// Whether the machine lets this phone open its local servers now.
+    var opensLocalServers: Bool { get }
     var hub: PortStreamHub { get }
-    /// A page asked for an address the proxy does not carry: another site, or a port nobody shared.
+    /// A page asked for an address the proxy does not carry: another site, or any port while the machine says no.
     func refused(_ address: String)
 }
 
 /// A SOCKS5 listener on this phone's loopback that a browser page's data store sends every connection to. It carries
-/// only the stand-in name on a port the machine shared, each connection as one `port.*` stream over the machine link,
-/// and refuses everything else, so a page of a shared port never reaches another site or this phone's own loopback.
+/// only the stand-in name, each connection as one `port.*` stream to that port of the machine over the machine link,
+/// and refuses everything else, so a page of a local server never reaches another site or this phone's own loopback.
 /// A secret only this app knows guards it from other processes on the phone. Runs on the main queue, where the machine
 /// link lives too.
 @MainActor final class PortProxy {
@@ -203,22 +203,22 @@ import RuimteTransport
                 host?.refused(request.host)
                 return finish(Self.reply(2))
             }
-            guard let grant = host?.grantID(forPort: request.port) else {
+            guard host?.opensLocalServers == true else {
                 host?.refused("localhost:\(request.port)")
                 return finish(Self.reply(2))
             }
             phase = .connecting
-            open(grant: grant, port: request.port)
+            open(port: request.port)
         default: break
         }
     }
 
-    private func open(grant: String, port: Int) {
+    private func open(port: Int) {
         guard let hub = host?.hub else { return close() }
         // Held until the machine answered, so a page that went meanwhile still closes the stream it opened.
         Task { [self] in
             do {
-                let stream = try await hub.open(grantId: grant, reader: self)
+                let stream = try await hub.open(port: port, reader: self)
                 guard self.phase == .connecting else { return stream.close() }
                 self.stream = stream
                 self.exchange = PortHTTPExchange(port: port)

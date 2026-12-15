@@ -11,7 +11,7 @@ import RuimteTransport
     func drained()
 }
 
-/// One stream to a shared port as this phone holds it. Writes are cut into chunks and pipelined within the window the
+/// One stream to a local server of the machine as this phone holds it. Writes are cut into chunks and pipelined within the window the
 /// machine granted, and the bytes that come back are credited only once the page took them. Offsets are checked both
 /// ways, so a lost byte ends the stream instead of reaching a page as a hole. A write is never sent twice.
 @MainActor final class PortStream {
@@ -37,9 +37,9 @@ import RuimteTransport
 
     fileprivate init(hub: PortStreamHub) { self.hub = hub }
 
-    fileprivate func start(grantId: String) async throws {
+    fileprivate func start(port: Int) async throws {
         let answer = try await hub.client.request(
-            .portOpen, payload: .object(["streamId": .string(id), "grantId": .string(grantId)]))
+            .portOpen, payload: .object(["streamId": .string(id), "port": .number(Double(port))]))
         if let granted = answer["window"]?.numberValue, granted > 0 { window = Int(granted) }
         opened = true
         pump()
@@ -180,13 +180,13 @@ import RuimteTransport
 
     var count: Int { streams.count }
 
-    func open(grantId: String, reader: PortStreamReader) async throws -> PortStream {
+    func open(port: Int, reader: PortStreamReader) async throws -> PortStream {
         let stream = PortStream(hub: self)
         stream.reader = reader
         // Registered first, so data right behind the answer has a stream to go to.
         streams[stream.id] = stream
         do {
-            try await stream.start(grantId: grantId)
+            try await stream.start(port: port)
         } catch {
             streams[stream.id] = nil
             throw error

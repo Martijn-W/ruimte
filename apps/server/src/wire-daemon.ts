@@ -173,7 +173,10 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
             later: { apiPort: () => servedPort ?? config.port }
         })
     );
-    const ports = provide('ports', wirePorts(config, seams.clock, tunnels.deniedPorts));
+    const ports = provide(
+        'ports',
+        wirePorts(seams.clock, () => identity.settings().devicesOpenLocalServers, tunnels.deniedPorts)
+    );
 
     const { sessions, chats } = agents;
     const push = provide('push', wirePush(home, machine.auth, identity, agents, projects.store, work.snoozes, usage));
@@ -220,7 +223,7 @@ export async function wireDaemon({ runtime, launcher, seams, shutdown }: WireInp
         })
     );
     const network = provide('network', wireNetwork(config, compiled, machine, later));
-    const settingPorts = provide('settingPorts', wireSettingPorts({ stats, providers, agents, devices, power, network }));
+    const settingPorts = provide('settingPorts', wireSettingPorts({ stats, providers, agents, devices, power, network, ports }));
     const mover = provide(
         'chatMover',
         chatMover({

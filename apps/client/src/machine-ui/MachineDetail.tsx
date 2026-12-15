@@ -11,6 +11,7 @@ import {
     BrokerRow,
     DirectRow,
     LanDoorRow,
+    LocalServersRow,
     MachineAccess,
     MachineLinks,
     ReachRow,
@@ -152,6 +153,7 @@ export function MachineDetail({ entry }: { entry: MachineEntry }) {
                             />
                             <SettingsSection title={t('machineDialog.streaming')}>
                                 <StreamingRow endpoint={entry.endpoint} reason={reason} />
+                                {entry.local && info?.devicesOpenLocalServers !== undefined && <LocalServersRow endpoint={entry.endpoint} reason={reason} />}
                             </SettingsSection>
                             {machineAnswers(connection, 'endpoint.setStartFolder') && (
                                 <SettingsSection title={t('machineDialog.folders')}>

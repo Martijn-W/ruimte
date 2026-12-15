@@ -1832,6 +1832,11 @@
             "description": "Lets this machine show browser pages and device screens in apps that cannot show them themselves.",
             "toggle": "Allow browser and device streaming from {{machine}}"
         },
+        "localServers": {
+            "label": "Let your devices open sites here",
+            "description": "Your phone opens a site that runs on this machine, such as one you are building.",
+            "toggle": "Let your devices open sites on {{machine}}"
+        },
         "usageStats": {
             "label": "Share anonymous statistics",
             "description": "Sends daily feature-use totals, without names, paths or anything that identifies you. <privacy>What is sent</privacy>",

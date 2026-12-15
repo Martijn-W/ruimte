@@ -1,18 +1,18 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { PORT_BUFFER_BYTES, PORT_CHUNK_BYTES, PORT_CLIENT_STREAMS, PORT_MACHINE_STREAMS, PORT_WINDOW_BYTES } from '@ruimte/contracts';
 import { PortStreams } from './port-streams.ts';
-import { eventsOf, fakeClient, FakeNetwork, FakeTimers, testGrants } from './port-test-helpers.ts';
+import { eventsOf, fakeClient, FakeNetwork, FakeTimers, testAccess, type TestAccess } from './port-test-helpers.ts';
 
 let network: FakeNetwork;
 let timers: FakeTimers;
 let streams: PortStreams;
-let grants: ReturnType<typeof testGrants>['grants'];
+let access: TestAccess;
 
 beforeEach(() => {
     network = new FakeNetwork();
     timers = new FakeTimers();
-    grants = testGrants().grants;
-    streams = new PortStreams({ grants, connect: network.connect, timers });
+    access = testAccess();
+    streams = new PortStreams({ allowed: access.allowed, deniedPorts: access.deniedPorts, connect: network.connect, timers });
 });
 
 function bytes(length: number, fill = 1): Uint8Array {
@@ -21,72 +21,66 @@ function bytes(length: number, fill = 1): Uint8Array {
 
 async function opened(clientId = 'client-1', streamId = 'stream-01', options: { bounded?: boolean } = {}) {
     const client = fakeClient(clientId, options);
-    const grant = grants.share('project-1', 3000, '127.0.0.1');
-    await streams.open(client, streamId, grant.id);
+    await streams.open(client, streamId, 3000, '127.0.0.1');
 
-    return { client, grant, service: network.services.at(-1)! };
+    return { client, service: network.services.at(-1)! };
 }
 
 describe('opening a stream', () => {
-    test('connects to the literal address of the grant and nothing else', async () => {
+    test('connects to the literal address it names and nothing else', async () => {
         const client = fakeClient('client-1');
-        const v6 = grants.share('project-1', 8080, '::1');
 
-        await streams.open(client, 'stream-01', v6.id);
+        await streams.open(client, 'stream-01', 8080, '::1');
 
         expect(network.asked).toEqual([{ host: '::1', port: 8080 }]);
     });
 
-    test('refuses a grant that is not shared, without connecting', async () => {
-        await expect(streams.open(fakeClient('client-1'), 'stream-01', 'nope')).rejects.toMatchObject({ code: 'unknown-grant' });
+    test('refuses every port while the machine does not let devices open its local servers, without connecting', async () => {
+        access.on = false;
+
+        await expect(streams.open(fakeClient('client-1'), 'stream-01', 3000, '127.0.0.1')).rejects.toMatchObject({ code: 'local-servers-off' });
         expect(network.asked).toEqual([]);
     });
 
-    test("refuses a port that became one of Ruimte's own after it was shared", async () => {
-        const denied = [4210];
-        const local = testGrants(denied);
-        const own = new PortStreams({ grants: local.grants, connect: network.connect, timers });
-        const grant = local.grants.share('project-1', 4300, '127.0.0.1');
+    test("refuses a port of Ruimte's own, read again at every open", async () => {
+        await expect(streams.open(fakeClient('client-1'), 'stream-01', 4210, '127.0.0.1')).rejects.toMatchObject({ code: 'port-denied' });
 
-        denied.push(4300);
+        access.denied.push(4300);
 
-        await expect(own.open(fakeClient('client-1'), 'stream-01', grant.id)).rejects.toMatchObject({ code: 'port-denied' });
+        await expect(streams.open(fakeClient('client-1'), 'stream-01', 4300, '127.0.0.1')).rejects.toMatchObject({ code: 'port-denied' });
         expect(network.asked).toEqual([]);
     });
 
     test('says when nothing answers and does not try the other address family', async () => {
-        const grant = grants.share('project-1', 3000, '127.0.0.1');
         network.refuse = true;
 
-        await expect(streams.open(fakeClient('client-1'), 'stream-01', grant.id)).rejects.toMatchObject({ code: 'port-unreachable' });
+        await expect(streams.open(fakeClient('client-1'), 'stream-01', 3000, '127.0.0.1')).rejects.toMatchObject({ code: 'port-unreachable' });
         expect(network.asked).toEqual([{ host: '127.0.0.1', port: 3000 }]);
         expect(streams.count()).toBe(0);
     });
 
     test('refuses an id that is open already and the seventeenth stream of a client', async () => {
-        const { client, grant } = await opened();
+        const { client } = await opened();
 
-        await expect(streams.open(client, 'stream-01', grant.id)).rejects.toMatchObject({ code: 'stream-exists' });
+        await expect(streams.open(client, 'stream-01', 3000, '127.0.0.1')).rejects.toMatchObject({ code: 'stream-exists' });
 
         for (let i = 1; i < PORT_CLIENT_STREAMS; i += 1) {
-            await streams.open(client, `stream-${String(i + 1).padStart(2, '0')}`, grant.id);
+            await streams.open(client, `stream-${String(i + 1).padStart(2, '0')}`, 3000, '127.0.0.1');
         }
 
-        await expect(streams.open(client, 'stream-99', grant.id)).rejects.toMatchObject({ code: 'port-busy' });
+        await expect(streams.open(client, 'stream-99', 3000, '127.0.0.1')).rejects.toMatchObject({ code: 'port-busy' });
     });
 
     test('refuses a stream past the limit of the machine', async () => {
-        const grant = grants.share('project-1', 3000, '127.0.0.1');
-
         for (let i = 0; i < PORT_MACHINE_STREAMS / PORT_CLIENT_STREAMS; i += 1) {
             const client = fakeClient(`client-${i}`);
 
             for (let n = 0; n < PORT_CLIENT_STREAMS; n += 1) {
-                await streams.open(client, `stream-${i}-${String(n).padStart(2, '0')}`, grant.id);
+                await streams.open(client, `stream-${i}-${String(n).padStart(2, '0')}`, 3000, '127.0.0.1');
             }
         }
 
-        await expect(streams.open(fakeClient('client-late'), 'stream-late', grant.id)).rejects.toMatchObject({ code: 'port-busy' });
+        await expect(streams.open(fakeClient('client-late'), 'stream-late', 3000, '127.0.0.1')).rejects.toMatchObject({ code: 'port-busy' });
     });
 });
 
@@ -102,10 +96,8 @@ describe('a stream belongs to its client', () => {
     });
 
     test('lets two clients use the same stream id', async () => {
-        const grant = grants.share('project-1', 3000, '127.0.0.1');
-
-        await streams.open(fakeClient('client-1'), 'stream-01', grant.id);
-        await streams.open(fakeClient('client-2'), 'stream-01', grant.id);
+        await streams.open(fakeClient('client-1'), 'stream-01', 3000, '127.0.0.1');
+        await streams.open(fakeClient('client-2'), 'stream-01', 3000, '127.0.0.1');
 
         expect(streams.count()).toBe(2);
     });
@@ -179,13 +171,13 @@ describe('writing toward the service', () => {
         expect(service.written).toHaveLength(1);
     });
 
-    test('settles a write waiting on the service with a failure when the grant is revoked', async () => {
-        const { client, grant, service } = await opened();
+    test('settles a write waiting on the service with a failure when the switch goes off', async () => {
+        const { client, service } = await opened();
         service.stalled = true;
 
         const settled = streams.write(client, 'stream-01', 0, bytes(10)).catch((e: unknown) => e);
 
-        grants.revoke(grant.id);
+        streams.closeAll();
 
         expect(await settled).toMatchObject({ code: 'stream-gone' });
     });
@@ -328,27 +320,26 @@ describe('data toward the client', () => {
     });
 });
 
-describe('revoking a grant', () => {
-    test('ends every stream of it with a word to its client and leaves the streams of other grants', async () => {
-        const { client, grant, service } = await opened();
-        const other = grants.share('project-1', 4000, '127.0.0.1');
+describe('turning the switch off', () => {
+    test('ends every stream with a word to its client', async () => {
+        const { client, service } = await opened();
         const second = fakeClient('client-2');
 
-        await streams.open(second, 'stream-02', other.id);
+        await streams.open(second, 'stream-02', 4000, '127.0.0.1');
         service.handlers.data(bytes(10));
-        grants.revoke(grant.id);
+        streams.closeAll();
 
         expect(service.closed).toBe(true);
         expect(eventsOf(client, 'port.end')).toEqual([{ streamId: 'stream-01', offset: 10, reason: 'revoked', message: expect.any(String) }]);
-        expect(eventsOf(second, 'port.end')).toEqual([]);
-        expect(streams.count()).toBe(1);
+        expect(eventsOf(second, 'port.end')).toEqual([{ streamId: 'stream-02', offset: 0, reason: 'revoked', message: expect.any(String) }]);
+        expect(streams.count()).toBe(0);
     });
 
     test('ends a stream that was still connecting', async () => {
-        const grant = grants.share('project-1', 3000, '127.0.0.1');
         let release: () => void = () => undefined;
         const slow = new PortStreams({
-            grants,
+            allowed: access.allowed,
+            deniedPorts: access.deniedPorts,
             timers,
             connect: async (host, port, handlers) => {
                 await new Promise<void>((resolve) => {
@@ -358,9 +349,9 @@ describe('revoking a grant', () => {
                 return network.connect(host, port, handlers);
             }
         });
-        const opening = slow.open(fakeClient('client-1'), 'stream-01', grant.id).catch((e: unknown) => e);
+        const opening = slow.open(fakeClient('client-1'), 'stream-01', 3000, '127.0.0.1').catch((e: unknown) => e);
 
-        grants.revoke(grant.id);
+        slow.closeAll();
         release();
 
         expect(await opening).toMatchObject({ code: 'stream-gone' });
