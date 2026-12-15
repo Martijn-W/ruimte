@@ -29161,6 +29161,9 @@
           ]
         },
         "x-lossy-items": true
+      },
+      "sendsOnce": {
+        "type": "boolean"
       }
     },
     "required": [
@@ -30334,6 +30337,11 @@
           "type": "string",
           "minLength": 1
         }
+      },
+      "requestId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
       }
     },
     "required": [
