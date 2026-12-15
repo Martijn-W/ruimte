@@ -1,21 +1,16 @@
 import type { AuthSession } from '@ruimte/contracts';
 import i18next from 'i18next';
+import { z } from 'zod';
 import { useEndpoints } from '@/state/endpoints';
+import { storedJson } from '@/state/stored-json';
 import { useToasts } from '@/state/toasts';
 import { useUi } from '@/state/ui';
 import { fireAndForget, type Transport } from '@/transport-api/transport';
 import { startMachineWatch } from '@/transport/machine-watch';
 
 /* Where this client keeps, per machine, when the newest client it already told of came in. */
-function watermarkKey(endpointId: string): string {
-    return `ruimte.knownClients.${endpointId}`;
-}
-
-function readWatermark(endpointId: string): number | null {
-    const raw = localStorage.getItem(watermarkKey(endpointId));
-    const value = raw === null ? Number.NaN : Number(raw);
-
-    return Number.isFinite(value) ? value : null;
+function storedWatermark(endpointId: string) {
+    return storedJson(`ruimte.knownClients.${endpointId}`, z.number());
 }
 
 /*
@@ -47,8 +42,9 @@ export function openMachineAccess(endpointId: string): void {
 export function watchNewClients(endpointId: string, transport: Transport): () => void {
     const check = async (): Promise<void> => {
         const { sessions } = await transport.request('auth.sessions', {});
-        const { fresh, watermark } = clientsSince(sessions, readWatermark(endpointId));
-        localStorage.setItem(watermarkKey(endpointId), String(watermark));
+        const stored = storedWatermark(endpointId);
+        const { fresh, watermark } = clientsSince(sessions, stored.read());
+        stored.write(watermark);
         const machine = useEndpoints.getState().endpoints.find((endpoint) => endpoint.id === endpointId)?.label ?? '';
 
         for (const session of fresh) {
