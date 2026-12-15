@@ -124,6 +124,7 @@ export function GitFileList({ checkouts, reposTruncated, ...props }: ListProps) 
         [checkouts, t]
     );
     const statuses = new Map(checkouts.map((checkout) => [checkout.path, checkout.status]));
+    const outside = new Set(checkouts.filter((checkout) => checkout.outside === true).map((checkout) => checkout.path));
 
     const read = checkouts.filter((checkout) => checkout.status !== null);
     if (checkouts.length === 0 || (read.length > 0 && read.every((checkout) => checkout.status?.repo !== true))) {
@@ -145,7 +146,7 @@ export function GitFileList({ checkouts, reposTruncated, ...props }: ListProps) 
     const truncated = reposTruncated || read.some((checkout) => checkout.status?.truncated === true);
     return (
         <div className="flex min-h-0 grow flex-col">
-            <GitTree layout={layout} statuses={statuses} {...props} />
+            <GitTree layout={layout} statuses={statuses} outside={outside} {...props} />
             {truncated && <p className="px-3 py-2 text-xs text-text-faint">{t('diff.moreFiles')}</p>}
         </div>
     );
@@ -154,11 +155,14 @@ export function GitFileList({ checkouts, reposTruncated, ...props }: ListProps) 
 interface TreeProps extends Omit<ListProps, 'checkouts' | 'reposTruncated'> {
     layout: GitTreeLayout;
     statuses: ReadonlyMap<string, GitStatus | null>;
+    /* The repositories outside the project folder, which name their whole path, since their folder's name says nothing of where they are. */
+    outside: ReadonlySet<string>;
 }
 
 function GitTree({
     layout,
     statuses,
+    outside,
     collapsed,
     reading,
     busy,
@@ -205,8 +209,9 @@ function GitTree({
             return <GitTreeMarks parts={[{ text: String(node.items.length), kind: 'count' }]} />;
         }
         if (node.kind === 'repo') {
+            const path = outside.has(node.cwd) ? [{ text: node.cwd, color: COUNT_COLOR }] : [];
             const count = node.items.length === 0 ? [] : [{ text: String(node.items.length), color: COUNT_COLOR, kind: 'count' as const }];
-            return <GitTreeMarks parts={[...count, ...repoParts(statuses.get(node.cwd) ?? null)]} />;
+            return <GitTreeMarks parts={[...path, ...count, ...repoParts(statuses.get(node.cwd) ?? null)]} />;
         }
         return <GitTreeMarks parts={[{ text: t('git.list.files', { count: node.items.length }), color: COUNT_COLOR, kind: 'count' }]} />;
     };

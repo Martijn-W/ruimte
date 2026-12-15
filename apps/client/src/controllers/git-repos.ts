@@ -19,6 +19,8 @@ export interface GitCheckoutRef {
     path: string;
     label: string;
     kind: GitRepoKind | 'worktree';
+    /* A repository outside the project folder a person added for its agents. */
+    outside?: boolean;
 }
 
 export interface GitCheckout extends GitCheckoutRef {
