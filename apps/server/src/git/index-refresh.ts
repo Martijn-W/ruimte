@@ -3,10 +3,10 @@ import { join } from 'node:path';
 import { git, runGit } from './run.ts';
 
 /*
- * Saves the stat refresh a read-only status cannot write. Status runs with optional locks off, so after a
- * checkout or touch that only moved mtimes every status hashes each file again until something writes the
- * index. The refresh runs on a copy, which takes no lock on the real index, and the copy replaces it only
- * while nobody holds that lock and the index is the one copied; otherwise the copy is dropped.
+ * Saves the stat refresh a read-only status cannot write. Status runs with optional locks off, so it never
+ * writes what it learned. After a checkout or touch that only moved mtimes, every status hashes each file
+ * again until something writes the index. The refresh runs on a copy, which takes no lock on the real index.
+ * The copy replaces the index only while nobody holds its lock and nobody wrote it since the copy.
  */
 export async function saveIndexRefresh(root: string): Promise<boolean> {
     const gitDir = (await git(['rev-parse', '--path-format=absolute', '--git-dir'], root))?.trim();

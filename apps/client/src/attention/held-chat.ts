@@ -2,8 +2,8 @@ import { useChats, type ChatState } from '@adecore/agents-react/state';
 import { useMemo } from 'react';
 
 /*
- * A chat this window holds, as its structure stands: a streamed word leaves every field read here
- * alone, so a Needs you card redraws when a request or the status changes and never per delta.
+ * A chat this window holds, read from its structure. A streamed word changes none of the fields read
+ * here, so a Needs you card redraws for a new request or status and never per delta.
  */
 export function useHeldChat(key: string | null): ChatState | undefined {
     const info = useChats((state) => (key === null ? undefined : state.byKey[key]?.info));

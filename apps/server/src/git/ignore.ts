@@ -72,7 +72,7 @@ const MAX_TRACKED_FOLDERS = 64;
 /*
  * The files among these paths that git tracks, which it never ignores. `check-ignore` searches the
  * index once per path, so leaving them out first costs one `ls-files` and saves most of a large
- * folder's run. A path spelled otherwise than git prints it only stays in the question.
+ * folder's run. A path git prints in another spelling stays in the question, which costs time but never the answer.
  */
 async function trackedAmong(paths: readonly string[], cwd: string): Promise<Set<string>> {
     const folders = [...new Set(paths.map((path) => dirname(resolve(cwd, path))))];

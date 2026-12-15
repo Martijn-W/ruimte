@@ -15,7 +15,7 @@ import { gitIn } from '../src/git/test-repo.ts';
  * mtime moved, a listing of a folder with many tracked files, one file's diff and the branch list.
  * Prints the median of each and the git processes it started.
  *
- *   bun apps/server/scripts/measure-git-large.ts [files] [branches]
+ *   bun apps/server/scripts/measure-git-large.ts [files] [branches] [changed]
  */
 
 const FILES = Number(process.argv[2] ?? 25_000);
@@ -133,7 +133,7 @@ try {
 
     for (let i = 0; i < 3; i++) {
         throughWatcher.push((await timed(() => watcher.status(repo))).ms);
-        // The refresh is saved beside the run; the next burst comes well after it.
+        // The watcher saves the refresh beside the run, so the next read waits for it.
         await Bun.sleep(3000);
     }
 
