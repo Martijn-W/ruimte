@@ -6,7 +6,7 @@ import { showView } from '@/project/views';
 import { refreshRoutines } from '@/routines/routine-list';
 import { canvasSettled } from '@/state/canvas';
 import { useDocument } from '@/state/document';
-import { leaveRoutines } from '@/state/routines-stage';
+import { leaveRoutines, showRoutine } from '@/state/routines-stage';
 import { useToasts } from '@/state/toasts';
 import { machineTransport } from '@/transport';
 
@@ -27,6 +27,15 @@ export async function runRoutineNow(endpointId: string, entry: RoutineEntry): Pr
         failed(e);
     }
     return null;
+}
+
+/* Starts a run and opens it in the stage, so the person sees what they started. */
+export async function runRoutineAndShow(endpointId: string, entry: RoutineEntry): Promise<void> {
+    const runId = await runRoutineNow(endpointId, entry);
+
+    if (runId !== null) {
+        showRoutine({ projectId: entry.projectId, routineId: entry.routine.id }, runId);
+    }
 }
 
 export function setRoutinePaused(endpointId: string, entry: RoutineEntry, paused: boolean): void {

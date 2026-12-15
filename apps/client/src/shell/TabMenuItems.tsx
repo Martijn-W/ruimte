@@ -61,10 +61,10 @@ export function TabMenuItems({ viewId }: { viewId: string }) {
                     <Icon icon={ArrowRight} size={14} /> {t('viewMenu.moveTab')}
                 </Menu.SubmenuTrigger>
                 <Menu.Popup>
-                    <Menu.Item disabled={index < 1} onClick={() => useDocument.getState().moveTab(viewId, -1)}>
+                    <Menu.Item closeOnClick={false} disabled={index < 1} onClick={() => useDocument.getState().moveTab(viewId, -1)}>
                         <Icon icon={ArrowLeft} size={14} /> {t('viewMenu.moveTabLeft')} <RowKbd row="tab-move-left" />
                     </Menu.Item>
-                    <Menu.Item disabled={index === tabs.length - 1} onClick={() => useDocument.getState().moveTab(viewId, 1)}>
+                    <Menu.Item closeOnClick={false} disabled={index === tabs.length - 1} onClick={() => useDocument.getState().moveTab(viewId, 1)}>
                         <Icon icon={ArrowRight} size={14} /> {t('viewMenu.moveTabRight')} <RowKbd row="tab-move-right" />
                     </Menu.Item>
                     <Menu.Item disabled={tabs.length < 2 || !splittable} onClick={() => useDocument.getState().splitTabOff(viewId)}>
@@ -81,7 +81,6 @@ export function TabMenuItems({ viewId }: { viewId: string }) {
                     <SplitItems at={at} />
                 </Menu.Popup>
             </Menu.SubmenuRoot>
-            <Menu.Separator />
             <SlotMenuItems kit={Menu} place="tabMenu" context={{ target: { id: viewId } }} />
         </>
     );

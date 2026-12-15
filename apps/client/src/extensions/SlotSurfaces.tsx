@@ -63,7 +63,7 @@ function MenuItems({ kit: Kit, items, context, slot }: { kit: MenuKit; items: re
         }
 
         return (
-            <Kit.Item key={item.title} onClick={item.run}>
+            <Kit.Item key={item.title} closeOnClick={item.checked === undefined} onClick={item.run}>
                 {item.checked !== undefined && <Kit.Check kind="checkbox" checked={item.checked} />}
                 {item.title}
             </Kit.Item>

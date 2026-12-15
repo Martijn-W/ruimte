@@ -1,6 +1,6 @@
-import { Button, Icon, IconButton, Input, Keys, ShortcutInput, formatShortcut, isApplePlatform, type Shortcut } from '@adecore/ui';
+import { Button, ContextMenu, Icon, IconButton, Input, Keys, ShortcutInput, copyText, formatShortcut, isApplePlatform, type Shortcut } from '@adecore/ui';
 import { ConfirmDialog, MasterDetail, MasterItem, SettingsRow } from '@adecore/ui/settings';
-import { RotateCcw, Search, X } from 'lucide-react';
+import { Copy, RotateCcw, Search, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isDesktop } from '@/desktop/bridge';
@@ -66,23 +66,33 @@ function RowControl({ row, groups, apple }: { row: ShortcutRow } & Rebinding) {
     };
 
     return (
-        <span className="flex items-center gap-1">
-            {resetRefused?.snapshot === snapshot && (
-                <span aria-live="polite" className="text-xs text-status-error">
-                    {resetRefused.text}
-                </span>
-            )}
-            {isRebound(snapshot, id) && <IconButton icon={RotateCcw} size="sm" label={t('keyboard.reset', { name: row.label })} onClick={reset} />}
-            <ShortcutInput
-                value={row.keys}
-                size="sm"
-                label={t('keyboard.shortcutFor', { name: row.label })}
-                labels={{ prompt: t('keyboard.recordPrompt'), unsupported: t('keyboard.recordUnsupported') }}
-                validate={refusal}
-                onChange={(next) => rebind(id, next)}
-                onRecordingChange={setShortcutRecording}
-            />
-        </span>
+        <ContextMenu.Root>
+            <ContextMenu.Trigger render={<span className="flex items-center gap-1" />}>
+                {resetRefused?.snapshot === snapshot && (
+                    <span aria-live="polite" className="text-xs text-status-error">
+                        {resetRefused.text}
+                    </span>
+                )}
+                {isRebound(snapshot, id) && <IconButton icon={RotateCcw} size="sm" label={t('keyboard.reset', { name: row.label })} onClick={reset} />}
+                <ShortcutInput
+                    value={row.keys}
+                    size="sm"
+                    label={t('keyboard.shortcutFor', { name: row.label })}
+                    labels={{ prompt: t('keyboard.recordPrompt'), unsupported: t('keyboard.recordUnsupported') }}
+                    validate={refusal}
+                    onChange={(next) => rebind(id, next)}
+                    onRecordingChange={setShortcutRecording}
+                />
+            </ContextMenu.Trigger>
+            <ContextMenu.Popup>
+                <ContextMenu.Item disabled={!isRebound(snapshot, id)} onClick={reset}>
+                    <Icon icon={RotateCcw} size={14} /> {t('keyboard.resetItem')}
+                </ContextMenu.Item>
+                <ContextMenu.Item onClick={() => copyText(formatShortcut(row.keys, apple))}>
+                    <Icon icon={Copy} size={14} /> {t('common:action.copy')}
+                </ContextMenu.Item>
+            </ContextMenu.Popup>
+        </ContextMenu.Root>
     );
 }
 

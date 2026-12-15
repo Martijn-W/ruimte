@@ -605,6 +605,29 @@ describe('the hostnames', () => {
         expect(document.querySelector('[aria-label="Changing shop.bmnw.nl"]')).toBeNull();
     });
 
+    test('a right click on a hostname offers what its menu does, and turns it on', async () => {
+        state = stateOf({ rows: [{ id: 'b', kind: 'dev', hostname: 'shop.bmnw.nl', port: 3000, enabled: false, comeBack: false }] });
+        machine.answer('tunnel.update', () => state);
+        await open();
+        await until(() => cells().includes('shop.bmnw.nl'));
+        const cell = [...document.querySelectorAll<HTMLElement>('[role="cell"]')].find((candidate) => candidate.textContent === 'shop.bmnw.nl')!;
+        await act(async () => {
+            cell.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 2 }));
+        });
+        await until(() => menuItem('Turn on') !== null);
+        expect([...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((item) => item.textContent?.trim())).toEqual([
+            'Open',
+            'Copy address',
+            'Edit',
+            'Turn on',
+            'Remove'
+        ]);
+
+        await clickOn(menuItem('Turn on'));
+        await until(() => machine.requests('tunnel.update').length === 1);
+        expect(machine.requests('tunnel.update')).toEqual([{ id: 'b', enabled: true }]);
+    });
+
     test('shows the table loading while Cloudflare is asked, instead of saying there are no hostnames', async () => {
         state = stateOf({ stage: 'checking' });
         await open();

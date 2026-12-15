@@ -1,10 +1,12 @@
 import { useChats } from '@adecore/agents-react/state';
-import { Surface } from '@adecore/ui';
+import { ContextMenu, Icon, Surface } from '@adecore/ui';
 import { nodeColorOf } from '@ruimte/contracts';
 import clsx from 'clsx';
+import { EyeOff, Maximize } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { StoreApi } from 'zustand';
+import { fitAction } from '@/action-port/person-actions';
 import { accentColor } from '@/canvas-model/accents';
 import { unionOf, visibleRect, type Point, type Rect } from '@/canvas-model/math';
 import {
@@ -283,7 +285,7 @@ export function Minimap() {
         }
     };
 
-    return (
+    const card = (
         <Surface
             {...{ [CANVAS_FLOOR_ATTRIBUTE]: 'wall' }}
             className="pointer-events-auto absolute right-4 bottom-4 rounded-xl p-1"
@@ -291,45 +293,57 @@ export function Minimap() {
             onPointerDown={(event) => event.stopPropagation()}
             onPointerMove={(event) => event.stopPropagation()}
             onDoubleClick={(event) => event.stopPropagation()}
-            onContextMenu={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-            }}
-        >
-            <svg
-                role="img"
-                aria-label={t('minimap.label')}
-                width={MINIMAP_SIZE.w}
-                height={MINIMAP_SIZE.h}
-                className={clsx('block touch-none overflow-hidden rounded-lg', !panLocked && 'cursor-pointer')}
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={endDrag}
-                onPointerCancel={endDrag}
-                onLostPointerCapture={endDrag}
-            >
-                <g ref={layerRef}>
-                    {mapped.map((node) => (
-                        <MinimapNodeRect key={node.id} node={node} />
-                    ))}
-                    {/* A card beside a node is drawn as its node is, and the map only pans. */}
-                    {cards.map((card) => (
-                        <rect
-                            key={card.id}
-                            data-minimap-card={card.id}
-                            x={card.x}
-                            y={card.y}
-                            width={card.w}
-                            height={card.h}
-                            rx={16}
-                            fill={mapColor(card.owner)}
-                            fillOpacity={0.5}
-                        />
-                    ))}
-                    <NeedsYouDots />
-                </g>
-                <rect ref={frameRef} data-minimap-frame rx={2} fill="var(--text)" fillOpacity={0.06} stroke="var(--text-muted)" strokeWidth={1} />
-            </svg>
-        </Surface>
+            onContextMenu={(event) => event.stopPropagation()}
+        />
+    );
+
+    return (
+        <ContextMenu.Root>
+            <ContextMenu.Trigger render={card}>
+                <svg
+                    role="img"
+                    aria-label={t('minimap.label')}
+                    width={MINIMAP_SIZE.w}
+                    height={MINIMAP_SIZE.h}
+                    className={clsx('block touch-none overflow-hidden rounded-lg', !panLocked && 'cursor-pointer')}
+                    onPointerDown={onPointerDown}
+                    onPointerMove={onPointerMove}
+                    onPointerUp={endDrag}
+                    onPointerCancel={endDrag}
+                    onLostPointerCapture={endDrag}
+                >
+                    <g ref={layerRef}>
+                        {mapped.map((node) => (
+                            <MinimapNodeRect key={node.id} node={node} />
+                        ))}
+                        {/* A card beside a node is drawn as its node is, and the map only pans. */}
+                        {cards.map((derived) => (
+                            <rect
+                                key={derived.id}
+                                data-minimap-card={derived.id}
+                                x={derived.x}
+                                y={derived.y}
+                                width={derived.w}
+                                height={derived.h}
+                                rx={16}
+                                fill={mapColor(derived.owner)}
+                                fillOpacity={0.5}
+                            />
+                        ))}
+                        <NeedsYouDots />
+                    </g>
+                    <rect ref={frameRef} data-minimap-frame rx={2} fill="var(--text)" fillOpacity={0.06} stroke="var(--text-muted)" strokeWidth={1} />
+                </svg>
+            </ContextMenu.Trigger>
+            <ContextMenu.Popup>
+                <ContextMenu.Item onClick={() => fitAction()}>
+                    <Icon icon={Maximize} size={14} /> {t('canvasMenu.zoomToFit')}
+                </ContextMenu.Item>
+                <ContextMenu.Separator />
+                <ContextMenu.Item onClick={() => useSettings.getState().update({ canvasMinimap: false })}>
+                    <Icon icon={EyeOff} size={14} /> {t('minimap.hide')}
+                </ContextMenu.Item>
+            </ContextMenu.Popup>
+        </ContextMenu.Root>
     );
 }

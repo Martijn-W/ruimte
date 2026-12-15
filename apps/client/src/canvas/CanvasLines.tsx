@@ -1,4 +1,4 @@
-import { ColorSwatch, ContextMenu, Icon, IconButton, Menu, Surface, Tooltip } from '@adecore/ui';
+import { ColorSwatch, ContextMenu, Icon, IconButton, Kbd, Menu, Surface, Tooltip } from '@adecore/ui';
 import type { ProjectCanvasLine } from '@ruimte/contracts';
 import { Copy, FlipHorizontal2, SlidersHorizontal, Trash } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
@@ -12,6 +12,7 @@ import { onScreen } from '@/canvas/on-screen';
 import { useCanvas, useCanvasCamera, useCanvasStore } from '@/state/canvas';
 import { DEFAULT_LINE_STYLE } from '@/state/canvas-lines-slice';
 import { selectedIds } from '@/state/selection';
+import { WORKSPACE_SHORTCUTS } from '@/surface/canvas/shortcuts';
 import { isSpaceDown } from '@/surface/canvas/space-pan';
 
 type LinePatch = Partial<Omit<ProjectCanvasLine, 'id'>>;
@@ -308,6 +309,7 @@ const CanvasLine = memo(function CanvasLine({ id }: { id: string }) {
                     {t('canvas:menu.duplicate')}
                 </ContextMenu.Item>
                 <MoveToSubmenu clickedId={id} />
+                <ContextMenu.Separator />
                 <ContextMenu.Item
                     className="text-status-error"
                     onClick={() => {
@@ -317,6 +319,7 @@ const CanvasLine = memo(function CanvasLine({ id }: { id: string }) {
                 >
                     <Icon icon={Trash} size={14} />
                     {t('common:action.delete')}
+                    <Kbd shortcut={WORKSPACE_SHORTCUTS.deleteSelection} />
                 </ContextMenu.Item>
             </ContextMenu.Popup>
         </ContextMenu.Root>

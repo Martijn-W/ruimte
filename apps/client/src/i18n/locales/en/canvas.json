@@ -99,7 +99,7 @@
         "worktree": "Worktree",
         "sizeAndPosition": "Size and position",
         "clearAsking": "Clear…",
-        "openIn": "Open in {{app}}",
+        "openIn": "Reveal in {{app}}",
         "showWorkflow": "Show workflow"
     },
     "kinds": {
@@ -332,7 +332,8 @@
         "defaultColor": "Default line color"
     },
     "minimap": {
-        "label": "Canvas map"
+        "label": "Canvas map",
+        "hide": "Hide map"
     },
     "missingProvider": {
         "notInstalled": "{{name}} is not installed on this machine.",

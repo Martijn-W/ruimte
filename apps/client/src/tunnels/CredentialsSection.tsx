@@ -1,4 +1,4 @@
-import { Button, Icon, IconButton, Menu, Pill, RelativeTime, Switch, Table, useNow } from '@adecore/ui';
+import { Button, cameThroughPortal, ContextMenu, Icon, IconButton, Menu, Pill, RelativeTime, Switch, Table, useNow } from '@adecore/ui';
 import { ConfirmDialog, SettingsRow } from '@adecore/ui/settings';
 import type { Credential as MachineCredential, FromMachine, TunnelState } from '@ruimte/contracts';
 import { MoreHorizontal, Trash } from 'lucide-react';
@@ -154,33 +154,46 @@ function CredentialRow({ credential, onRevoke }: { credential: Credential; onRev
               ? t('tunnels.clients.expired')
               : t('tunnels.clients.expiresIn', { count: Math.ceil((expiresAt - now) / DAY_MS) });
 
+    const items = (
+        <Menu.Item className="text-status-error" onClick={onRevoke}>
+            <Icon icon={Trash} size={14} /> {t('tunnels.clients.revoke')}
+        </Menu.Item>
+    );
+
     return (
-        <Table.Row>
-            <Table.Cell>
-                <div className="min-w-0">
-                    <div className="truncate">{credential.label}</div>
-                    <div className="truncate text-xs text-text-muted">{expiry}</div>
-                </div>
-            </Table.Cell>
-            <Table.Cell>
-                <Pill size="sm" tone={expired ? 'error' : 'muted'}>
-                    {t(credential.kind === 'oauth' ? 'tunnels.clients.oauth' : 'tunnels.clients.bearer')}
-                </Pill>
-            </Table.Cell>
-            <Table.Cell>{reach.join(' · ')}</Table.Cell>
-            <Table.Cell className="text-text-muted">
-                {credential.lastUsedAt === null ? t('tunnels.clients.never') : <RelativeTime at={credential.lastUsedAt} />}
-            </Table.Cell>
-            <Table.Cell>
-                <Menu.Root>
-                    <IconButton icon={MoreHorizontal} size="sm" label={t('tunnels.clients.more', { label: credential.label })} render={<Menu.Trigger />} />
-                    <Menu.Popup align="end">
-                        <Menu.Item onClick={onRevoke}>
-                            <Icon icon={Trash} size={14} /> {t('tunnels.clients.revoke')}
-                        </Menu.Item>
-                    </Menu.Popup>
-                </Menu.Root>
-            </Table.Cell>
-        </Table.Row>
+        <ContextMenu.Root>
+            <ContextMenu.Trigger
+                render={<Table.Row />}
+                onContextMenu={(event) => {
+                    // The "…" menu is a child here as well, and a right-click in it is not one on the row.
+                    if (cameThroughPortal(event)) {
+                        event.preventBaseUIHandler();
+                    }
+                }}
+            >
+                <Table.Cell>
+                    <div className="min-w-0">
+                        <div className="truncate">{credential.label}</div>
+                        <div className="truncate text-xs text-text-muted">{expiry}</div>
+                    </div>
+                </Table.Cell>
+                <Table.Cell>
+                    <Pill size="sm" tone={expired ? 'error' : 'muted'}>
+                        {t(credential.kind === 'oauth' ? 'tunnels.clients.oauth' : 'tunnels.clients.bearer')}
+                    </Pill>
+                </Table.Cell>
+                <Table.Cell>{reach.join(' · ')}</Table.Cell>
+                <Table.Cell className="text-text-muted">
+                    {credential.lastUsedAt === null ? t('tunnels.clients.never') : <RelativeTime at={credential.lastUsedAt} />}
+                </Table.Cell>
+                <Table.Cell>
+                    <Menu.Root>
+                        <IconButton icon={MoreHorizontal} size="sm" label={t('tunnels.clients.more', { label: credential.label })} render={<Menu.Trigger />} />
+                        <Menu.Popup align="end">{items}</Menu.Popup>
+                    </Menu.Root>
+                </Table.Cell>
+            </ContextMenu.Trigger>
+            <ContextMenu.Popup>{items}</ContextMenu.Popup>
+        </ContextMenu.Root>
     );
 }

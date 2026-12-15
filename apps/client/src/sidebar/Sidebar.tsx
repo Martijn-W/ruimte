@@ -368,10 +368,14 @@ export function Sidebar({ brandMenu }: { brandMenu?: ReactNode }) {
         const index = movable.indexOf(key);
         return (
             <>
-                <Menu.Item disabled={index < 1} onClick={() => useSidebarProjects.getState().move(movable, key, index - 1)}>
+                <Menu.Item closeOnClick={false} disabled={index < 1} onClick={() => useSidebarProjects.getState().move(movable, key, index - 1)}>
                     <Icon icon={ArrowUp} size={14} /> {t('sidebar.moveUp')}
                 </Menu.Item>
-                <Menu.Item disabled={index === -1 || index === movable.length - 1} onClick={() => useSidebarProjects.getState().move(movable, key, index + 1)}>
+                <Menu.Item
+                    closeOnClick={false}
+                    disabled={index === -1 || index === movable.length - 1}
+                    onClick={() => useSidebarProjects.getState().move(movable, key, index + 1)}
+                >
                     <Icon icon={ArrowDown} size={14} /> {t('sidebar.moveDown')}
                 </Menu.Item>
             </>

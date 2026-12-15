@@ -208,10 +208,10 @@ export function ProjectTabs({ dirty }: { readonly dirty: boolean }) {
                                         <Icon icon={pins.includes(menuKey) ? PinOff : Pin} size={14} />{' '}
                                         {t(pins.includes(menuKey) ? 'projectMenu.unpinTab' : 'projectMenu.pinTab')}
                                     </Menu.Item>
-                                    <Menu.Item disabled={stepMove(tabs, menuKey, -1) === tabs} onClick={() => stepWindowTab(menuKey, -1)}>
+                                    <Menu.Item closeOnClick={false} disabled={stepMove(tabs, menuKey, -1) === tabs} onClick={() => stepWindowTab(menuKey, -1)}>
                                         <Icon icon={ArrowLeft} size={14} /> {t('projectMenu.moveTabLeft')}
                                     </Menu.Item>
-                                    <Menu.Item disabled={stepMove(tabs, menuKey, 1) === tabs} onClick={() => stepWindowTab(menuKey, 1)}>
+                                    <Menu.Item closeOnClick={false} disabled={stepMove(tabs, menuKey, 1) === tabs} onClick={() => stepWindowTab(menuKey, 1)}>
                                         <Icon icon={ArrowRight} size={14} /> {t('projectMenu.moveTabRight')}
                                     </Menu.Item>
                                 </>

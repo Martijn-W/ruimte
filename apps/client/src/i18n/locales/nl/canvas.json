@@ -99,7 +99,7 @@
         "worktree": "Worktree",
         "sizeAndPosition": "Grootte en positie",
         "clearAsking": "Wissen…",
-        "openIn": "Openen in {{app}}",
+        "openIn": "Tonen in {{app}}",
         "showWorkflow": "Workflow tonen"
     },
     "kinds": {
@@ -332,7 +332,8 @@
         "defaultColor": "Standaardlijnkleur"
     },
     "minimap": {
-        "label": "Canvaskaart"
+        "label": "Canvaskaart",
+        "hide": "Kaart verbergen"
     },
     "missingProvider": {
         "notInstalled": "{{name}} is niet geïnstalleerd op deze machine.",

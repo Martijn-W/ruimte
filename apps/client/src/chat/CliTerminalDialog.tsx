@@ -7,6 +7,7 @@ import type { CliSession } from '@/chat/cli-session';
 import { useSettings } from '@/state/settings';
 import { NodeNotice } from '@/surface/nodes/NodeNotice';
 import { MachineTerminal } from '@/terminal/MachineTerminal';
+import { TerminalMenu } from '@/terminal/TerminalMenu';
 import { sessionClientFor } from '@/workspace/connections';
 
 /*
@@ -90,7 +91,7 @@ export function CliTerminalFrame({
                 </div>
                 <CloseButton label={t('common:action.close')} dialog />
             </div>
-            <div className="relative min-h-0 grow bg-term-bg">
+            <TerminalMenu view={viewRef} className="relative min-h-0 grow bg-term-bg" onClear={() => sessionClientFor(endpointId)?.clear(sessionId)}>
                 <MachineTerminal
                     ref={viewRef}
                     endpointId={endpointId}
@@ -110,7 +111,7 @@ export function CliTerminalFrame({
                         {failed(phase.reason)}
                     </NodeNotice>
                 )}
-            </div>
+            </TerminalMenu>
             {footer}
             {phase.kind === 'ended' && (
                 <div className="flex items-center gap-2 border-t border-border px-5 py-3">

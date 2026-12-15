@@ -1,6 +1,6 @@
-import { Button, copyText, Icon, IconButton, Menu, Spinner, Switch, Table, Tooltip } from '@adecore/ui';
+import { Button, cameThroughPortal, ContextMenu, copyText, Icon, IconButton, Menu, Spinner, Switch, Table, Tooltip } from '@adecore/ui';
 import type { TunnelOtherRule, TunnelRow, TunnelState } from '@ruimte/contracts';
-import { Copy, ExternalLink, MoreHorizontal, Pencil, Trash, TriangleAlert } from 'lucide-react';
+import { Copy, ExternalLink, MoreHorizontal, Pencil, Power, PowerOff, Trash, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { openInSystemBrowser } from '@/desktop/bridge';
@@ -120,79 +120,119 @@ export function HostnamesSection({
     );
 }
 
+interface HostnameMenuItemsProps {
+    row: TunnelRow;
+    change: TunnelChange;
+
+    /* Off beside the row's switch, which already says and changes it. */
+    toggle?: boolean;
+
+    onEdit(): void;
+}
+
+/* One list for a hostname's "…" menu and a right-click on its row; `ContextMenu` draws a `Menu.Item` as its own. */
+function HostnameMenuItems({ row, change, toggle = false, onEdit }: HostnameMenuItemsProps) {
+    const { t } = useTranslation('settings');
+
+    return (
+        <>
+            {row.kind === 'dev' && (
+                <Menu.Item onClick={() => openInSystemBrowser(addressOf(row))}>
+                    <Icon icon={ExternalLink} size={14} /> {t('tunnels.hostnames.open')}
+                </Menu.Item>
+            )}
+            <Menu.Item onClick={() => void copyText(addressOf(row))}>
+                <Icon icon={Copy} size={14} /> {t('tunnels.hostnames.copy')}
+            </Menu.Item>
+            {row.kind === 'dev' && (
+                <Menu.Item onClick={onEdit}>
+                    <Icon icon={Pencil} size={14} /> {t('tunnels.hostnames.edit')}
+                </Menu.Item>
+            )}
+            <Menu.Separator />
+            {toggle && (
+                <Menu.Item onClick={() => void change('tunnel.update', { id: row.id, enabled: !row.enabled })}>
+                    <Icon icon={row.enabled ? PowerOff : Power} size={14} /> {row.enabled ? t('tunnels.hostnames.turnOff') : t('tunnels.hostnames.turnOn')}
+                </Menu.Item>
+            )}
+            <Menu.CheckboxItem checked={row.comeBack} onCheckedChange={(comeBack) => void change('tunnel.update', { id: row.id, comeBack })}>
+                {t('tunnels.hostnames.comeBack')}
+            </Menu.CheckboxItem>
+            <Menu.Separator />
+            <Menu.Item className="text-status-error" onClick={() => void change('tunnel.remove', { id: row.id })}>
+                <Icon icon={Trash} size={14} /> {t('tunnels.hostnames.remove')}
+            </Menu.Item>
+        </>
+    );
+}
+
 function HostnameRow({ row, busy, change, onEdit }: { row: TunnelRow; busy: boolean; change: TunnelChange; onEdit: () => void }) {
     const { t } = useTranslation('settings');
 
     return (
-        <Table.Row aria-busy={busy || undefined}>
-            <Table.Cell>
-                <div className="flex min-w-0 flex-col">
-                    <span>{row.hostname}</span>
-                    {row.reason !== undefined && (
-                        <>
-                            <span className="flex items-center gap-1 text-xs text-status-needs-you">
-                                <Icon icon={TriangleAlert} size={12} className="shrink-0" />
-                                {t('tunnels.hostnames.unreachable')}
-                            </span>
-                            {/* Focusable, so the keyboard reaches the whole reason a narrow column cuts off. */}
-                            <Tooltip label={row.reason}>
-                                <span
-                                    tabIndex={0}
-                                    className="truncate rounded-sm text-xs text-text-muted focus-visible:outline-2 focus-visible:outline-accent-on-surface"
-                                >
-                                    {row.reason}
-                                </span>
-                            </Tooltip>
-                        </>
-                    )}
-                </div>
-            </Table.Cell>
-            {row.kind === 'mcp' ? (
-                <Table.Cell>{t('tunnels.hostnames.mcp')}</Table.Cell>
-            ) : (
-                <Table.Cell mono>{targetOf(`localhost:${row.port ?? 0}`, row.origin?.hostHeader)}</Table.Cell>
-            )}
-            <Table.Cell>
-                {busy && <Spinner size={14} label={t('tunnels.hostnames.busy', { hostname: row.hostname })} />}
-                {/* Named by its hostname alone: whether it is on is the switch's own state. */}
-                <Switch
-                    checked={row.enabled}
-                    label={row.hostname}
-                    disabled={busy}
-                    onCheckedChange={(enabled) => void change('tunnel.update', { id: row.id, enabled })}
-                />
-                <Menu.Root>
-                    <IconButton
-                        icon={MoreHorizontal}
-                        size="sm"
-                        label={t('tunnels.hostnames.more', { hostname: row.hostname })}
-                        disabled={busy}
-                        render={<Menu.Trigger />}
-                    />
-                    <Menu.Popup align="end">
-                        <Menu.Item onClick={() => void copyText(addressOf(row))}>
-                            <Icon icon={Copy} size={14} /> {t('tunnels.hostnames.copy')}
-                        </Menu.Item>
-                        {row.kind === 'dev' && (
+        <ContextMenu.Root disabled={busy}>
+            <ContextMenu.Trigger
+                render={<Table.Row aria-busy={busy || undefined} />}
+                onContextMenu={(event) => {
+                    // The "…" menu is a child here as well, and a right-click in it is not one on the row.
+                    if (cameThroughPortal(event)) {
+                        event.preventBaseUIHandler();
+                    }
+                }}
+            >
+                <Table.Cell>
+                    <div className="flex min-w-0 flex-col">
+                        <span>{row.hostname}</span>
+                        {row.reason !== undefined && (
                             <>
-                                <Menu.Item onClick={() => openInSystemBrowser(addressOf(row))}>
-                                    <Icon icon={ExternalLink} size={14} /> {t('tunnels.hostnames.open')}
-                                </Menu.Item>
-                                <Menu.Item onClick={onEdit}>
-                                    <Icon icon={Pencil} size={14} /> {t('tunnels.hostnames.edit')}
-                                </Menu.Item>
+                                <span className="flex items-center gap-1 text-xs text-status-needs-you">
+                                    <Icon icon={TriangleAlert} size={12} className="shrink-0" />
+                                    {t('tunnels.hostnames.unreachable')}
+                                </span>
+                                {/* Focusable, so the keyboard reaches the whole reason a narrow column cuts off. */}
+                                <Tooltip label={row.reason}>
+                                    <span
+                                        tabIndex={0}
+                                        className="truncate rounded-sm text-xs text-text-muted focus-visible:outline-2 focus-visible:outline-accent-on-surface"
+                                    >
+                                        {row.reason}
+                                    </span>
+                                </Tooltip>
                             </>
                         )}
-                        <Menu.CheckboxItem checked={row.comeBack} onCheckedChange={(comeBack) => void change('tunnel.update', { id: row.id, comeBack })}>
-                            {t('tunnels.hostnames.comeBack')}
-                        </Menu.CheckboxItem>
-                        <Menu.Separator />
-                        <Menu.Item onClick={() => void change('tunnel.remove', { id: row.id })}>
-                            <Icon icon={Trash} size={14} /> {t('tunnels.hostnames.remove')}
-                        </Menu.Item>
-                    </Menu.Popup>
-                </Menu.Root>
-            </Table.Cell>
-        </Table.Row>
+                    </div>
+                </Table.Cell>
+                {row.kind === 'mcp' ? (
+                    <Table.Cell>{t('tunnels.hostnames.mcp')}</Table.Cell>
+                ) : (
+                    <Table.Cell mono>{targetOf(`localhost:${row.port ?? 0}`, row.origin?.hostHeader)}</Table.Cell>
+                )}
+                <Table.Cell>
+                    {busy && <Spinner size={14} label={t('tunnels.hostnames.busy', { hostname: row.hostname })} />}
+                    {/* Named by its hostname alone: whether it is on is the switch's own state. */}
+                    <Switch
+                        checked={row.enabled}
+                        label={row.hostname}
+                        disabled={busy}
+                        onCheckedChange={(enabled) => void change('tunnel.update', { id: row.id, enabled })}
+                    />
+                    <Menu.Root>
+                        <IconButton
+                            icon={MoreHorizontal}
+                            size="sm"
+                            label={t('tunnels.hostnames.more', { hostname: row.hostname })}
+                            disabled={busy}
+                            render={<Menu.Trigger />}
+                        />
+                        <Menu.Popup align="end">
+                            <HostnameMenuItems row={row} change={change} onEdit={onEdit} />
+                        </Menu.Popup>
+                    </Menu.Root>
+                </Table.Cell>
+            </ContextMenu.Trigger>
+            <ContextMenu.Popup>
+                <HostnameMenuItems row={row} change={change} toggle onEdit={onEdit} />
+            </ContextMenu.Popup>
+        </ContextMenu.Root>
     );
 }

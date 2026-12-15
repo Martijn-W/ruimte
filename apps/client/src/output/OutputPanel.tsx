@@ -16,27 +16,10 @@ import {
 } from '@adecore/ui';
 import { formatBytes, formatMoment } from '@adecore/ui/format';
 import type { ArtifactSummary, RemoteLink } from '@ruimte/contracts';
-import {
-    Bot,
-    CalendarClock,
-    CircleAlert,
-    FilePlus,
-    HardDrive,
-    LayoutGrid,
-    ListFilter,
-    MonitorDown,
-    PanelLeft,
-    Search,
-    Pin,
-    SquareArrowOutUpRight,
-    Trash2,
-    User,
-    type LucideIcon
-} from 'lucide-react';
+import { Bot, CalendarClock, CircleAlert, HardDrive, LayoutGrid, ListFilter, Search, User, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { pinArtifact, useCanRemove, useCopyToThisMachine, usePinCanvases } from '@/output/artifact-actions';
-import { addArtifactToSidebar, startArtifactDrag } from '@/output/artifact-drag';
+import { startArtifactDrag } from '@/output/artifact-drag';
 import {
     ALL,
     DATES,
@@ -51,6 +34,7 @@ import {
     type ArtifactSource,
     type OutputFilters
 } from '@/output/artifact-list';
+import { ArtifactMenuItems } from '@/output/ArtifactMenuItems';
 import { useArtifactList } from '@/output/artifacts';
 import type { CopyToProjectRequest } from '@/output/CopyToProjectDialog';
 import { useLinkedMachines } from '@/output/linked-machines';
@@ -258,95 +242,6 @@ interface RowActions {
     remove(artifact: ArtifactSummary): void;
 }
 
-function ArtifactRowMenu({
-    endpointId,
-    machineId,
-    artifact,
-    actions
-}: {
-    endpointId: string;
-    machineId: string | undefined;
-    artifact: ArtifactSummary;
-    actions: RowActions | undefined;
-}) {
-    const { t } = useTranslation('output');
-    const open = (
-        <ContextMenu.Item onClick={() => openArtifact(artifact.artifactId, artifact.title, null, machineId)}>
-            <Icon icon={SquareArrowOutUpRight} size={14} /> {t('menu.open')}
-        </ContextMenu.Item>
-    );
-    if (machineId !== undefined) {
-        return (
-            <>
-                {open}
-                <CopyHereItem machineId={machineId} artifact={artifact} />
-            </>
-        );
-    }
-    return (
-        <>
-            {open}
-            {actions !== undefined && (
-                <ContextMenu.Item onClick={() => actions.copy(artifact)}>
-                    <Icon icon={FilePlus} size={14} /> {t('menu.copyToProject')}
-                </ContextMenu.Item>
-            )}
-            <PinToCanvasSubmenu artifact={artifact} />
-            <ContextMenu.Item onClick={() => void addArtifactToSidebar(artifact)}>
-                <Icon icon={PanelLeft} size={14} /> {t('menu.addToSidebar')}
-            </ContextMenu.Item>
-            {actions !== undefined && <RemoveItem endpointId={endpointId} onRemove={() => actions.remove(artifact)} />}
-        </>
-    );
-}
-
-function PinToCanvasSubmenu({ artifact }: { artifact: ArtifactSummary }) {
-    const { t } = useTranslation('output');
-    const canvases = usePinCanvases();
-    return (
-        <ContextMenu.SubmenuRoot disabled={canvases.length === 0}>
-            <ContextMenu.SubmenuTrigger disabled={canvases.length === 0}>
-                <Icon icon={Pin} size={14} /> <span className="grow">{t('view.pinToCanvas')}</span>
-            </ContextMenu.SubmenuTrigger>
-            <ContextMenu.Popup className="min-w-48">
-                {canvases.map((view) => (
-                    <ContextMenu.Item key={view.id} onClick={() => void pinArtifact(artifact, null, view.id)}>
-                        <span className="truncate">{view.name}</span>
-                    </ContextMenu.Item>
-                ))}
-            </ContextMenu.Popup>
-        </ContextMenu.SubmenuRoot>
-    );
-}
-
-function RemoveItem({ endpointId, onRemove }: { endpointId: string; onRemove(): void }) {
-    const { t } = useTranslation('output');
-    if (!useCanRemove(endpointId, undefined)) {
-        return null;
-    }
-    return (
-        <>
-            <ContextMenu.Separator />
-            <ContextMenu.Item className="text-status-error" onClick={onRemove}>
-                <Icon icon={Trash2} size={14} /> {t('remove.action')}
-            </ContextMenu.Item>
-        </>
-    );
-}
-
-function CopyHereItem({ machineId, artifact }: { machineId: string; artifact: ArtifactSummary }) {
-    const { t } = useTranslation('output');
-    const machineCopy = useCopyToThisMachine(machineId, artifact);
-    if (machineCopy === null) {
-        return null;
-    }
-    return (
-        <ContextMenu.Item disabled={machineCopy.copying} onClick={() => machineCopy.copy(artifact.latest)}>
-            <Icon icon={MonitorDown} size={14} /> {t('copyHere.action')}
-        </ContextMenu.Item>
-    );
-}
-
 function ArtifactRow({
     endpointId,
     machineId,
@@ -396,7 +291,16 @@ function ArtifactRow({
                 <span className="shrink-0 text-xs text-text-faint tabular-nums">{formatMoment(artifact.latest.createdAt, now)}</span>
             </ContextMenu.Trigger>
             <ContextMenu.Popup>
-                <ArtifactRowMenu endpointId={endpointId} machineId={machineId} artifact={artifact} actions={actions} />
+                <ArtifactMenuItems
+                    endpointId={endpointId}
+                    machineId={machineId}
+                    artifact={artifact}
+                    version={artifact.latest}
+                    pinVersion={null}
+                    onOpen={() => openArtifact(artifact.artifactId, artifact.title, null, machineId)}
+                    onCopy={actions === undefined ? undefined : () => actions.copy(artifact)}
+                    onRemove={actions === undefined ? undefined : () => actions.remove(artifact)}
+                />
             </ContextMenu.Popup>
         </ContextMenu.Root>
     );

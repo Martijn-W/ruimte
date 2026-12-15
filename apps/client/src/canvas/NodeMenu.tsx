@@ -8,10 +8,10 @@ import {
     ChevronsUpDown,
     CircleStop,
     Copy,
+    CornerUpRight,
     Crosshair,
     Eraser,
     Expand,
-    ExternalLink,
     Frame,
     GitBranch,
     GitMerge,
@@ -419,12 +419,12 @@ function NodeMenuContent({ id, viewId: targetViewId, node, onRename, snooze, cre
                 />
             )}
             {node.kind === 'routine' && viewId !== null && (
-                <ContextMenu.Item onClick={() => setRunsHidden(viewId, id, !runsHidden)}>
+                <ContextMenu.Item closeOnClick={false} onClick={() => setRunsHidden(viewId, id, !runsHidden)}>
                     <ContextMenu.Check kind="checkbox" checked={!runsHidden} /> {t('menu.showRuns')}
                 </ContextMenu.Item>
             )}
             {node.kind === 'chat' && workflowSwitch !== null && (
-                <ContextMenu.Item onClick={workflowSwitch.toggle}>
+                <ContextMenu.Item closeOnClick={false} onClick={workflowSwitch.toggle}>
                     <ContextMenu.Check kind="checkbox" checked={workflowSwitch.shown} /> {t('menu.showWorkflow')}
                 </ContextMenu.Item>
             )}
@@ -445,7 +445,7 @@ function NodeMenuContent({ id, viewId: targetViewId, node, onRename, snooze, cre
             )}
             {workingFolder && (
                 <ContextMenu.Item onClick={() => void fireAndForget('fs.reveal', transport.request('fs.reveal', { path: workingFolder }))}>
-                    <Icon icon={ExternalLink} size={14} /> {t('menu.openIn', { app: fileManagerName(platform) })}
+                    <Icon icon={CornerUpRight} size={14} /> {t('menu.openIn', { app: fileManagerName(platform) })}
                 </ContextMenu.Item>
             )}
             {node.kind === 'file' && filePath !== null && <FileActionItems path={filePath} on="node" />}

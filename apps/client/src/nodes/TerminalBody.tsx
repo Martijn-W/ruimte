@@ -1,20 +1,8 @@
 import type { TerminalViewHandle } from '@adecore/terminal';
-import {
-    Button,
-    copyText,
-    readClipboardText,
-    Icon,
-    ContextMenu,
-    ErrorBoundary,
-    Kbd,
-    prefetcher,
-    EDIT_SHORTCUTS,
-    messageOf,
-    isApplePlatform
-} from '@adecore/ui';
+import { Button, copyText, Icon, ContextMenu, ErrorBoundary, prefetcher, messageOf } from '@adecore/ui';
 import clsx from 'clsx';
 import i18next from 'i18next';
-import { ClipboardPaste, Copy, Eraser, Eye, Play, RotateCw, Scan } from 'lucide-react';
+import { Eye, Play, RotateCw } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { clearTerminalAction, restartTerminalAction, resumeTerminalAgentAction } from '@/action-port/person-actions';
@@ -40,12 +28,12 @@ import { finderPaths } from '@/surface/canvas/finder-drop';
 import { closeHost, readNodeHost, useNodeHost, useSuggestedTitle } from '@/surface/nodes/node-host';
 import { ConnectionNotice, NodeNotice } from '@/surface/nodes/NodeNotice';
 import { openFileLink } from '@/surface/panels/file-links';
-import { CLEAR_SHORTCUT, platformShortcut } from '@/surface/terminal-keymap';
 import { hasControlCharacter, shellQuotedPaths } from '@/terminal/drop-path';
 import type { TerminalFileLink } from '@/terminal/file-links';
 import { MachineTerminal } from '@/terminal/MachineTerminal';
 import { osc52Text } from '@/terminal/osc52';
 import { SessionPortMonitor } from '@/terminal/SessionPorts';
+import { TerminalMenuItems } from '@/terminal/TerminalMenu';
 import { useTerminalFind } from '@/terminal/use-terminal-find';
 import { bindTerminalKeys, drawSession, fittedGrid } from '@/terminal/xterm';
 import { fireAndForget } from '@/transport-api/transport';
@@ -178,13 +166,6 @@ export function TerminalBody({ id, focused }: { id: string; focused: boolean }) 
         viewRef.current?.focus();
     };
 
-    const paste = async (): Promise<void> => {
-        const text = await readClipboardText();
-        if (text !== '') {
-            viewRef.current?.paste(text);
-        }
-    };
-
     return (
         <ContextMenu.Root
             onOpenChange={(open) => {
@@ -253,22 +234,7 @@ export function TerminalBody({ id, focused }: { id: string; focused: boolean }) 
                         <ContextMenu.Separator />
                     </>
                 )}
-                {/* xterm keeps its selection to itself, so this asks the terminal instead of the document.
-                    Off macOS Ctrl+C and Ctrl+A are the program's, so only paste names a key there. */}
-                <ContextMenu.Item disabled={!selected} onClick={() => copyText(viewRef.current?.selection() ?? '')}>
-                    <Icon icon={Copy} size={14} /> {t('common:action.copy')} {isApplePlatform() && <Kbd shortcut={EDIT_SHORTCUTS.copy} />}
-                </ContextMenu.Item>
-                <ContextMenu.Item onClick={() => void paste()}>
-                    <Icon icon={ClipboardPaste} size={14} /> {t('edit.paste')} <Kbd shortcut={EDIT_SHORTCUTS.paste} />
-                </ContextMenu.Item>
-                <ContextMenu.Separator />
-                <ContextMenu.Item onClick={() => viewRef.current?.selectAll()}>
-                    <Icon icon={Scan} size={14} /> {t('common:action.selectAll')} {isApplePlatform() && <Kbd shortcut={EDIT_SHORTCUTS.selectAll} />}
-                </ContextMenu.Item>
-                <ContextMenu.Separator />
-                <ContextMenu.Item onClick={() => clearTerminalAction(id)}>
-                    <Icon icon={Eraser} size={14} /> {t('menu.clear')} <Kbd shortcut={platformShortcut(CLEAR_SHORTCUT, isApplePlatform())} />
-                </ContextMenu.Item>
+                <TerminalMenuItems view={viewRef} selected={selected} onClear={() => clearTerminalAction(id)} />
                 <SlotMenuItems place="terminalMenu" context={{ node: nodeInfoOf(id) }} />
             </ContextMenu.Popup>
             {/* Outside the trigger, so a right click in the field is the field's own menu and not the terminal's. */}

@@ -283,11 +283,11 @@ const EdgeRow = memo(function EdgeRow({
                 <ContextMenu.Item onClick={() => onEdit(key)}>
                     <Icon icon={Pencil} size={14} /> {t('common:action.rename')} <ContextMenu.Hint>{t('menu.doubleClick')}</ContextMenu.Hint>
                 </ContextMenu.Item>
+                <SlotMenuItems place="lineMenu" context={{ from: nodeInfoOf(line.edge.from), to: nodeInfoOf(line.edge.to) }} />
                 <ContextMenu.Separator />
-                <ContextMenu.Item onClick={remove}>
+                <ContextMenu.Item className="text-status-error" onClick={remove}>
                     <Icon icon={Trash} size={14} /> {t('common:action.remove')}
                 </ContextMenu.Item>
-                <SlotMenuItems place="lineMenu" context={{ from: nodeInfoOf(line.edge.from), to: nodeInfoOf(line.edge.to) }} />
             </ContextMenu.Popup>
         </ContextMenu.Root>
     );

@@ -1,6 +1,6 @@
 import { copyText, Icon, Menu } from '@adecore/ui';
 import { isRecentProject } from '@ruimte/contracts';
-import { AppWindow, Copy, ExternalLink, ListX, Settings2, X } from 'lucide-react';
+import { AppWindow, Copy, CornerUpRight, ListX, Settings2, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { forgetListedProjectLocally, type ProjectMenuRow } from '@/clients/project/list';
@@ -49,7 +49,7 @@ export function ProjectPlaceActions({ row, platform, current }: { row: ProjectMe
             {folder !== null && (
                 <>
                     <Menu.Item disabled={!row.connected} onClick={() => void reveal()}>
-                        <Icon icon={ExternalLink} size={14} /> {t('projectMenu.openIn', { app: fileManagerName(platform) })}
+                        <Icon icon={CornerUpRight} size={14} /> {t('projectMenu.openIn', { app: fileManagerName(platform) })}
                     </Menu.Item>
                     <Menu.Item onClick={() => copyText(folder)}>
                         <Icon icon={Copy} size={14} /> {t('projectMenu.copyPath')}

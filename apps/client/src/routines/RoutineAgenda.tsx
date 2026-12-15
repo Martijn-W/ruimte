@@ -1,4 +1,4 @@
-import { EmptyState, Icon, Popover, ScrollArea, Switch } from '@adecore/ui';
+import { ContextMenu, EmptyState, Icon, Popover, ScrollArea, Switch } from '@adecore/ui';
 import { formatClock, formatDateTime } from '@adecore/ui/format';
 import { isDeclined, type RoutineEntry, type RoutineKind } from '@ruimte/contracts';
 import clsx from 'clsx';
@@ -11,6 +11,7 @@ import { LookIcon } from '@/routines/look';
 import { blockClass, HATCH } from '@/routines/look-class';
 import { setRoutinePaused } from '@/routines/routine-commands';
 import { useRoutineWhat } from '@/routines/routine-what';
+import { RemoveRoutineDialog, RoutineMenuItems } from '@/routines/RoutineMenu';
 import { RoutineRunPopover, type PickedRun } from '@/routines/RoutineRunPopover';
 import { blockWords, dayWords, foldWords, rowStatus, scheduleWords } from '@/routines/words';
 import { showRoutine } from '@/state/routines-stage';
@@ -37,6 +38,8 @@ interface AgendaProps {
     week: AgendaWeek;
     now: number;
     timeZone: string;
+    /* The revision of each project, which removing one of its routines is written against. */
+    revs: Readonly<Record<string, number>>;
     /* No routine to show: the empty state over the week has the attention, so nothing here asks for it. */
     empty?: boolean;
 }
@@ -45,7 +48,7 @@ function todayIndex(week: AgendaWeek, now: number): number {
     return week.days.findIndex((day) => now >= day.start && now < day.end);
 }
 
-export function RoutineAgenda({ endpointId, groups, week, now, timeZone, empty = false }: AgendaProps) {
+export function RoutineAgenda({ endpointId, groups, week, now, timeZone, revs, empty = false }: AgendaProps) {
     const { t } = useTranslation('routines');
     const [picked, setPicked] = useState<PickedRun | null>(null);
     const today = todayIndex(week, now);
@@ -94,6 +97,7 @@ export function RoutineAgenda({ endpointId, groups, week, now, timeZone, empty =
                                 key={entry.routine.id}
                                 endpointId={endpointId}
                                 entry={entry}
+                                rev={revs[entry.projectId] ?? 0}
                                 week={week}
                                 now={now}
                                 timeZone={timeZone}
@@ -126,7 +130,7 @@ export function RoutineAgenda({ endpointId, groups, week, now, timeZone, empty =
     );
 }
 
-export function RoutineWeekList({ endpointId, groups, week, now, timeZone }: Omit<AgendaProps, 'empty'>) {
+export function RoutineWeekList({ endpointId, groups, week, now, timeZone }: Omit<AgendaProps, 'empty' | 'revs'>) {
     const { t } = useTranslation('routines');
     const [picked, setPicked] = useState<PickedRun | null>(null);
     const today = todayIndex(week, now);
@@ -209,6 +213,7 @@ export function AgendaLegend() {
 function AgendaRow({
     endpointId,
     entry,
+    rev,
     week,
     now,
     timeZone,
@@ -217,6 +222,7 @@ function AgendaRow({
 }: {
     endpointId: string;
     entry: RoutineEntry;
+    rev: number;
     week: AgendaWeek;
     now: number;
     timeZone: string;
@@ -236,51 +242,61 @@ function AgendaRow({
             ? status.text
             : [scheduleWords(entry.routine.schedule), what, paused ? t('row.paused') : null].filter((part) => part !== null).join(' · ');
     const cells = band === null ? week.days : week.days.slice(0, band.from);
+    const [removing, setRemoving] = useState(false);
+
     return (
-        <div className={`${GRID} min-h-12 border-b border-border-soft`} role="row" data-routine={entry.routine.id}>
-            <div className="flex min-w-0 items-center gap-2.5 px-3 py-1.5" role="rowheader">
-                <button type="button" className="flex min-w-0 grow flex-col items-start text-left" onClick={() => showRoutine(target)}>
-                    <span className={clsx('w-full truncate text-sm font-medium hover:underline', declined ? 'text-text-muted' : 'text-text')}>
-                        {entry.routine.title}
-                    </span>
-                    <span className={clsx('w-full truncate text-xs', status.tone === 'needs' ? 'text-status-needs-you' : 'text-text-muted')}>{subtitle}</span>
-                </button>
-                <Switch
-                    checked={!paused && !declined}
-                    label={t(paused ? 'actions.resume' : 'actions.pause')}
-                    disabled={!entry.approved}
-                    onCheckedChange={(on) => setRoutinePaused(endpointId, entry, !on)}
-                />
-            </div>
-            {cells.map((day, index) => (
-                <div key={day.date} role="gridcell" className="flex min-w-0 flex-col gap-1 p-1">
-                    {cellItems(
-                        blocks.filter((block) => block.day === index),
-                        entry.routine.schedule
-                    ).map((item) =>
-                        item.kind === 'block' ? (
-                            <Block
-                                key={item.key}
-                                block={item.block}
-                                entry={entry}
-                                timeZone={timeZone}
-                                picked={item.block.run !== null && item.block.run.runId === pickedRunId}
-                                onPick={onPick}
-                            />
-                        ) : item.kind === 'runs' ? (
-                            <FoldedRuns key={item.key} item={item} entry={entry} timeZone={timeZone} pickedRunId={pickedRunId} onPick={onPick} />
-                        ) : (
-                            <ComingChip key={item.key} item={item} entry={entry} timeZone={timeZone} />
-                        )
-                    )}
+        <ContextMenu.Root>
+            <ContextMenu.Trigger className={`${GRID} min-h-12 border-b border-border-soft`} role="row" data-routine={entry.routine.id}>
+                <div className="flex min-w-0 items-center gap-2.5 px-3 py-1.5" role="rowheader">
+                    <button type="button" className="flex min-w-0 grow flex-col items-start text-left" onClick={() => showRoutine(target)}>
+                        <span className={clsx('w-full truncate text-sm font-medium hover:underline', declined ? 'text-text-muted' : 'text-text')}>
+                            {entry.routine.title}
+                        </span>
+                        <span className={clsx('w-full truncate text-xs', status.tone === 'needs' ? 'text-status-needs-you' : 'text-text-muted')}>
+                            {subtitle}
+                        </span>
+                    </button>
+                    <Switch
+                        checked={!paused && !declined}
+                        label={t(paused ? 'actions.resume' : 'actions.pause')}
+                        disabled={!entry.approved}
+                        onCheckedChange={(on) => setRoutinePaused(endpointId, entry, !on)}
+                    />
                 </div>
-            ))}
-            {band !== null && (
-                <div role="gridcell" className="min-w-0 p-1" style={{ gridColumn: `span ${band.to - band.from + 1}` }}>
-                    <PausedBand endpointId={endpointId} entry={entry} timeZone={timeZone} />
-                </div>
-            )}
-        </div>
+                {cells.map((day, index) => (
+                    <div key={day.date} role="gridcell" className="flex min-w-0 flex-col gap-1 p-1">
+                        {cellItems(
+                            blocks.filter((block) => block.day === index),
+                            entry.routine.schedule
+                        ).map((item) =>
+                            item.kind === 'block' ? (
+                                <Block
+                                    key={item.key}
+                                    block={item.block}
+                                    entry={entry}
+                                    timeZone={timeZone}
+                                    picked={item.block.run !== null && item.block.run.runId === pickedRunId}
+                                    onPick={onPick}
+                                />
+                            ) : item.kind === 'runs' ? (
+                                <FoldedRuns key={item.key} item={item} entry={entry} timeZone={timeZone} pickedRunId={pickedRunId} onPick={onPick} />
+                            ) : (
+                                <ComingChip key={item.key} item={item} entry={entry} timeZone={timeZone} />
+                            )
+                        )}
+                    </div>
+                ))}
+                {band !== null && (
+                    <div role="gridcell" className="min-w-0 p-1" style={{ gridColumn: `span ${band.to - band.from + 1}` }}>
+                        <PausedBand endpointId={endpointId} entry={entry} timeZone={timeZone} />
+                    </div>
+                )}
+            </ContextMenu.Trigger>
+            <ContextMenu.Popup>
+                <RoutineMenuItems endpointId={endpointId} entry={entry} onRemove={() => setRemoving(true)} />
+            </ContextMenu.Popup>
+            <RemoveRoutineDialog endpointId={endpointId} entry={entry} rev={rev} open={removing} onClose={() => setRemoving(false)} />
+        </ContextMenu.Root>
     );
 }
 

@@ -18,6 +18,11 @@
     "forceStop": "{{name}} geforceerd stoppen",
     "editLaunch": "{{name}} bewerken",
     "showOutput": "Output tonen",
+    "line": {
+        "copyCommand": "Commando kopiëren",
+        "copyAddress": "Adres kopiëren",
+        "openAddress": "Adres openen"
+    },
     "menu": {
         "open": "Launches",
         "new": "Nieuwe launch…"

@@ -200,6 +200,22 @@ describe('Routines', () => {
         expect(machine.requests('routine.resume')[0]).toEqual({ projectId: 'project-atlas', routineId: 'bundle' });
     });
 
+    test('a right click on a row of the week offers what the routine can be asked, with Remove last', async () => {
+        const items = (): (string | undefined)[] => [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map((item) => item.textContent?.trim());
+        await openStage();
+        await act(async () => {
+            document.body
+                .querySelector('[data-routine="morning"]')!
+                .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 10, clientY: 10, button: 2 }));
+        });
+        await until(() => items().length > 0);
+        expect(items()).toEqual(['Run now', 'Edit', 'Pause', 'Show on canvas', 'Remove']);
+
+        await clickOn(document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')[2] ?? null);
+        await until(() => machine.requests('routine.pause').length === 1);
+        expect(machine.requests('routine.pause')[0]).toEqual({ projectId: 'project-atlas', routineId: 'morning' });
+    });
+
     test('approving a routine from git sends the digest that was shown', async () => {
         routines = [MORNING, HELD];
         await openStage();

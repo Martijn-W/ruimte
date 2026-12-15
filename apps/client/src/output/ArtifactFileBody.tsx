@@ -1,4 +1,4 @@
-import { EmptyState, ScrollArea } from '@adecore/ui';
+import { EmptyState, ScrollArea, TextMenu } from '@adecore/ui';
 import { injectVisualBootstrap, type ArtifactFile } from '@ruimte/contracts';
 import { CircleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -23,6 +23,9 @@ interface ArtifactFileProps {
     title: string;
     /* A version never changes, so its time pins the bytes the way a file's mtime does. */
     createdAt: number;
+
+    /* What the artifact can be asked, under Copy and Select all on a right-click in its text: `ContextMenu.Item`s. */
+    menu?: ReactNode;
 }
 
 /*
@@ -87,9 +90,19 @@ export function ArtifactPage({ endpointId, reference, file, files, title, auto =
     return <div className="relative min-h-0 grow">{frame}</div>;
 }
 
-function ArtifactText({ endpointId, reference, file, markdown }: ArtifactFileProps & { markdown: boolean }) {
+function ArtifactText({ endpointId, reference, file, markdown, menu }: ArtifactFileProps & { markdown: boolean }) {
     const { t } = useTranslation('output');
     const text = useArtifactText(endpointId, reference, file);
+    // A node on a canvas hands no menu, and a right-click there stays the node's.
+    const frame = (body: ReactNode): ReactNode =>
+        menu === undefined ? (
+            body
+        ) : (
+            <TextMenu className="flex min-h-0 min-w-0 grow flex-col" items={menu}>
+                {body}
+            </TextMenu>
+        );
+
     if (text.status !== 'ready') {
         return (
             <div className="grid min-h-0 grow place-items-center">
@@ -102,13 +115,14 @@ function ArtifactText({ endpointId, reference, file, markdown }: ArtifactFilePro
         );
     }
     if (!markdown) {
-        return (
+        return frame(
             <div className="flex min-h-0 min-w-0 grow flex-col">
                 <CodeText text={text.text} language={languageOfName(file.name)} />
             </div>
         );
     }
-    return (
+
+    return frame(
         <ScrollArea className="grow" viewportClassName="px-6 py-6 select-text">
             <div className="mx-auto max-w-[768px]">
                 <FileMarkdown text={text.text} />

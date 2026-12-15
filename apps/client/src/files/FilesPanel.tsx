@@ -1015,6 +1015,7 @@ export function FilesPanel() {
                                             >
                                                 <Icon icon={Pencil} size={14} /> {t('files.rename.menu')}
                                             </ContextMenu.Item>
+                                            <ContextMenu.Separator />
                                         </>
                                     )}
                                     <ContextMenu.Item onClick={() => startFromMenu('file', creationParentOf(menuPath))}>

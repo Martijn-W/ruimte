@@ -1,10 +1,10 @@
 import type { TerminalViewHandle } from '@adecore/terminal';
-import { Button, ButtonGroup, Icon, Menu, PanelEmpty, useNow, messageOf, isApplePlatform } from '@adecore/ui';
+import { Button, ButtonGroup, cameThroughPortal, ContextMenu, copyText, Icon, Menu, PanelEmpty, useNow, messageOf, isApplePlatform } from '@adecore/ui';
 import { formatAgo, formatDuration } from '@adecore/ui/format';
 import clsx from 'clsx';
 import i18next from 'i18next';
-import { ChevronDown, ExternalLink, Play, Plus, Smartphone } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { ChevronDown, Copy, ExternalLink, Link, Play, Plus, Smartphone } from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDeviceList } from '@/clients/devices/state';
 import { useProjectRepos } from '@/controllers/git-repos';
@@ -23,6 +23,7 @@ import { NodeNotice } from '@/surface/nodes/NodeNotice';
 import { PanelHeaderActions, PanelHeaderSlot } from '@/surface/PanelHeaderSlot';
 import { isAppShortcut, isTerminalPaste, macMotionSequence } from '@/surface/terminal-keymap';
 import { MachineTerminal } from '@/terminal/MachineTerminal';
+import { TerminalMenu } from '@/terminal/TerminalMenu';
 import { drawSession, fittedGrid } from '@/terminal/xterm';
 import { LaunchesScene } from '@/ui/EmptyScenes';
 import { deviceClientFor, sessionClientFor } from '@/workspace/connections';
@@ -167,20 +168,79 @@ function LaunchDevice({ target }: { target: DeviceTarget }) {
     );
 }
 
+interface LaunchLineMenuProps {
+    command: string | undefined;
+    address: string | null;
+    reachable: boolean;
+    className: string;
+    children: ReactNode;
+}
+
+function LaunchLineMenu({ command, address, reachable, className, children }: LaunchLineMenuProps) {
+    const { t } = useTranslation('launches');
+
+    // A group has no command of its own, and a menu with no items would open empty.
+    if (command === undefined && address === null) {
+        return <div className={className}>{children}</div>;
+    }
+
+    return (
+        <ContextMenu.Root>
+            <ContextMenu.Trigger
+                className={className}
+                onContextMenu={(event) => {
+                    // The device picker's menu is a child here as well, and a right-click in it is not one on the line.
+                    if (cameThroughPortal(event)) {
+                        event.preventBaseUIHandler();
+                    }
+                }}
+            >
+                {children}
+            </ContextMenu.Trigger>
+            <ContextMenu.Popup>
+                {address !== null && reachable && (
+                    <>
+                        <ContextMenu.Item onClick={() => openLaunchAddress(address)}>
+                            <Icon icon={ExternalLink} size={14} /> {t('line.openAddress')}
+                        </ContextMenu.Item>
+                        <ContextMenu.Separator />
+                    </>
+                )}
+                {command !== undefined && (
+                    <ContextMenu.Item onClick={() => copyText(command)}>
+                        <Icon icon={Copy} size={14} /> {t('line.copyCommand')}
+                    </ContextMenu.Item>
+                )}
+                {address !== null && (
+                    <ContextMenu.Item onClick={() => copyText(address)}>
+                        <Icon icon={Link} size={14} /> {t('line.copyAddress')}
+                    </ContextMenu.Item>
+                )}
+            </ContextMenu.Popup>
+        </ContextMenu.Root>
+    );
+}
+
 /* The line above the output: where the command runs, what it is, and the address it answers on. */
 function LaunchOutput({ view }: { view: LaunchView }) {
     const { t } = useTranslation('launches');
     const reachable = useAddressReachable();
     const { launch, status } = view;
     const address = view.phase === 'running' && launch.url !== undefined ? launch.url : null;
-    const device = launch.command === undefined ? null : deviceTargetOf(launch.command);
+    const { command } = launch;
+    const device = command === undefined ? null : deviceTargetOf(command);
 
     return (
         <div className="flex min-h-0 grow flex-col">
-            <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 font-mono text-xs text-text-faint">
+            <LaunchLineMenu
+                command={command}
+                address={address}
+                reachable={reachable}
+                className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-3 font-mono text-xs text-text-faint"
+            >
                 {launch.cwd !== undefined && launch.cwd !== '' && <span className="shrink-0">{launch.cwd}</span>}
                 <span className="shrink-0">$</span>
-                <span className="min-w-0 grow truncate text-text-muted">{launch.command}</span>
+                <span className="min-w-0 grow truncate text-text-muted">{command}</span>
                 {address !== null &&
                     (reachable ? (
                         <button
@@ -195,7 +255,7 @@ function LaunchOutput({ view }: { view: LaunchView }) {
                         <span className="shrink-0">{shortAddress(address)}</span>
                     ))}
                 {device !== null && <LaunchDevice target={device} />}
-            </div>
+            </LaunchLineMenu>
             {status === null ? (
                 <PanelEmpty
                     icon={Play}
@@ -280,7 +340,7 @@ function LaunchTerminal({ sessionId }: { sessionId: string }) {
     }, [sessions, sessionId]);
 
     return (
-        <div className="relative min-h-0 grow bg-term-bg">
+        <TerminalMenu view={viewRef} className="relative min-h-0 grow bg-term-bg">
             {sessions && (
                 <MachineTerminal
                     ref={viewRef}
@@ -293,6 +353,6 @@ function LaunchTerminal({ sessionId }: { sessionId: string }) {
                 />
             )}
             {failure !== null && <NodeNotice tone="error">{failure}</NodeNotice>}
-        </div>
+        </TerminalMenu>
     );
 }

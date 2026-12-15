@@ -17,7 +17,6 @@
         "usage": "Verbruik",
         "openInAnotherCell": ", open in een andere cel",
         "shared": "Gedeeld met team",
-        "doubleClick": "dubbelklik",
         "activeProject": "Actief",
         "waitingCount": "{{count}} wachtend",
         "promptLoading": "Lezen wat het vraagt…",
@@ -422,7 +421,7 @@
         "moveTab": "Tabblad verplaatsen",
         "cell": "Cel",
         "conversation": "Gesprek",
-        "openIn": "Openen in {{app}}"
+        "openIn": "Tonen in {{app}}"
     },
     "share": {
         "start": "Delen met team",
@@ -486,7 +485,7 @@
     },
     "projectMenu": {
         "folderGone": "Die map bestaat niet meer",
-        "openIn": "Openen in {{app}}",
+        "openIn": "Tonen in {{app}}",
         "projectSettings": "Projectinstellingen…",
         "closeProject": "Project sluiten",
         "projects": "Projecten",

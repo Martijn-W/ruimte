@@ -207,11 +207,11 @@ export function ViewMenuItems({ viewId, kind, onSidebar = false }: ViewMenuItems
                 </>
             )}
 
+            <SlotMenuItems kit={Menu} place="viewMenu" context={{ target: { id: viewId, kind } }} />
             <Menu.Separator />
             <Menu.Item className="text-status-error" onClick={() => askDeleteView(viewId)}>
                 <Icon icon={Trash} size={14} /> {t('common:action.delete')}
             </Menu.Item>
-            <SlotMenuItems kit={Menu} place="viewMenu" context={{ target: { id: viewId, kind } }} />
         </>
     );
 }

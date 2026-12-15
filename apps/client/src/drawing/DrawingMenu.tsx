@@ -1,4 +1,4 @@
-import { Icon, Kbd, ContextMenu } from '@adecore/ui';
+import { Icon, Kbd, KEY_SHORTCUTS, ContextMenu } from '@adecore/ui';
 import {
     ArrowDownToLine,
     ArrowUpToLine,
@@ -91,7 +91,7 @@ export function DrawingMenuPopup() {
             </ContextMenu.Item>
             <ContextMenu.Separator />
             <ContextMenu.Item className="text-status-error" disabled={!has} onClick={() => void deleteSelection(store)}>
-                <Icon icon={Trash} size={14} /> {t('common:action.delete')} <kbd>⌫</kbd>
+                <Icon icon={Trash} size={14} /> {t('common:action.delete')} <Kbd shortcut={KEY_SHORTCUTS.backspace} />
             </ContextMenu.Item>
         </ContextMenu.Popup>
     );

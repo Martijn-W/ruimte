@@ -26,20 +26,18 @@ import {
     type ArtifactProvenance,
     type ArtifactVersion
 } from '@ruimte/contracts';
+import i18next from 'i18next';
 import {
     ArrowRight,
     ChevronDown,
     CircleAlert,
     Clock,
     Download,
-    FilePlus,
     GitCompare,
     Info,
     Lock,
-    MonitorDown,
     MoreHorizontal,
     Package,
-    Pin,
     Trash2,
     WifiOff,
     type LucideIcon
@@ -48,10 +46,11 @@ import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { FileToolbarToggle } from '@/files/FileToolbar';
-import { pinArtifact, useCanRemove, useCopyToThisMachine, usePinCanvases } from '@/output/artifact-actions';
+import { useCanRemove, useCopyToThisMachine } from '@/output/artifact-actions';
 import { canDownload, downloadArtifactFile, useArtifactText, type ArtifactFileRef } from '@/output/artifact-bytes';
 import { comparable } from '@/output/artifact-list';
 import { ArtifactFileBody } from '@/output/ArtifactFileBody';
+import { ArtifactMenuItems } from '@/output/ArtifactMenuItems';
 import type { CopyToProjectRequest } from '@/output/CopyToProjectDialog';
 import { fileViewOf, firstShownFile } from '@/output/file-view';
 import { showChat, useChatName } from '@/output/kinds';
@@ -175,6 +174,24 @@ function ArtifactBody({
         }
     };
 
+    // Pin to canvas keeps the version picked unless that is the latest, which the node then follows.
+    const menu: ArtifactMenu | null =
+        version === null
+            ? null
+            : (onDownload) => (
+                  <ArtifactMenuItems
+                      endpointId={endpointId}
+                      machineId={machineId}
+                      artifact={artifact}
+                      version={version}
+                      pinVersion={version.versionId === latest.versionId ? null : version.versionId}
+                      sidebar={pin === undefined}
+                      onCopy={() => setCopy({ version, open: true, round: (copy?.round ?? 0) + 1 })}
+                      onDownload={onDownload}
+                      onRemove={() => askRemove(null)}
+                  />
+              );
+
     return (
         <div className="flex min-h-0 min-w-0 grow flex-col">
             <ArtifactToolbar asView={pin !== undefined}>
@@ -201,15 +218,10 @@ function ArtifactBody({
                 {version !== null && (
                     <OriginPopover endpointId={endpointId} artifact={artifact} version={version} latest={latest} chatPresent={result.chatPresent} />
                 )}
-                {version !== null && (
-                    <ActionsMenu
-                        artifact={artifact}
-                        version={version}
-                        latest={latest}
-                        machineId={machineId}
-                        onCopy={() => setCopy({ version, open: true, round: (copy?.round ?? 0) + 1 })}
-                        onRemove={canRemove ? () => askRemove(null) : undefined}
-                    />
+                {menu !== null && (
+                    <ActionsMenu artifact={artifact} machineId={machineId}>
+                        {menu()}
+                    </ActionsMenu>
                 )}
             </ArtifactToolbar>
             <div className="flex min-h-0 min-w-0 grow flex-col">
@@ -225,7 +237,7 @@ function ArtifactBody({
                         {compare && base !== null ? (
                             <CompareBody endpointId={endpointId} artifact={artifact} version={version} base={base} />
                         ) : (
-                            <VersionBody endpointId={endpointId} artifact={artifact} version={version} />
+                            <VersionBody endpointId={endpointId} artifact={artifact} version={version} menu={menu ?? undefined} />
                         )}
                     </ErrorBoundary>
                 )}
@@ -382,75 +394,34 @@ function BaseMenu({
     );
 }
 
-/*
- * What a person does with the version on screen, behind the bar's last button. Another machine's
- * artifact is only copied here; Pin to canvas keeps the version picked unless that is the latest,
- * which the node then follows.
- */
-function ActionsMenu({
-    artifact,
-    version,
-    latest,
-    machineId,
-    onCopy,
-    onRemove
-}: {
-    artifact: Artifact;
-    version: ArtifactVersion;
-    latest: ArtifactVersion;
-    machineId: string | undefined;
-    onCopy(): void;
-    onRemove?: () => void;
-}) {
+/* What a person does with the version on screen, behind the bar's last button. */
+function ActionsMenu({ artifact, machineId, children }: { artifact: Artifact; machineId: string | undefined; children: ReactNode }) {
     const { t } = useTranslation('output');
-    const canvases = usePinCanvases();
     const machineCopy = useCopyToThisMachine(machineId ?? '', artifact);
+
+    // Another machine's artifact is only copied here, so without that copy the menu would open empty.
     if (machineId !== undefined && machineCopy === null) {
         return null;
     }
+
     return (
         <Menu.Root>
             <IconButton icon={MoreHorizontal} size="sm" label={t('common:action.more')} render={<Menu.Trigger />} />
             <Menu.Popup align="end" className="min-w-52">
-                {/* Only another machine's artifact has a copy here, so the menu is that copy or this machine's actions. */}
-                {machineCopy === null ? (
-                    <>
-                        <Menu.Item onClick={onCopy}>
-                            <Icon icon={FilePlus} size={14} /> {t('menu.copyToProject')}
-                        </Menu.Item>
-                        <Menu.SubmenuRoot disabled={canvases.length === 0}>
-                            <Menu.SubmenuTrigger disabled={canvases.length === 0}>
-                                <Icon icon={Pin} size={14} /> <span className="grow">{t('view.pinToCanvas')}</span>
-                            </Menu.SubmenuTrigger>
-                            <Menu.Popup className="min-w-48">
-                                {canvases.map((view) => (
-                                    <Menu.Item
-                                        key={view.id}
-                                        onClick={() => void pinArtifact(artifact, version.versionId === latest.versionId ? null : version.versionId, view.id)}
-                                    >
-                                        <span className="truncate">{view.name}</span>
-                                    </Menu.Item>
-                                ))}
-                            </Menu.Popup>
-                        </Menu.SubmenuRoot>
-                        {onRemove !== undefined && (
-                            <>
-                                <Menu.Separator />
-                                <Menu.Item className="text-status-error" onClick={onRemove}>
-                                    <Icon icon={Trash2} size={14} /> {t('remove.action')}
-                                </Menu.Item>
-                            </>
-                        )}
-                    </>
-                ) : (
-                    <Menu.Item disabled={machineCopy.copying} onClick={() => machineCopy.copy(version)}>
-                        <Icon icon={MonitorDown} size={14} /> {machineCopy.copying ? t('copyHere.copying') : t('copyHere.action')}
-                    </Menu.Item>
-                )}
+                {children}
             </Menu.Popup>
         </Menu.Root>
     );
 }
+
+function downloadFile(endpointId: string, artifact: Artifact, version: ArtifactVersion, index: number): void {
+    downloadArtifactFile(endpointId, refOf(artifact, version, index), version.files[index]!).catch((error: unknown) =>
+        useToasts.getState().show({ kind: 'error', title: i18next.t('output:view.downloadFailed'), description: messageOf(error) })
+    );
+}
+
+/* The artifact's menu items, with a download of the file on screen where one is. */
+type ArtifactMenu = (onDownload?: () => void) => ReactNode;
 
 function refOf(artifact: Artifact, version: ArtifactVersion, file: number): ArtifactFileRef {
     return { artifactId: artifact.artifactId, versionId: version.versionId, file };
@@ -460,7 +431,17 @@ function refOf(artifact: Artifact, version: ArtifactVersion, file: number): Arti
  * What a version holds, drawn by what its files are, whatever its kind says; an artifact node on a
  * canvas draws the same. Several pictures stand together, any other set shows one file at a time.
  */
-export function VersionBody({ endpointId, artifact, version }: { endpointId: string; artifact: Artifact; version: ArtifactVersion }) {
+export function VersionBody({
+    endpointId,
+    artifact,
+    version,
+    menu
+}: {
+    endpointId: string;
+    artifact: Artifact;
+    version: ArtifactVersion;
+    menu?: ArtifactMenu;
+}) {
     const [picked, setPicked] = useState<{ versionId: string; file: number } | null>(null);
     if (version.files.length > 1 && version.files.every((file) => fileViewOf(file) === 'image')) {
         return <ImagesBody endpointId={endpointId} artifact={artifact} version={version} />;
@@ -483,6 +464,7 @@ export function VersionBody({ endpointId, artifact, version }: { endpointId: str
                     files={version.files}
                     title={artifact.title}
                     createdAt={version.createdAt}
+                    menu={menu?.(canDownload(file) ? () => downloadFile(endpointId, artifact, version, index) : undefined)}
                 />
             )}
         </div>
@@ -595,11 +577,8 @@ function FilesBody({ endpointId, artifact, version }: { endpointId: string; arti
 
 function FileRows({ endpointId, artifact, version }: { endpointId: string; artifact: Artifact; version: ArtifactVersion }) {
     const { t } = useTranslation('output');
-    const download = (index: number): void => {
-        downloadArtifactFile(endpointId, refOf(artifact, version, index), version.files[index]!).catch((error: unknown) =>
-            useToasts.getState().show({ kind: 'error', title: t('view.downloadFailed'), description: messageOf(error) })
-        );
-    };
+    const download = (index: number): void => downloadFile(endpointId, artifact, version, index);
+
     return (
         <ul className="flex flex-col">
             {version.files.map((file, index) => (

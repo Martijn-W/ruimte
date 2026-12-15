@@ -1,4 +1,4 @@
-import { Button, ButtonGroup, Dialog, IconButton, ScrollArea, Select } from '@adecore/ui';
+import { Button, ButtonGroup, Dialog, IconButton, ScrollArea, Select, TextMenu } from '@adecore/ui';
 import { LANGUAGE_TRACE_VALUES, type LanguageLogLine, type LanguageServerStatus, type LanguageTraceValue } from '@ruimte/contracts';
 import { RefreshCw } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -66,6 +66,7 @@ export function LogDialog({ server, tracker, onClose }: { server: string | null;
                     </div>
                 </div>
                 <ScrollArea
+                    render={<TextMenu />}
                     className="grow overflow-hidden rounded-md bg-surface-sunken"
                     viewportClassName="p-3 font-mono text-xs whitespace-pre-wrap break-words text-text-muted select-text"
                 >

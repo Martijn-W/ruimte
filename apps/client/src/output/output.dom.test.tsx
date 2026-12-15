@@ -400,7 +400,17 @@ describe('the artifact view', () => {
         await act(async () => machine.answersOnly(all.filter((type) => type !== 'artifact.remove')));
         await openDependencies();
         await openMore();
-        expect(menuItems()).toEqual(['Copy to project…', 'Pin to canvas']);
+        expect(menuItems()).toEqual(['Copy to project…', 'Pin to canvas', 'Add to sidebar']);
+    });
+
+    test('a right click in the text offers Copy and Select all over what the artifact can be asked', async () => {
+        await openDependencies();
+        const words = [...page.host.querySelectorAll<HTMLElement>('*')].findLast((element) => element.textContent?.includes('9 behind'));
+        await rightClick(words);
+        // The first two end in the platform's shortcut.
+        expect(menuItems()[0]).toStartWith('Copy');
+        expect(menuItems()[1]).toStartWith('Select all');
+        expect(menuItems().slice(2)).toEqual(['Copy to project…', 'Pin to canvas', 'Add to sidebar', 'Download', 'Remove…']);
     });
 
     test('Copy to project shows the folders of the project in a tree of its own height', async () => {

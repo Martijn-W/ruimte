@@ -17,7 +17,6 @@
         "usage": "Usage",
         "openInAnotherCell": ", open in another cell",
         "shared": "Shared with team",
-        "doubleClick": "dbl-click",
         "activeProject": "Active",
         "waitingCount": "{{count}} waiting",
         "promptLoading": "Reading what it asks…",
@@ -422,7 +421,7 @@
         "moveTab": "Move tab",
         "cell": "Cell",
         "conversation": "Conversation",
-        "openIn": "Open in {{app}}"
+        "openIn": "Reveal in {{app}}"
     },
     "share": {
         "start": "Share with team",
@@ -486,7 +485,7 @@
     },
     "projectMenu": {
         "folderGone": "That folder is gone",
-        "openIn": "Open in {{app}}",
+        "openIn": "Reveal in {{app}}",
         "projectSettings": "Project settings…",
         "closeProject": "Close project",
         "projects": "Projects",

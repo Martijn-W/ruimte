@@ -1,5 +1,5 @@
 import { AgentIcon } from '@adecore/agents-react/providers';
-import { Icon, IconButton, Menu, Tooltip } from '@adecore/ui';
+import { Icon, IconButton, Kbd, Menu, Tooltip } from '@adecore/ui';
 import type { MenuNode, MenuSpec } from '@ruimte/desktop-bridge';
 import { Menu as MenuGlyph } from 'lucide-react';
 import { useState } from 'react';
@@ -75,7 +75,7 @@ function MenuRows({ items, canStopMachine }: { items: MenuNode[]; canStopMachine
                     >
                         {node.checked === undefined ? <RowIcon id={node.id} /> : <Menu.Check kind={node.radio ? 'radio' : 'checkbox'} checked={node.checked} />}
                         <span className="min-w-0 grow truncate">{node.label}</span>
-                        {node.keys && <Menu.Hint>{node.keys}</Menu.Hint>}
+                        {node.keys && <Kbd>{node.keys}</Kbd>}
                     </Menu.Item>
                 );
             case 'role':

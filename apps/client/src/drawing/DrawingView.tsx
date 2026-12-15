@@ -34,6 +34,7 @@ import { isWritten, newSeed, useDrawing, useDrawingStore } from '@/state/drawing
 import { useSettings } from '@/state/settings';
 import { usePaletteKey } from '@/state/theme';
 import { isSpaceDown } from '@/surface/canvas/space-pan';
+import { isTypingTarget } from '@/surface/canvas/typing-target';
 import { useWheelCamera } from '@/surface/canvas/use-wheel-camera';
 import { DrawingScene } from '@/ui/EmptyScenes';
 import { nearestHandle } from './handle-hit';
@@ -217,7 +218,12 @@ export function DrawingView({ id }: { id: string }) {
     /* A right-click selects what it lands on, or clears the selection on the paper, so the menu speaks about what is under the pointer. */
     const onContextMenu = (e: React.MouseEvent): void => {
         const state = drawingStore.getState();
-        // A text being typed keeps its own field's menu; the drawing's would act on the element behind it.
+        // A text being typed keeps its own field's menu, which the trigger leaves to the platform.
+        if (isTypingTarget(e.target)) {
+            e.stopPropagation();
+            return;
+        }
+        // The drawing's menu would act on the element behind the text being typed.
         if (isChrome(e.target) || state.editingTextId !== null) {
             e.preventDefault();
             e.stopPropagation();

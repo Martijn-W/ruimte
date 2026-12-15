@@ -45,7 +45,7 @@ function NoteEditor({ id, body }: { id: string; body: string }) {
                 setRange(open && field ? [field.selectionStart, field.selectionEnd] : [0, 0]);
             }}
         >
-            <ContextMenu.Trigger className="h-full w-full">
+            <ContextMenu.Trigger fields className="h-full w-full">
                 <div ref={dictationRoot} className="flex h-full min-h-0 flex-col">
                     <textarea
                         ref={ref}

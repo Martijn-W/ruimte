@@ -146,7 +146,7 @@ function DeviceMoreMenu({ device }: { device: DeviceInfo }) {
                 )}
                 {canErase && (canRestart || canShake || canWarn) && <Menu.Separator />}
                 {canErase && (
-                    <Menu.Item onClick={() => useDevices.getState().askErase({ endpointId, device })}>
+                    <Menu.Item className="text-status-error" onClick={() => useDevices.getState().askErase({ endpointId, device })}>
                         <Icon icon={Eraser} size={14} /> {t('device.erase.open')}
                     </Menu.Item>
                 )}
@@ -184,10 +184,10 @@ function DeviceButtons({ device }: { device: DeviceInfo }) {
             <Menu.Root>
                 <IconButton render={<Menu.Trigger />} icon={RotateCw} label={t('device.controls.rotate')} />
                 <Menu.Popup align="end">
-                    <Menu.Item onClick={() => send({ kind: 'rotate', direction: 'left' })}>
+                    <Menu.Item closeOnClick={false} onClick={() => send({ kind: 'rotate', direction: 'left' })}>
                         <Icon icon={RotateCcw} size={14} /> {t('device.controls.rotateLeft')}
                     </Menu.Item>
-                    <Menu.Item onClick={() => send({ kind: 'rotate', direction: 'right' })}>
+                    <Menu.Item closeOnClick={false} onClick={() => send({ kind: 'rotate', direction: 'right' })}>
                         <Icon icon={RotateCw} size={14} /> {t('device.controls.rotateRight')}
                     </Menu.Item>
                 </Menu.Popup>

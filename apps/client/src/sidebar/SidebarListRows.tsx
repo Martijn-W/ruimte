@@ -1,9 +1,9 @@
 import { AgentIcon } from '@adecore/agents-react/providers';
-import { Tooltip, Icon, Input, ListRow, ContextMenu, Menu, SectionLabel, isApplePlatform } from '@adecore/ui';
+import { cameThroughPortal, Tooltip, Icon, Input, Kbd, KEY_SHORTCUTS, ListRow, ContextMenu, Menu, SectionLabel, isApplePlatform } from '@adecore/ui';
 import { MAX_TITLE_LENGTH } from '@ruimte/actions';
 import type { AgentKind, AgentStatus, CanvasNodeKind } from '@ruimte/contracts';
 import clsx from 'clsx';
-import { ChevronRight, Globe, PanelTop, Pencil, PictureInPicture2, Plus, Trash, TriangleAlert, Users } from 'lucide-react';
+import { ChevronRight, Globe, PanelTop, Pencil, PictureInPicture2, Plus, SquareArrowOutUpRight, Trash, TriangleAlert, Users } from 'lucide-react';
 import { createContext, useContext, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { renameNodeAction, renameViewAction } from '@/action-port/person-actions';
@@ -397,7 +397,7 @@ export function SubheaderRow({ row, tabbable, onDelete, onDrag }: Omit<ViewRowPr
             </ContextMenu.Trigger>
             <ContextMenu.Popup finalFocus={() => renamingView.get() !== view.id}>
                 <ContextMenu.Item onClick={() => rename(true)}>
-                    <Icon icon={Pencil} size={14} /> {t('common:action.rename')} <ContextMenu.Hint>{t('sidebar.doubleClick')}</ContextMenu.Hint>
+                    <Icon icon={Pencil} size={14} /> {t('common:action.rename')} <Kbd shortcut={KEY_SHORTCUTS.rename} />
                 </ContextMenu.Item>
                 <ContextMenu.Separator />
                 <ContextMenu.Item className="text-status-error" onClick={onDelete}>
@@ -753,8 +753,7 @@ export function ProjectSeparatorRow({
             </ContextMenu.Trigger>
             <ContextMenu.Popup finalFocus={() => useSidebarProjects.getState().renamingSeparatorId !== separator.id}>
                 <ContextMenu.Item onClick={() => rename(true)}>
-                    <Icon icon={Pencil} size={14} /> {t('common:action.rename')}{' '}
-                    <ContextMenu.Hint>{separator.label === '' ? t('sidebar.doubleClick') : 'F2'}</ContextMenu.Hint>
+                    <Icon icon={Pencil} size={14} /> {t('common:action.rename')} <Kbd shortcut={KEY_SHORTCUTS.rename} />
                 </ContextMenu.Item>
                 {moveItems}
                 <ContextMenu.Separator />
@@ -892,6 +891,23 @@ export function BackgroundRow({
     };
     const label = view?.name ?? item?.title ?? '';
     const status = row.type === 'view' ? row.status : row.node.status;
+
+    const open = (): void => {
+        if (!inert && targetEndpoint !== undefined && targetProject !== undefined && targetView !== undefined) {
+            void openSidebarTarget({
+                endpointId: targetEndpoint,
+                projectId: targetProject,
+                viewId: targetView,
+                ...(targetNode === undefined ? {} : { nodeId: targetNode })
+            });
+        }
+    };
+
+    const opens = !inert && row.target !== undefined && row.target !== null;
+    // The node a person is asked about: the row's own, or the one a standalone view is.
+    const asked = item ?? view?.self ?? null;
+    const askedNeedsYou = asked?.status === 'needs-you' || asked?.childWait?.kind === 'needs-you';
+    const snoozes = asked !== null && (askedNeedsYou || Boolean(asked.snoozedUntil));
     const button = (
         <MaybeTooltip label={viewId === undefined ? null : label}>
             <ListRow
@@ -901,16 +917,7 @@ export function BackgroundRow({
                 tabIndex={tabbable ? 0 : -1}
                 aria-disabled={inert || undefined}
                 aria-expanded={expandable ? expanded : undefined}
-                onClick={() => {
-                    if (!inert && targetEndpoint !== undefined && targetProject !== undefined && targetView !== undefined) {
-                        void openSidebarTarget({
-                            endpointId: targetEndpoint,
-                            projectId: targetProject,
-                            viewId: targetView,
-                            ...(targetNode === undefined ? {} : { nodeId: targetNode })
-                        });
-                    }
-                }}
+                onClick={open}
                 onKeyDown={(event) => {
                     if (expandable && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
                         event.preventDefault();
@@ -968,11 +975,39 @@ export function BackgroundRow({
             </ListRow>
         </MaybeTooltip>
     );
-    return snoozable && itemId !== undefined ? (
-        <SnoozableRow endpointId={endpointId} nodeId={itemId}>
-            {button}
-        </SnoozableRow>
-    ) : (
-        button
+    const shown =
+        snoozable && itemId !== undefined ? (
+            <SnoozableRow endpointId={endpointId} nodeId={itemId}>
+                {button}
+            </SnoozableRow>
+        ) : (
+            button
+        );
+
+    if (!opens) {
+        return shown;
+    }
+
+    return (
+        <ContextMenu.Root>
+            <ContextMenu.Trigger
+                render={<div />}
+                onContextMenu={(event) => {
+                    // The snooze button's menu is a child here as well, and a right-click in it is not one on the row.
+                    if (cameThroughPortal(event)) {
+                        event.preventBaseUIHandler();
+                    }
+                }}
+            >
+                {shown}
+            </ContextMenu.Trigger>
+            <ContextMenu.Popup>
+                {/* Above the rest as on every other row: it ends in a line of its own. */}
+                {snoozes && <SnoozeMenuItems endpointId={endpointId} nodeId={snoozeTargetOf(asked)} needsYou={askedNeedsYou} />}
+                <ContextMenu.Item onClick={open}>
+                    <Icon icon={SquareArrowOutUpRight} size={14} /> {t('common:action.open')}
+                </ContextMenu.Item>
+            </ContextMenu.Popup>
+        </ContextMenu.Root>
     );
 }

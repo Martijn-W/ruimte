@@ -13,8 +13,10 @@ import { ExtensionDiffViewer } from '@/extensions/ExtensionDiffViewer';
 import { pickedFile } from '@/files/commit-tree';
 import { CommitFileTree } from '@/files/CommitFileTree';
 import { useDiffCaret, useDiffCarets } from '@/files/diff-caret';
-import { FileActionsContext } from '@/files/file-actions';
-import { FileToolbar, FileToolbarToggle } from '@/files/FileToolbar';
+import { FileActionsContext, FileMenuRowsContext } from '@/files/file-actions';
+import { FileActionItems } from '@/files/FileActionItems';
+import { FileMenuItems } from '@/files/FileMenuItems';
+import { FileTextMenu, FileToolbar, FileToolbarToggle } from '@/files/FileToolbar';
 import { COMMIT_TREE_MIN_WIDTH, TreeSplit } from '@/files/TreeSplit';
 import { isCheckoutDiff, useFiles, type FileTabView } from '@/state/files';
 import { useGit } from '@/state/git';
@@ -116,9 +118,12 @@ function FileDiffView({ tabKey, path, name, view }: { tabKey: string; path: stri
     return (
         <FileActionsContext.Provider value={actions}>
             <div className="flex min-h-0 min-w-0 grow flex-col">
-                <FileToolbar
-                    menu={
+                {/* The file's own rows first, which the bar's `menu` would put under the settings. */}
+                <FileMenuRowsContext.Provider
+                    value={
                         <>
+                            <FileMenuItems tabKey={tabKey} onRefresh={refresh} />
+                            <Menu.Separator />
                             <Menu.RadioGroup value={view.scope} onValueChange={(scope: GitDiffScope) => setScope(scope)}>
                                 <Menu.RadioItem value="worktree">{t('diff.scope.worktree')}</Menu.RadioItem>
                                 <Menu.RadioItem value="base">{t('diff.scope.base')}</Menu.RadioItem>
@@ -134,8 +139,12 @@ function FileDiffView({ tabKey, path, name, view }: { tabKey: string; path: stri
                             </Menu.CheckboxItem>
                         </>
                     }
-                />
-                <DiffBody state={state} wrap={wrap} layout={layout} path={path} relative={relative} tabKey={tabKey} ignoreWhitespace={!whitespace} />
+                >
+                    <FileToolbar />
+                </FileMenuRowsContext.Provider>
+                <FileTextMenu className="flex min-h-0 grow flex-col">
+                    <DiffBody state={state} wrap={wrap} layout={layout} path={path} relative={relative} tabKey={tabKey} ignoreWhitespace={!whitespace} />
+                </FileTextMenu>
             </div>
         </FileActionsContext.Provider>
     );
@@ -361,30 +370,39 @@ function CommitFileDiff({
 }) {
     const { t } = useTranslation('panels');
     // Opens the file as it is now, also from a commit, since that is the one a person edits.
-    const { surface, onSource } = useDiffCaret(absoluteOf(cwd, file?.path ?? ''), tabKey);
-    if (file === null || file.diff === '') {
+    const absolute = absoluteOf(cwd, file?.path ?? '');
+    const { surface, onSource } = useDiffCaret(absolute, tabKey);
+
+    if (file === null) {
         return (
             <div className="file-diff grid min-h-0 min-w-0 grow place-items-center">
-                {file !== null ? (
-                    <EmptyState icon={FileWarning}>{omittedLabel(file.omitted)}</EmptyState>
-                ) : (
-                    empty && commit && <EmptyState icon={GitCompare}>{t('diff.noFiles')}</EmptyState>
-                )}
+                {empty && commit && <EmptyState icon={GitCompare}>{t('diff.noFiles')}</EmptyState>}
             </div>
         );
     }
+
     return (
-        <ScrollArea axis="both" viewportRef={surface} className="grow" viewportClassName="file-diff flex flex-col">
-            <LazyBoundary fallback={<div className="px-3 py-2 text-xs text-text-faint">{t('diff.loading')}</div>}>
-                <UnifiedDiff
-                    key={file.path}
-                    change={{ path: file.path, kind: 'update', diff: file.diff }}
-                    overflow={wrap ? 'wrap' : 'scroll'}
-                    diffStyle={layout === 'split' ? 'split' : 'unified'}
-                    fill
-                    onSource={onSource}
-                />
-            </LazyBoundary>
-        </ScrollArea>
+        <FileMenuRowsContext.Provider value={<FileActionItems path={absolute} on="list" gone={file.kind === 'delete'} />}>
+            <FileTextMenu className="flex min-h-0 min-w-0 grow flex-col">
+                {file.diff === '' ? (
+                    <div className="file-diff grid min-h-0 min-w-0 grow place-items-center">
+                        <EmptyState icon={FileWarning}>{omittedLabel(file.omitted)}</EmptyState>
+                    </div>
+                ) : (
+                    <ScrollArea axis="both" viewportRef={surface} className="grow" viewportClassName="file-diff flex flex-col">
+                        <LazyBoundary fallback={<div className="px-3 py-2 text-xs text-text-faint">{t('diff.loading')}</div>}>
+                            <UnifiedDiff
+                                key={file.path}
+                                change={{ path: file.path, kind: 'update', diff: file.diff }}
+                                overflow={wrap ? 'wrap' : 'scroll'}
+                                diffStyle={layout === 'split' ? 'split' : 'unified'}
+                                fill
+                                onSource={onSource}
+                            />
+                        </LazyBoundary>
+                    </ScrollArea>
+                )}
+            </FileTextMenu>
+        </FileMenuRowsContext.Provider>
     );
 }

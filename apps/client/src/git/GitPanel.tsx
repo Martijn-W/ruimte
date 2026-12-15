@@ -1031,7 +1031,7 @@ function RepoActionItems({ cwd, busy, stashes, branch, onAction, onDialog }: Rep
                 </Menu.Popup>
             </Menu.SubmenuRoot>
             <Menu.Separator />
-            <Menu.Item disabled={busy} onClick={() => onDialog({ kind: 'force-push', cwd })}>
+            <Menu.Item className="text-status-error" disabled={busy} onClick={() => onDialog({ kind: 'force-push', cwd })}>
                 {t('git.actions.forcePush')}
             </Menu.Item>
         </>

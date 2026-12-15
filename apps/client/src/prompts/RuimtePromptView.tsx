@@ -1,6 +1,6 @@
 import type { PromptViewProps } from '@adecore/agents-react/prompts';
 import { ApprovalActions, PromptPrimary, PromptCard } from '@adecore/agents-react/prompts';
-import { Button, Icon, IconButton, Input, ScrollArea, Select, Spinner } from '@adecore/ui';
+import { Button, Icon, IconButton, Input, ScrollArea, Select, Spinner, TextMenu } from '@adecore/ui';
 import {
     secretLifetimesOf,
     secretPageUrl,
@@ -52,7 +52,7 @@ export function RuimtePromptView({ prompt, props }: { prompt: RuimtePrompt; prop
                 {data.request?.title && <p className="text-sm text-text">{data.request.title}</p>}
                 {data.request?.text && (
                     <ScrollArea
-                        render={<pre />}
+                        render={<TextMenu />}
                         className="max-h-64"
                         viewportClassName="whitespace-pre-wrap break-words font-mono text-xs text-text select-text"
                     >
@@ -96,7 +96,7 @@ export function RuimtePromptView({ prompt, props }: { prompt: RuimtePrompt; prop
             actions={<ApprovalActions buttons={buttons} locked={locked} sending={sending} />}
         >
             <p className="text-sm text-text">{request.projectName === null ? t('computer.bodyNoProject', words) : t('computer.body', words)}</p>
-            <p className="break-all font-mono text-xs text-text-muted select-text">{request.app.bundleId}</p>
+            <TextMenu className="break-all font-mono text-xs text-text-muted select-text">{request.app.bundleId}</TextMenu>
             <p className="text-xs text-text-muted">{t('computer.scope', { app: request.app.name })}</p>
             {isRuimteApp(request.app.bundleId) && <p className="text-xs text-text-muted">{t('computer.ruimte')}</p>}
         </PromptCard>
@@ -186,14 +186,14 @@ function SecretCard({ request, props }: { request: SecretRequest; props: PromptV
                 </>
             }
         >
-            <p className="whitespace-pre-wrap break-words text-sm text-text-muted select-text">{request.reason}</p>
+            <TextMenu className="whitespace-pre-wrap break-words text-sm text-text-muted select-text">{request.reason}</TextMenu>
             {page !== null && (
                 <div className="flex min-w-0 flex-col items-start gap-1">
                     <Button variant="secondary" size="sm" onClick={() => openInSystemBrowser(page.href)}>
                         {t('secret.open', { host: page.host })}
                         <Icon icon={ExternalLink} size={14} />
                     </Button>
-                    <p className="break-all font-mono text-xs text-text-muted select-text">{page.href}</p>
+                    <TextMenu className="break-all font-mono text-xs text-text-muted select-text">{page.href}</TextMenu>
                 </div>
             )}
             <form id={`secret-${request.requestId}`} onSubmit={save} autoComplete="off" className={several ? 'flex flex-col gap-2' : 'flex items-center gap-2'}>
@@ -317,7 +317,7 @@ function ProposalCard({ proposal, props }: { proposal: ProjectProposal; props: P
             primary={{ label: t('projectProposal.review'), disabled: false, onClick: review }}
         >
             <p className="break-words text-sm text-text">{proposal.name}</p>
-            {proposal.folder !== undefined && <p className="break-all font-mono text-xs text-text-muted select-text">{proposal.folder}</p>}
+            {proposal.folder !== undefined && <TextMenu className="break-all font-mono text-xs text-text-muted select-text">{proposal.folder}</TextMenu>}
             <p className="whitespace-pre-wrap break-words text-sm text-text-muted">{proposal.reason}</p>
         </QuestionCard>
     );
@@ -355,7 +355,7 @@ function TunnelProposalCard({ proposal, props }: { proposal: TunnelProposal; pro
                 onClick: () => onAction({ kind: 'choose', choiceId: PROPOSAL_CONFIRM })
             }}
         >
-            {origin !== null && <p className="break-all font-mono text-xs text-text-muted select-text">{origin}</p>}
+            {origin !== null && <TextMenu className="break-all font-mono text-xs text-text-muted select-text">{origin}</TextMenu>}
             {proposal.reason !== undefined && <p className="whitespace-pre-wrap break-words text-sm text-text-muted">{proposal.reason}</p>}
             {exposes && !proposal.stale && (
                 <p className="flex items-center gap-2 text-xs text-status-needs-you">
@@ -388,18 +388,18 @@ function MergeProposalCard({ proposal, props }: { proposal: MergeProposal; props
                 onClick: () => onAction({ kind: 'choose', choiceId: PROPOSAL_CONFIRM })
             }}
         >
-            <p className="break-all font-mono text-xs text-text-muted select-text">{proposal.target}</p>
+            <TextMenu className="break-all font-mono text-xs text-text-muted select-text">{proposal.target}</TextMenu>
             <p className="text-sm text-text">{t('mergeProposal.hooks', { count: proposal.hooks.length })}</p>
             <ul className="flex min-w-0 flex-col gap-1.5">
                 {proposal.hooks.map((hook) => (
                     <li key={`${hook.name}:${hook.path ?? hook.command ?? ''}`} className="flex min-w-0 flex-col">
-                        <span className="break-all font-mono text-xs text-text select-text">{hook.name}</span>
+                        <TextMenu className="break-all font-mono text-xs text-text select-text">{hook.name}</TextMenu>
                         {hook.command === undefined ? (
-                            hook.path !== undefined && <span className="break-all font-mono text-xs text-text-muted select-text">{hook.path}</span>
+                            hook.path !== undefined && <TextMenu className="break-all font-mono text-xs text-text-muted select-text">{hook.path}</TextMenu>
                         ) : (
                             <>
                                 <span className="text-xs text-text-muted">{t('mergeProposal.configured', { events: hook.events.join(', ') })}</span>
-                                <span className="break-all font-mono text-xs text-text-muted select-text">{hook.command}</span>
+                                <TextMenu className="break-all font-mono text-xs text-text-muted select-text">{hook.command}</TextMenu>
                             </>
                         )}
                     </li>

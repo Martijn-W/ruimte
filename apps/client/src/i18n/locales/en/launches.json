@@ -18,6 +18,11 @@
     "forceStop": "Force stop {{name}}",
     "editLaunch": "Edit {{name}}",
     "showOutput": "Show output",
+    "line": {
+        "copyCommand": "Copy command",
+        "copyAddress": "Copy address",
+        "openAddress": "Open address"
+    },
     "menu": {
         "open": "Launches",
         "new": "New launch…"
