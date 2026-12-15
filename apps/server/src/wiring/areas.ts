@@ -28,6 +28,7 @@ import { languageArea } from '../handlers/language.ts';
 import { launchesArea } from '../handlers/launches.ts';
 import { mergeProposalsArea } from '../handlers/merge-proposals.ts';
 import { planArea } from '../handlers/plan.ts';
+import { portsArea } from '../handlers/ports.ts';
 import { processesArea } from '../handlers/processes.ts';
 import { projectFoldersArea } from '../handlers/project-folders.ts';
 import { proposalsArea } from '../handlers/project-proposals.ts';
@@ -93,7 +94,7 @@ import { errorReportsLifecycle, usageCountsLifecycle } from './usage-stats.ts';
 export function daemonAreas(input: AreaInput, later: AreaLater): Area[] {
     const { runtime, machine, stores, providers, agents, projects, templates, artifacts, databases, work, launches, routines, devices } = input;
     const { usage, processes, language, push, voice, power, network, computer, extensions, stats, maintenance } = input;
-    const { connected, tunnels } = input;
+    const { connected, tunnels, ports } = input;
     const store = projects.store;
     const streamingAllowed = (): boolean => machine.identity.streamingAllowed;
 
@@ -111,6 +112,20 @@ export function daemonAreas(input: AreaInput, later: AreaLater): Area[] {
                 tunnels.sinks.emit({ event: 'tunnel.changed', payload: {} });
                 // A revoked credential leaves the list of connected clients at once.
                 connected.externalChanged();
+            }
+        }),
+        portsArea({
+            grants: ports.grants,
+            streams: ports.streams,
+            changes: ports.sinks,
+            deviceOf: async (access) => {
+                const sessionId = access?.sessionId;
+
+                if (sessionId === null || sessionId === undefined) {
+                    return undefined;
+                }
+
+                return (await machine.auth.list(null)).find((session) => session.id === sessionId)?.label;
             }
         }),
         clientArea({ connected, auth: machine.auth, external: () => tunnels.credentials.active() }),
