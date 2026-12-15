@@ -5,6 +5,7 @@ import { MACHINE_WINDOW_DIALOGS } from '@/machine-ui/dialogs';
 import { MODELS_DIALOGS } from '@/models/dialog';
 import { ONBOARDING_DIALOGS } from '@/onboarding/dialog';
 import { PALETTE_DIALOGS } from '@/palette/dialogs';
+import { PORT_SHARE_DIALOGS } from '@/port-share/dialog';
 import { windowDialogs, type DialogContribution } from '@/registry/dialogs';
 import { RELEASE_NOTES_DIALOGS } from '@/release-notes/dialog';
 import { SETTINGS_DIALOGS } from '@/settings/dialogs';
@@ -31,6 +32,7 @@ export function installWindowDialogs(): void {
         ...AGENT_DIALOGS,
         ...LOGIN_DIALOGS,
         ...TUNNEL_DIALOGS,
+        ...PORT_SHARE_DIALOGS,
         ...PROVIDER_COMMAND_DIALOGS,
         ...LANGUAGE_DIALOGS
     );

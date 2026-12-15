@@ -70,6 +70,28 @@
         "tunnel": {
             "putOnTunnel": "Put this port on a tunnel",
             "copyPublic": "Copy {{address}}"
+        },
+        "phone": {
+            "share": "Share with your phone",
+            "shared": "Shared with your phone",
+            "sharedHint": "Your phone opens these ports of this project in Ruimte, through this machine.",
+            "stop": "Stop sharing",
+            "shareFailed": "Could not share this port",
+            "stopFailed": "Could not stop sharing this port"
+        }
+    },
+    "portShare": {
+        "ask": {
+            "title": "Share localhost:{{port}} with {{device}}?",
+            "someDevice": "your phone",
+            "description": "It wants to open this port of {{project}} in Ruimte, through this machine.",
+            "descriptionNoProject": "It wants to open this port in Ruimte, through this machine.",
+            "access": "The page there can do anything this dev server allows, sign-ins and changes included. Stop sharing on the start page of a browser view.",
+            "others_one": "{{count}} more waiting",
+            "others_other": "{{count}} more waiting",
+            "decline": "Not now",
+            "share": "Share",
+            "failed": "Could not send the answer."
         }
     },
     "node": {

@@ -16,6 +16,7 @@ import { connectFormat } from '@/format/source';
 import { onboardingDialog } from '@/onboarding/dialog';
 import { startOnboarding } from '@/onboarding/open';
 import { startPlanPanelWatch } from '@/plan/plan-panel-watch';
+import { startPortShareWatch } from '@/port-share/watch';
 import { startProcessWarnings } from '@/processes/watch';
 import { startAgentProjectWatch } from '@/project/agent-project-watch';
 import { bootWindow } from '@/project/open';
@@ -152,6 +153,7 @@ export const STEPS: readonly Step[] = [
     { name: 'tunnelProposals', start: startTunnelProposalWatch },
     { name: 'mergeProposals', start: startMergeProposalWatch },
     { name: 'consent', start: () => startConsentWatch() },
+    { name: 'portShares', start: () => startPortShareWatch() },
     { name: 'deviceOperated', start: startDeviceOperatedWatch },
     { name: 'planPanel', start: startPlanPanelWatch },
     { name: 'connections', start: startConnections },
