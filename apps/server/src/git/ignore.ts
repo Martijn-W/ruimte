@@ -33,7 +33,12 @@ export async function isTrackedPath(path: string): Promise<boolean> {
  * question could not be asked; every path is then unignored. Paths go in NUL separated and come
  * back the same way, which is the only form a name with a newline in it survives.
  */
-async function checkIgnore(paths: readonly string[], cwd: string): Promise<Set<string>> {
+async function checkIgnore(asked: readonly string[], cwd: string): Promise<Set<string>> {
+    const tracked = await trackedAmong(asked, cwd);
+    const paths = tracked.size === 0 ? asked : asked.filter((path) => !tracked.has(resolve(cwd, path)));
+    if (paths.length === 0) {
+        return new Set();
+    }
     let queries: Map<string, string[]> | undefined;
     if (paths.some((path) => isAbsolute(path))) {
         const canonical = await realOrNull(cwd);
@@ -59,6 +64,29 @@ async function checkIgnore(paths: readonly string[], cwd: string): Promise<Set<s
         return new Set(matches);
     }
     return new Set(matches.flatMap((path) => queries.get(path) ?? []));
+}
+
+// Past this many folders one listing of the whole index is cheaper than naming each.
+const MAX_TRACKED_FOLDERS = 64;
+
+/*
+ * The files among these paths that git tracks, which it never ignores. `check-ignore` searches the
+ * index once per path, so leaving them out first costs one `ls-files` and saves most of a large
+ * folder's run. A path spelled otherwise than git prints it only stays in the question.
+ */
+async function trackedAmong(paths: readonly string[], cwd: string): Promise<Set<string>> {
+    const folders = [...new Set(paths.map((path) => dirname(resolve(cwd, path))))];
+    const specs = folders.length > MAX_TRACKED_FOLDERS ? [] : ['--', ...folders.map((folder) => `:(literal)${relative(cwd, folder) || '.'}`)];
+    const { code, stdout } = await runGit(['ls-files', '-z', '--cached', ...specs], cwd);
+    if (code !== 0) {
+        return new Set();
+    }
+    return new Set(
+        stdout
+            .split('\0')
+            .filter((path) => path !== '')
+            .map((path) => resolve(cwd, nativePath(path)))
+    );
 }
 
 interface Batch {

@@ -99,7 +99,23 @@ describe('ignoredPaths', () => {
                 ignoredPaths([join(root, 'dist'), join(root, 'keep.ts')], root)
             ]);
             expect(answers).toEqual([new Set(), new Set([join(root, 'notes.log')]), new Set([join(root, 'dist')])]);
-            expect(runs).toHaveBeenCalledTimes(1);
+            expect(runs.mock.calls.filter(([args]) => args[0] === 'check-ignore')).toHaveLength(1);
+        } finally {
+            runs.mockRestore();
+        }
+    });
+
+    test('leaves tracked files out of the question, and still answers for an ignored one', async () => {
+        await ignoreLogsAndDist();
+        await writeFile(join(root, 'kept.log'), '');
+        await gitIn(root, ['add', '--force', 'kept.log', '.gitignore']);
+        const runs = spyOn(run, 'runGit');
+        try {
+            const asked = [join(root, 'kept.log'), join(root, '.gitignore'), join(root, 'notes.log')];
+            expect(await ignoredPaths(asked, root)).toEqual(new Set([join(root, 'notes.log')]));
+            const question = runs.mock.calls.find(([args]) => args[0] === 'check-ignore')?.[2]?.stdin;
+            // A temporary folder behind a symlink is asked relative to it, so only the name is held here.
+            expect(question?.split('\0').filter((path) => path !== '')).toEqual([expect.stringMatching(/notes\.log$/)]);
         } finally {
             runs.mockRestore();
         }
