@@ -26,6 +26,11 @@ describe('telemetryBuild', () => {
         expect(telemetryBuild()).toBe(false);
         expect(telemetrySettings('service', '/tmp/home')).toBeNull();
     });
+
+    test('is off in a release while DO_NOT_TRACK is set', () => {
+        expect(telemetryBuild({ RUIMTE_TELEMETRY: '1' }, true)).toBe(true);
+        expect(telemetryBuild({ RUIMTE_TELEMETRY: '1', DO_NOT_TRACK: '1' }, true)).toBe(false);
+    });
 });
 
 describe('markInApp', () => {

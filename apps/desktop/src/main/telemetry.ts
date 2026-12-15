@@ -1,6 +1,6 @@
 import { homedir, hostname, userInfo } from 'node:os';
 import { join } from 'node:path';
-import { privateSentryOptions, TELEMETRY_DSN, telemetryRelease } from '@ruimte/telemetry';
+import { privateSentryOptions, reportsIn, TELEMETRY_DSN, telemetryRelease } from '@ruimte/telemetry';
 import { fileDedupeStore } from '@ruimte/telemetry/file-store';
 import type { IPCMode } from '@sentry/electron/main';
 import { electron } from '../electron';
@@ -25,9 +25,10 @@ const waiting: ShellProblem[] = [];
 /*
  * Only a release reports: `bun run build:main` stamps `RUIMTE_TELEMETRY` from the release workflow
  * into the bundle, so a checkout, `bun dev` and a local `dist` stay silent whatever their environment says.
+ * `DO_NOT_TRACK` silences a release too.
  */
-export function telemetryBuild(): boolean {
-    return app.isPackaged && process.env.RUIMTE_TELEMETRY === '1';
+export function telemetryBuild(env: NodeJS.ProcessEnv = process.env, packaged: boolean = app.isPackaged): boolean {
+    return reportsIn(packaged, env);
 }
 
 /*

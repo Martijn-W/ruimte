@@ -5,6 +5,7 @@ import {
     createDailyDedupe,
     createScrubber,
     DEFAULT_EXTRAS,
+    reportsIn,
     startQuarterMeter,
     TELEMETRY_DATA_COLLECTION,
     TELEMETRY_DSN,
@@ -56,9 +57,10 @@ const GAUGE_MS = 60_000;
 /*
  * Reports go out only from a release build: `scripts/compile.ts` stamps `RUIMTE_TELEMETRY` into the
  * binary, so a checkout, `bun dev`, a test and a local compile stay silent whatever their environment says.
+ * `DO_NOT_TRACK` silences a release too.
  */
-export function telemetryBuild(): boolean {
-    return COMPILED && process.env.RUIMTE_TELEMETRY === '1';
+export function telemetryBuild(env: NodeJS.ProcessEnv = process.env, compiled: boolean = COMPILED): boolean {
+    return reportsIn(compiled, env);
 }
 
 /* What a report of this daemon carries besides the error itself; null when this build reports nothing. */

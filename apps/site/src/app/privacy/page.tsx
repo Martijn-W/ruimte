@@ -51,11 +51,17 @@ export default function Privacy() {
                 </p>
             </Section>
 
-            <Section title="Crash reports are always on">
+            <Section title="Crash reports are on by default">
                 <p>
                     Crash reports are on in every release of the desktop app, of the machine it runs your terminals and agents on, of the web app at
-                    station.ruimte.app, of the model comparison at bench.ruimte.app and of the iPhone app. There is no switch. A build from the source code on
-                    your own computer sends nothing.
+                    station.ruimte.app, of the model comparison at bench.ruimte.app and of the iPhone app. There is no switch in the apps. A build from the
+                    source code on your own computer sends nothing.
+                </p>
+                <p>
+                    The desktop app and the machine honor <code>DO_NOT_TRACK=1</code>. With that variable in the environment they start in, they send no crash
+                    reports, no sessions, no measurements and no usage statistics, whatever the switches in Settings say. An app started from the Dock or as a
+                    background service does not read your shell profile, so the variable has to be set where those start. The web app, the model comparison and
+                    the iPhone app cannot read it.
                 </p>
                 <p>Two things go with the crash reports, and are on and off with them:</p>
                 <ul className="flex list-disc flex-col gap-2 pl-5">
