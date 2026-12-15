@@ -2,7 +2,8 @@
 
 Worktrees and an agent's merge are in the root `CLAUDE.md`; `apps/server/README.md` ("Git", "Worktrees") has the requests. The panel is `apps/client/src/git/GitPanel.tsx`, the conflict overlay `apps/client/src/conflicts`.
 
-- A project folder holds one or more checkouts: its repository, initialized submodules, and repositories one level down (`repos.ts`).
+- A project folder holds one or more checkouts: its repository, initialized submodules, repositories one level down, and the checkouts outside it a person added for its agents, marked `outside` (`repos.ts`, `projects/added-folders.ts`).
+- A worktree gets the submodules its checkout initialized, cloned from them over the local file protocol only (`worktree-submodules.ts`). An agent's `worktree` in a project of several repositories makes a worktree set (`worktree-sets.ts`): one folder with a worktree of each repository on one branch, kept under `$RUIMTE_HOME/worktrees/sets`. A child's new branch starts from the checkout its parent works in.
 - The panel has no active repository. One message commits every repository with something staged; nothing staged with several repositories changed commits nothing. Everything else in the panel covers every repository at once, except what names one repository (merge, rebase, stash, a branch), which sits on its row and its own branch-menu level. A folder with one repository keeps the single-repository panel, chip and actions menu included.
 - A conflict is worked out in the app, never through markers in a file. `git.conflict` hands over the three index versions, and a resolution is written over the digest it was read at, so a file that moved since refuses.
 - `git.status` reports a stopped operation (`operation`), which reopens the overlay anywhere. Finishing or aborting, a worktree merge included, is `git.operation`.

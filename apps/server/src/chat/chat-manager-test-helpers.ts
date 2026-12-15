@@ -5,6 +5,7 @@ import { ChatManager, type ChatFacts } from './chat-manager.ts';
 export function quietFacts(overrides: Partial<ChatFacts> = {}): ChatFacts {
     return {
         depthOf: () => 0,
+        grantedFolders: () => [],
         standalone: () => false,
         computer: () => false,
         reachOpenProjects: () => false,

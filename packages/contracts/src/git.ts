@@ -178,7 +178,9 @@ export const GitRepoSchema = z.object({
     // What the checkout calls itself (`.idea/.name`, or the name of a Ruimte project in it), for a
     // heading that reads better than its folder. Absent when it declares none; never an identity.
     name: z.string().optional(),
-    kind: GitRepoKindSchema
+    kind: GitRepoKindSchema,
+    // A repository outside the project folder a person added for its agents; its label is its folder's name.
+    outside: z.boolean().optional()
 });
 export type GitRepo = z.infer<typeof GitRepoSchema>;
 

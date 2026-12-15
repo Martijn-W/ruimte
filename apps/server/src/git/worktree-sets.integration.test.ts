@@ -87,3 +87,27 @@ test('a branch that is taken in one repository makes nothing, and what was made 
     expect(await readdir(join(root, `home-${homes}`, 'worktrees')).catch(() => [])).not.toContain('sets');
     await gitIn(join(plain, 'web'), ['worktree', 'remove', join(root, 'by-hand')]);
 });
+
+test('a repository a person added beside the project folder gets a worktree beside the set folder, so ../name still reaches it', async () => {
+    const shared = join(root, 'shared');
+    await initRepo(shared, { 'shared.md': 'shared\n' });
+    const outside = new Worktrees(
+        join(root, `home-${++homes}`),
+        NO_WORKTREE_AGENTS,
+        () => 1,
+        () => null,
+        undefined,
+        async (folder) => (await listRepos(folder, [shared])).repos
+    );
+    const outsideSets = new WorktreeSets(outside, NO_WORKTREE_AGENTS);
+
+    expect((await listRepos(plain, [shared])).repos.at(-1)).toEqual({ path: shared, label: 'shared', kind: 'nested', outside: true });
+
+    const set = await outsideSets.add(plain, { fresh: 'wide' }, {});
+
+    expect(await readFile(join(set.path, '..', 'shared', 'shared.md'), 'utf8')).toBe('shared\n');
+    expect(set.members.map((member) => member.label)).toEqual(['api', 'web', 'shared']);
+
+    await outsideSets.remove(plain, set.path);
+    expect(await fileExists(join(set.path, '..'))).toBe(false);
+});

@@ -30,6 +30,7 @@ import { agentChatOpening } from '../outbox/start-agent.ts';
 import { restartConnectPeers } from '../peer/giver/connect-peer.ts';
 import { OneShotPlace } from '../peer/worker/one-shot-place.ts';
 import { PlanStore } from '../plans/plan-store.ts';
+import { grantedFolders } from '../projects/added-folders.ts';
 import { projectAccountChooser } from '../projects/project-accounts.ts';
 import { standsOffCanvas } from '../projects/project-index.ts';
 import { ProjectProposals } from '../projects/project-proposals.ts';
@@ -389,6 +390,23 @@ export async function wireAgents({ runtime, identity, stores, providers, compute
             reachOpenProjects: () => identity.reachOpenProjects,
             visualReplies: () => identity.visualReplies,
             promptSuggestions: () => identity.promptSuggestions,
+            grantedFolders: (chatId, cwd) => {
+                const place = index().locate(chatId);
+                const git = later.git();
+
+                if (place === null) {
+                    return [];
+                }
+
+                const set = git.worktrees.sets.holdingKnown(cwd);
+
+                return grantedFolders(
+                    git.addedFolders.of(place.projectId),
+                    place.folder,
+                    cwd,
+                    set === null ? null : { path: set.path, members: set.record.members }
+                );
+            },
             databases: (chatId) => {
                 const folder = index().locate(chatId)?.folder;
                 return folder !== undefined && hasDatabaseConnections(folder);

@@ -99,6 +99,8 @@ export interface ChatFacts {
     endChildren(chatId: string): Promise<unknown>;
     // The widest mode this chat may run in, whatever its record or its node says; null for no limit.
     modeCeiling(chatId: string): RuntimeMode | null;
+    // The folders outside its project the chat's CLI may reach from `cwd`, which a person granted; never a cwd.
+    grantedFolders(chatId: string, cwd: string): readonly string[];
     // Whether another machine gave this chat its task, which then never runs on the configuration the files it sent carry.
     peerChat(chatId: string): boolean;
     // Refuses a directory this chat may not start in, asked every time a chat is loaded.
@@ -459,7 +461,8 @@ export class ChatManager {
         }
         // Claude Code reads a skill's instructions outside the chat's folder only from a folder handed to it.
         const skills = this.facts.skillsFolder();
-        const handed = skills === null ? [] : [skills];
+        const cwd = this.core.get(chatId)?.info.cwd;
+        const handed = [...(skills === null ? [] : [skills]), ...(cwd === undefined ? [] : this.facts.grantedFolders(chatId, cwd))];
         if (!this.visuals) {
             return handed;
         }

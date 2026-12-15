@@ -40,6 +40,8 @@ const FileSchema = z.object({ version: z.literal(1), sets: z.record(z.string(), 
 export class WorktreeSetRegister {
     private readonly dir: string;
     private readonly writes = new KeyedSerializer();
+    // Every set, by file, for a question asked while a chat's CLI starts, which cannot wait on the disk.
+    private readonly known = new Map<string, Map<string, WorktreeSetRecord>>();
 
     constructor(dir: string) {
         this.dir = dir;
@@ -105,6 +107,28 @@ export class WorktreeSetRegister {
         return sets;
     }
 
+    /* Reads every set into memory, once at start; each write keeps it current after that. */
+    async load(): Promise<void> {
+        const names = await readdir(this.dir).catch(() => []);
+
+        for (const name of names.filter((candidate) => candidate.endsWith('.json'))) {
+            this.known.set(join(this.dir, name), await this.readFile(join(this.dir, name)));
+        }
+    }
+
+    /* `holding` from memory. */
+    holdingKnown(path: string): { path: string; record: WorktreeSetRecord } | null {
+        for (const sets of this.known.values()) {
+            for (const [setPath, record] of sets) {
+                if (isWithin(setPath, path) || record.members.some((member) => isWithin(member.path, path))) {
+                    return { path: setPath, record };
+                }
+            }
+        }
+
+        return null;
+    }
+
     /* The set whose folder holds `path`, or one of whose members does. */
     async holding(path: string): Promise<{ path: string; record: WorktreeSetRecord } | null> {
         for (const [setPath, record] of await this.all()) {
@@ -150,6 +174,7 @@ export class WorktreeSetRegister {
         await this.writes.run(file, async () => {
             const sets = await this.readFile(file);
             change(sets);
+            this.known.set(file, sets);
 
             if (sets.size === 0) {
                 await rm(file, { force: true });

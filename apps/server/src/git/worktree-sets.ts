@@ -119,7 +119,7 @@ export class WorktreeSets {
             }
 
             for (const member of ordered) {
-                const target = member === root ? top : join(path, relative(folder, member.repo.path));
+                const target = member === root ? top : targetOf(member.repo, folder, real, top, path);
                 const made = await this.worktrees.add(want.from?.[member.main] ?? member.repo.path, branch, { madeBy: 'verb', ...origin }, { path: target });
 
                 if (!made.created) {
@@ -270,10 +270,26 @@ export class WorktreeSets {
         const top = record.members.find((member) => isWithin(member.path, path))?.path ?? path;
         const container = dirname(top);
         await rm(top, { recursive: true, force: true });
+        await rmdir(join(container, '.outside')).catch(() => undefined);
         await removeEmptyUp(container, dirname(container));
         await this.worktrees.sets.delete(folder, path);
         this.worktrees.announce(folder);
     }
+}
+
+/*
+ * Where a member goes: under the agent's folder at its path in the project folder, or for a repository a person added
+ * outside it, beside the project's own folder when it sat beside the project folder, so `../name` still resolves, and
+ * under `.outside` otherwise.
+ */
+function targetOf(repo: GitRepo, folder: string, container: string, top: string, path: string): string {
+    if (repo.outside !== true) {
+        return join(path, relative(folder, repo.path));
+    }
+
+    const beside = dirname(repo.path) === dirname(folder) && basename(repo.path) !== basename(top);
+
+    return beside ? join(container, basename(repo.path)) : join(container, '.outside', safeName(repo.label));
 }
 
 function pick(record: WorktreeSetRecord): Pick<WorktreeSet, 'nodeId' | 'projectId'> {

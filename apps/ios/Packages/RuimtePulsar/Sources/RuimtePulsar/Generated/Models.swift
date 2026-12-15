@@ -10383,12 +10383,14 @@ public struct GitRepo: Codable, Sendable, Equatable {
     public let `label`: String
     public let `name`: String?
     public let `kind`: GitRepoKind
+    public let `outside`: Bool?
 
-    public init(`path`: String, `label`: String, `name`: String? = nil, `kind`: GitRepoKind) {
+    public init(`path`: String, `label`: String, `name`: String? = nil, `kind`: GitRepoKind, `outside`: Bool? = nil) {
         self.`path` = `path`
         self.`label` = `label`
         self.`name` = `name`
         self.`kind` = `kind`
+        self.`outside` = `outside`
     }
 
     public init(from decoder: Decoder) throws {
@@ -10397,6 +10399,7 @@ public struct GitRepo: Codable, Sendable, Equatable {
         `label` = try container.decode(String.self, forKey: .`label`)
         `name` = try container.decodeIfPresent(String.self, forKey: .`name`)
         `kind` = try container.decode(GitRepoKind.self, forKey: .`kind`)
+        `outside` = try container.decodeIfPresent(Bool.self, forKey: .`outside`)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -10405,6 +10408,7 @@ public struct GitRepo: Codable, Sendable, Equatable {
         try container.encode(`label`, forKey: .`label`)
         try container.encodeIfPresent(`name`, forKey: .`name`)
         try container.encode(`kind`, forKey: .`kind`)
+        try container.encodeIfPresent(`outside`, forKey: .`outside`)
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -10412,6 +10416,7 @@ public struct GitRepo: Codable, Sendable, Equatable {
         case `label` = "label"
         case `name` = "name"
         case `kind` = "kind"
+        case `outside` = "outside"
     }
 }
 

@@ -1,4 +1,5 @@
 import type { Area } from '../area.ts';
+import { forgetRepos } from '../git/repo-cache.ts';
 import { accountsArea } from '../handlers/accounts.ts';
 import { activityArea } from '../handlers/activity.ts';
 import { agentRegistryArea } from '../handlers/agent-registry.ts';
@@ -28,6 +29,7 @@ import { launchesArea } from '../handlers/launches.ts';
 import { mergeProposalsArea } from '../handlers/merge-proposals.ts';
 import { planArea } from '../handlers/plan.ts';
 import { processesArea } from '../handlers/processes.ts';
+import { projectFoldersArea } from '../handlers/project-folders.ts';
 import { proposalsArea } from '../handlers/project-proposals.ts';
 import { projectArea } from '../handlers/project.ts';
 import { provenanceArea } from '../handlers/provenance.ts';
@@ -157,6 +159,7 @@ export function daemonAreas(input: AreaInput, later: AreaLater): Area[] {
         devicesLifecycle(devices),
         deviceArea({ devices: devices.devices, control: devices.deviceControl, watch: devices.deviceWatch, streamingAllowed, home: runtime.config.home }),
         projectArea(projectDeps(input)),
+        projectFoldersArea({ folders: input.git.addedFolders, folderOf: (projectId) => store.index.folderOf(projectId), changed: () => forgetRepos() }),
         drawingArea({ store: projects.drawings }),
         diagramArea({ store: projects.diagrams }),
         launchesArea({ store: launches.store, runner: launches.runner }),

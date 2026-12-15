@@ -94,7 +94,14 @@ export class RepoListCache {
     }
 }
 
-const shared = new RepoListCache();
+let addedFoldersOf: (folder: string) => readonly string[] = () => [];
+
+/* Hands the lists the folders a person added outside each project folder; `wiring/git.ts` provides them. */
+export function provideAddedFolders(of: (folder: string) => readonly string[]): void {
+    addedFoldersOf = of;
+}
+
+const shared = new RepoListCache((folder) => listRepos(folder, addedFoldersOf(folder)));
 
 export function cachedRepos(folder: string, fresh = false): Promise<GitReposResult> {
     return shared.get(folder, fresh);

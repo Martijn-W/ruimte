@@ -1,5 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises';
-import { join, posix, win32 } from 'node:path';
+import { basename, join, posix, win32 } from 'node:path';
 import { fileExists } from '@adecore/utils/fs';
 import { isBelow } from '@adecore/utils/path';
 import { PROJECT_DIR, type GitRepo, type GitReposResult } from '@ruimte/contracts';
@@ -137,7 +137,7 @@ async function addSubmodules(folder: string, checkouts: readonly string[], add: 
  * apps is. Only the root may lie above the project folder; everything else has to sit inside it, so
  * a project that is one corner of a large repository does not inherit that repository's submodules.
  */
-export async function listRepos(folder: string): Promise<GitReposResult> {
+export async function listRepos(folder: string, outside: readonly string[] = []): Promise<GitReposResult> {
     const found = await repositoryRoot(folder);
     const root = found === null ? null : await rootAsAsked(folder, found);
     const repos: GitRepo[] = [];
@@ -170,5 +170,14 @@ export async function listRepos(folder: string): Promise<GitReposResult> {
             return name === undefined ? repo : { ...repo, name };
         })
     );
-    return { repos: named, truncated: ordered.length > MAX_REPOS };
+    // Added by a person outside the project folder, after the rest and never cut by the cap.
+    const added: GitRepo[] = [];
+    for (const path of outside) {
+        if (!known.has(path) && (await isCheckout(path))) {
+            known.add(path);
+            const name = await declaredName(path);
+            added.push({ path, label: basename(path), kind: 'nested', outside: true, ...(name === undefined ? {} : { name }) });
+        }
+    }
+    return { repos: [...named, ...added], truncated: ordered.length > MAX_REPOS };
 }

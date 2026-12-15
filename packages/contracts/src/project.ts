@@ -1760,7 +1760,36 @@ export const ProjectSetAccountsResultSchema = z.object({
 export const ProjectListChangedEventSchema = z.object({ projectId: z.string().min(1) });
 export type ProjectListChangedEvent = z.infer<typeof ProjectListChangedEventSchema>;
 
+export const ProjectFoldersPayloadSchema = z.object({ projectId: z.string().min(1) });
+
+/*
+ * The folders outside the project a person added for its agents, as real absolute paths: an agent's CLI may reach each,
+ * never starts in one, and an agent in a worktree set gets a worktree of each instead. `suggestions` are folders a
+ * `*.code-workspace` of the project names outside it, not added yet.
+ */
+export const ProjectFoldersResultSchema = z.object({
+    folders: z.array(z.string()),
+    suggestions: z.array(z.string())
+});
+export type ProjectFoldersResult = z.infer<typeof ProjectFoldersResultSchema>;
+
+export const ProjectFolderPayloadSchema = z.object({
+    projectId: z.string().min(1),
+    // Absolute; added as its real path.
+    path: z.string().min(1)
+});
+
+export const ProjectFolderChangeResultSchema = z.object({ folders: z.array(z.string()) });
+
+export const ProjectFoldersChangedEventSchema = z.object({
+    projectId: z.string().min(1),
+    folders: z.array(z.string())
+});
+
 export const PROJECT_REQUEST_SCHEMAS = {
+    'project.folders': { payload: ProjectFoldersPayloadSchema, result: ProjectFoldersResultSchema },
+    'project.addFolder': { payload: ProjectFolderPayloadSchema, result: ProjectFolderChangeResultSchema },
+    'project.removeFolder': { payload: ProjectFolderPayloadSchema, result: ProjectFolderChangeResultSchema },
     'project.list': { payload: EmptySchema, result: ProjectListResultSchema },
     // `project.listChanged` for every project of the machine, not only the ones this client holds, until `project.unwatch` or the channel closes.
     'project.watch': { payload: EmptySchema, result: EmptySchema },
@@ -1785,6 +1814,7 @@ export const PROJECT_REQUEST_SCHEMAS = {
 } as const;
 
 export const PROJECT_EVENT_SCHEMAS = {
+    'project.foldersChanged': ProjectFoldersChangedEventSchema,
     'project.changed': ProjectChangedEventSchema,
     // Only to the clients that asked with `project.watch`.
     'project.listChanged': ProjectListChangedEventSchema,
