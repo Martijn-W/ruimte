@@ -234,6 +234,8 @@ export interface StreamOptions {
     group?: boolean;
     /* What the command reads on stdin; without it stdin is closed. */
     stdin?: string;
+    /* Keeps only the last this many characters of stdout while it streams, so a huge answer never sits whole in memory. */
+    keepTail?: number;
 }
 
 /*
@@ -241,7 +243,7 @@ export interface StreamOptions {
  * line endings and hands every line on while the command runs. Everything it wrote is answered as
  * well: a failure is only readable with its whole output, not with the last line of it.
  */
-async function pump(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void): Promise<string> {
+async function pump(stream: ReadableStream<Uint8Array>, onLine: (line: string) => void, keepTail?: number): Promise<string> {
     const decoder = new TextDecoder();
     let pending = '';
     let whole = '';
@@ -256,6 +258,9 @@ async function pump(stream: ReadableStream<Uint8Array>, onLine: (line: string) =
     for await (const chunk of stream) {
         const text = decoder.decode(chunk, { stream: true });
         whole += text;
+        if (keepTail !== undefined && whole.length > keepTail) {
+            whole = whole.slice(-keepTail);
+        }
         pending += text;
         const lines = pending.split(/\r\n|\r|\n/);
         pending = lines.pop() ?? '';
@@ -289,7 +294,7 @@ export async function streamCommand(command: string, args: string[], cwd: string
     }
     const started = proc;
     options.onSpawn?.(options.group === true ? () => killGroup(started, 'SIGTERM') : () => started.kill());
-    const [stdout, stderr, code] = await Promise.all([pump(proc.stdout, onLine), pump(proc.stderr, onLine), proc.exited]);
+    const [stdout, stderr, code] = await Promise.all([pump(proc.stdout, onLine, options.keepTail), pump(proc.stderr, onLine), proc.exited]);
     return { code, stdout, stderr };
 }
 
@@ -303,7 +308,7 @@ export async function streamWithTimeout(
     args: string[],
     cwd: string,
     timeoutMs: number,
-    options: Pick<StreamOptions, 'onSpawn' | 'stdin' | 'env'> = {}
+    options: Pick<StreamOptions, 'onSpawn' | 'stdin' | 'env' | 'keepTail'> = {}
 ): Promise<GitResult> {
     let kill: (() => void) | null = null;
     const timer = setTimeout(() => kill?.(), timeoutMs);

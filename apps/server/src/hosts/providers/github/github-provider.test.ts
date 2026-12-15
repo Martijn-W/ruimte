@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { HOST_LIMITS } from '@ruimte/contracts';
 import type { GhRunner } from '../../../git/github.ts';
 import type { HostCheckout } from '../../provider.ts';
 import { checkState } from './github-json.ts';
@@ -62,28 +63,27 @@ const PR_VIEW = {
     ]
 };
 
-const THREAD_PAGES = [
-    {
-        data: {
-            repository: {
-                pullRequest: {
-                    reviewThreads: {
-                        nodes: [
-                            {
-                                isResolved: false,
-                                isOutdated: false,
-                                path: 'src/lexer.ts',
-                                line: 40,
-                                comments: { nodes: [{ author: { login: 'grace' }, body: 'Off by one?', createdAt: '2026-12-02T09:00:00Z' }] }
-                            },
-                            { isResolved: true, isOutdated: false, path: 'src/old.ts', line: 1, comments: { nodes: [] } }
-                        ]
-                    }
+const THREAD_PAGE = {
+    data: {
+        repository: {
+            pullRequest: {
+                reviewThreads: {
+                    nodes: [
+                        {
+                            isResolved: false,
+                            isOutdated: false,
+                            path: 'src/lexer.ts',
+                            line: 40,
+                            comments: { nodes: [{ author: { login: 'grace' }, body: 'Off by one?', createdAt: '2026-12-02T09:00:00Z' }] }
+                        },
+                        { isResolved: true, isOutdated: false, path: 'src/old.ts', line: 1, comments: { nodes: [] } }
+                    ],
+                    pageInfo: { hasNextPage: false, endCursor: null }
                 }
             }
         }
     }
-];
+};
 
 describe('refs and remotes', () => {
     const { provider } = recorded({});
@@ -169,6 +169,16 @@ describe('lists', () => {
         expect(calls[0]).toContain('page=2');
     });
 
+    test('refuses a query that would search past the repositories of the project', async () => {
+        const { provider, calls } = recorded({});
+
+        for (const query of ['repo:other/thing crash', 'crash org:other', 'crash (user:someone)']) {
+            await expect(provider.issues([REPO], { query })).rejects.toMatchObject({ code: 'bad-query' });
+        }
+
+        expect(calls).toEqual([]);
+    });
+
     test('tells a merged pull request from a closed one, and keeps its draft', async () => {
         const { provider, calls } = recorded({
             'api -X GET search/issues': {
@@ -200,7 +210,7 @@ describe('lists', () => {
 
 describe('change', () => {
     test('reads checks in five words and only the unresolved threads', async () => {
-        const { provider } = recorded({ 'pr view 7': { stdout: JSON.stringify(PR_VIEW) }, 'api graphql': { stdout: JSON.stringify(THREAD_PAGES) } });
+        const { provider } = recorded({ 'pr view 7': { stdout: JSON.stringify(PR_VIEW) }, 'api graphql': { stdout: JSON.stringify(THREAD_PAGE) } });
         const change = await provider.change(REPO, 7);
 
         expect(change).toMatchObject({
@@ -230,6 +240,19 @@ describe('change', () => {
         expect(change.threads).toEqual([
             { path: 'src/lexer.ts', line: 40, outdated: false, comments: [{ author: 'grace', body: 'Off by one?', createdAt: '2026-12-02T09:00:00Z' }] }
         ]);
+    });
+
+    test('reads threads a page at a time and stops at a hundred, saying more were left', async () => {
+        const many = Array.from({ length: 60 }, (_, i) => ({ isResolved: false, isOutdated: false, path: `src/${i}.ts`, line: 1, comments: { nodes: [] } }));
+        const page = { data: { repository: { pullRequest: { reviewThreads: { nodes: many, pageInfo: { hasNextPage: true, endCursor: 'next' } } } } } };
+        const { provider, calls } = recorded({ 'pr view 7': { stdout: JSON.stringify(PR_VIEW) }, 'api graphql': { stdout: JSON.stringify(page) } });
+        const change = await provider.change(REPO, 7);
+        const graphql = calls.filter((args) => args[1] === 'graphql');
+
+        expect(change.threads).toHaveLength(100);
+        expect(change.threadsCut).toBe(true);
+        expect(graphql).toHaveLength(2);
+        expect(graphql[1]).toContain('endCursor=next');
     });
 
     test('counts a conclusion it does not know as a failure, never a pass', () => {
@@ -278,6 +301,20 @@ describe('checkLog', () => {
 
         expect(await provider.checkLog(REPO, check, 2)).toEqual({ log: 'two\nthree', cut: true });
         expect(calls).toEqual([['api', 'repos/owner/app/actions/jobs/22/logs']]);
+    });
+
+    test('asks gh to keep only the end of a long log while it streams, and reads a full end as cut', async () => {
+        let kept: number | undefined;
+        const end = `${'x'.repeat(HOST_LIMITS.checkLog * 2 - 10)}\nlast line`;
+        const provider = new GitHubProvider(async (_args, _cwd, options) => {
+            kept = options?.keepTail;
+
+            return { code: 0, stdout: end.slice(-HOST_LIMITS.checkLog * 2), stderr: '' };
+        });
+        const read = await provider.checkLog(REPO, check, 1);
+
+        expect(kept).toBe(HOST_LIMITS.checkLog * 2);
+        expect(read).toEqual({ log: 'last line', cut: true });
     });
 
     test('has no log for a check outside Actions', async () => {

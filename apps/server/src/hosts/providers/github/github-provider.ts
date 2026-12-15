@@ -6,7 +6,8 @@ import {
     type HostCheck,
     type HostIssue,
     type HostIssueSummary,
-    type HostRepoStatus
+    type HostRepoStatus,
+    type HostThread
 } from '@ruimte/contracts';
 import { ghError, type GhRunner } from '../../../git/github.ts';
 import { GitError } from '../../../git/run.ts';
@@ -20,11 +21,18 @@ import {
     type HostProvider,
     type ParsedRef
 } from '../../provider.ts';
-import { changeOf, changeOfBranch, GITHUB, issueOf, jobIdOf, parseJson, searchChanges, searchIssues, threadsOf, type SearchPage } from './github-json.ts';
+import { changeOf, changeOfBranch, GITHUB, issueOf, jobIdOf, parseJson, searchChanges, searchIssues, threadPageOf, type SearchPage } from './github-json.ts';
 
 const DEFAULT_PAGE = 20;
 // The search API answers no further than its first thousand results.
 const SEARCH_WINDOW = 1000;
+// A change with hundreds of open threads says what it needs in its first hundred.
+const MAX_THREADS = 100;
+const MAX_THREAD_PAGES = 5;
+// The end of a job's log is kept while gh streams it; a timestamp before every line makes it about twice what is printed.
+const LOG_READ_CHARS = HOST_LIMITS.checkLog * 2;
+// Each of these widens a search past the project's repositories, since the repo: qualifiers are read as either of them.
+const SCOPE_QUALIFIER = /(?:^|[\s(])-?(?:repo|org|user|owner)\s*:/i;
 
 const REMOTE = /^(?:(?:https?|ssh|git):\/\/(?:[^@/]+@)?|[^@\s/]+@)github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\/?$/i;
 const LINK = /^https?:\/\/(?:www\.)?github\.com\/([^/\s]+\/[^/\s]+)\/(?:issues|pull)\/(\d+)(?:[/?#].*)?$/i;
@@ -132,15 +140,25 @@ export class GitHubProvider implements HostProvider {
     }
 
     async change(repo: HostCheckout, number: number): Promise<HostChange> {
-        const { owner, name } = ownerAndName(repo.locator);
-        const [view, threads] = await Promise.all([
+        const [view, { threads, cut }] = await Promise.all([
             this.gh(['pr', 'view', String(number), '--repo', repo.locator, '--json', CHANGE_FIELDS], repo.path),
-            this.gh(
+            this.threads(repo, number)
+        ]);
+
+        return changeOf(parseJson(view), repo.locator, threads, cut);
+    }
+
+    /* The unresolved review threads, a page at a time, until MAX_THREADS of them or MAX_THREAD_PAGES pages are read. */
+    private async threads(repo: HostCheckout, number: number): Promise<{ threads: HostThread[]; cut: boolean }> {
+        const { owner, name } = ownerAndName(repo.locator);
+        const threads: HostThread[] = [];
+        let next: string | null = null;
+
+        for (let page = 0; page < MAX_THREAD_PAGES; page++) {
+            const output = await this.gh(
                 [
                     'api',
                     'graphql',
-                    '--paginate',
-                    '--slurp',
                     '-f',
                     `query=${THREADS_QUERY}`,
                     '-f',
@@ -148,13 +166,21 @@ export class GitHubProvider implements HostProvider {
                     '-f',
                     `name=${name}`,
                     '-F',
-                    `number=${number}`
+                    `number=${number}`,
+                    ...(next === null ? [] : ['-f', `endCursor=${next}`])
                 ],
                 repo.path
-            )
-        ]);
+            );
+            const read = threadPageOf(parseJson(output));
+            threads.push(...read.threads);
+            next = read.next;
 
-        return changeOf(parseJson(view), repo.locator, threadsOf(parseJson(threads)));
+            if (next === null || threads.length >= MAX_THREADS) {
+                break;
+            }
+        }
+
+        return { threads: threads.slice(0, MAX_THREADS), cut: next !== null || threads.length > MAX_THREADS };
     }
 
     async changeOfBranch(repo: HostCheckout, branch: string): Promise<number | null> {
@@ -177,8 +203,10 @@ export class GitHubProvider implements HostProvider {
             );
         }
 
-        const raw = await this.gh(['api', `repos/${repo.locator}/actions/jobs/${job}/logs`], repo.path);
-        const lines = stripVTControlCharacters(raw)
+        const raw = await this.gh(['api', `repos/${repo.locator}/actions/jobs/${job}/logs`], repo.path, { keepTail: LOG_READ_CHARS });
+        // A log that filled what was kept starts with a line cut in half, and had more before it.
+        const read = raw.length >= LOG_READ_CHARS;
+        const lines = stripVTControlCharacters(read ? raw.slice(raw.indexOf('\n') + 1) : raw)
             .split('\n')
             .map((line) => line.replace(/\r$/, '').replace(LOG_STAMP, ''));
 
@@ -188,7 +216,7 @@ export class GitHubProvider implements HostProvider {
 
         const kept = tail === undefined ? lines : lines.slice(-tail);
         let log = kept.join('\n');
-        let cut = kept.length < lines.length;
+        let cut = read || kept.length < lines.length;
 
         if (log.length > HOST_LIMITS.checkLog) {
             log = log.slice(-HOST_LIMITS.checkLog);
@@ -209,6 +237,10 @@ export class GitHubProvider implements HostProvider {
 
         if (first === undefined) {
             return { items: [] };
+        }
+
+        if (query.query !== undefined && SCOPE_QUALIFIER.test(query.query)) {
+            throw new HostError('bad-query', 'query searches only the repositories of this project, so it takes no repo:, org: or user: qualifier');
         }
 
         const limit = Math.min(query.limit ?? DEFAULT_PAGE, HOST_LIMITS.page);
@@ -242,11 +274,11 @@ export class GitHubProvider implements HostProvider {
         return { items: found.items, ...(more ? { cursor: String(page + 1) } : {}) };
     }
 
-    private async gh(args: string[], cwd: string): Promise<string> {
+    private async gh(args: string[], cwd: string, options?: { keepTail?: number }): Promise<string> {
         let result;
 
         try {
-            result = await this.run(args, cwd);
+            result = await (options === undefined ? this.run(args, cwd) : this.run(args, cwd, options));
         } catch (e) {
             if (e instanceof GitError && e.code === 'folder-missing') {
                 throw new HostError('folder-missing', e.message);

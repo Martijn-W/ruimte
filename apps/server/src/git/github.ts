@@ -6,14 +6,14 @@ const GH_TIMEOUT_MS = 30_000;
 const GH_ENV = { GH_PROMPT_DISABLED: '1', NO_COLOR: '1' };
 
 /* Runs `gh` with these arguments in a folder; a seam so tests hand in answers. */
-export type GhRunner = (args: string[], cwd: string) => Promise<GitResult>;
+export type GhRunner = (args: string[], cwd: string, options?: { keepTail?: number }) => Promise<GitResult>;
 
-export const runGh: GhRunner = (args, cwd) => {
+export const runGh: GhRunner = (args, cwd, options = {}) => {
     // A folder that is gone would otherwise read as a `gh` that cannot start.
     if (!existsSync(cwd)) {
         return Promise.reject(new GitError('folder-missing', 'That folder no longer exists on this machine.'));
     }
-    return streamWithTimeout('gh', args, cwd, GH_TIMEOUT_MS, { env: GH_ENV });
+    return streamWithTimeout('gh', args, cwd, GH_TIMEOUT_MS, { env: GH_ENV, ...options });
 };
 
 /* A failed `gh` as an error a client can tell apart. Never reads a token: gh holds the login. */

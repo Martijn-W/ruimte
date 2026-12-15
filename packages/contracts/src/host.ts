@@ -123,7 +123,9 @@ export const HostChangeSchema = HostChangeSummarySchema.extend({
     mergeable: z.string().max(64).optional(),
     review: z.string().max(64).optional(),
     checks: z.array(HostCheckSchema).max(500),
-    threads: z.array(HostThreadSchema).max(500)
+    threads: z.array(HostThreadSchema).max(500),
+    // Set when the change has more unresolved threads than were read.
+    threadsCut: z.boolean().optional()
 });
 export type HostChange = z.infer<typeof HostChangeSchema>;
 

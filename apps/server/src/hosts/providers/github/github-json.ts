@@ -218,7 +218,7 @@ function checkOf(value: unknown): HostCheck {
 }
 
 /* `gh pr view --json` with the unresolved threads the GraphQL pages hold. */
-export function changeOf(value: unknown, locator: string, threads: HostThread[]): HostChange {
+export function changeOf(value: unknown, locator: string, threads: HostThread[], threadsCut = false): HostChange {
     const view = object(value);
     const issue = viewed(view, locator);
     const mergeable = text(view.mergeable).toLowerCase();
@@ -238,16 +238,19 @@ export function changeOf(value: unknown, locator: string, threads: HostThread[])
         ...(mergeable === '' ? {} : { mergeable }),
         ...(review === '' ? {} : { review }),
         checks: list(view.statusCheckRollup).map(checkOf),
-        threads
+        threads,
+        ...(threadsCut ? { threadsCut } : {})
     };
 }
 
-/* The unresolved review threads out of every page `gh api graphql --paginate --slurp` printed. */
-export function threadsOf(value: unknown): HostThread[] {
-    return list(value).flatMap((page) => {
-        const threads = object(object(object(object(object(page).data).repository).pullRequest).reviewThreads);
+/* The unresolved review threads of one page of `reviewThreads`, and the cursor of the next page while there is one. */
+export function threadPageOf(value: unknown): { threads: HostThread[]; next: string | null } {
+    const threads = object(object(object(object(object(value).data).repository).pullRequest).reviewThreads);
+    const info = object(threads.pageInfo);
+    const next = info.hasNextPage === true ? text(info.endCursor) : '';
 
-        return list(threads.nodes)
+    return {
+        threads: list(threads.nodes)
             .map(object)
             .filter((thread) => thread.isResolved !== true)
             .map((thread) => ({
@@ -255,8 +258,9 @@ export function threadsOf(value: unknown): HostThread[] {
                 line: typeof thread.line === 'number' ? thread.line : null,
                 outdated: thread.isOutdated === true,
                 comments: list(object(thread.comments).nodes).map(commentOf)
-            }));
-    });
+            })),
+        next: next === '' ? null : next
+    };
 }
 
 /* The change `gh pr list --head` found for a branch: the open one, else the first. */

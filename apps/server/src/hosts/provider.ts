@@ -20,7 +20,8 @@ export type HostErrorCode =
     | 'ambiguous-ref'
     | 'no-host'
     | 'not-found'
-    | 'no-log';
+    | 'no-log'
+    | 'bad-query';
 
 export class HostError extends CodedError<HostErrorCode> {}
 

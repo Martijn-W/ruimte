@@ -44,3 +44,8 @@ test('a command reads what it is handed on stdin', async () => {
     const result = await streamCommand('git', ['hash-object', '--stdin'], root, { stdin: 'hello\n' });
     expect(result.stdout.trim()).toBe('ce013625030ba8dba906f756967f9e9ca394464a');
 });
+
+test('a command keeps only the end of its output when asked to', async () => {
+    const result = await streamCommand('git', ['hash-object', '--stdin'], root, { stdin: 'hello\n', keepTail: 5 });
+    expect(result.stdout).toBe('464a\n');
+});

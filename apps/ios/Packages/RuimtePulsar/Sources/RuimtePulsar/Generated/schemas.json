@@ -51553,6 +51553,9 @@
                 "comments"
               ]
             }
+          },
+          "threadsCut": {
+            "type": "boolean"
           }
         },
         "required": [
