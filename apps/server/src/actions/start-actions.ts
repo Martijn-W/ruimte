@@ -32,7 +32,7 @@ import { reachedPlace } from '../agent-calls/reach.ts';
 import { refuseRemoteStart, resolveMachine, sourceCheckout } from '../agent-calls/remote-agent.ts';
 import { startInputHash } from '../agent-calls/start-claims.ts';
 import { MAX_TASK_PROMPT_LENGTH, requireChatParent, taskFirstPrompt } from '../agent-calls/tasks.ts';
-import { branchSlug, makeWorktrees, worktreeSource, type StartWorktree } from '../agent-calls/worktree.ts';
+import { branchSlug, callerCheckout, makeWorktrees, worktreeSource, type StartWorktree } from '../agent-calls/worktree.ts';
 import { agentNode, groupLines, grownGroup, readsOf } from '../canvas/agent-nodes.ts';
 import { OPENING_OFF_CANVAS, canvasFor, canvasLines } from '../canvas/canvases.ts';
 import { MAX_CANVAS_NODES, NEW_NODE, canvasFull, newNode, nodeLines, nodesNamed } from '../canvas/nodes.ts';
@@ -262,7 +262,13 @@ async function startWorktrees(
         return { source, repo: from.repo, made: [], undo: async () => undefined };
     }
 
-    const made = await makeWorktrees(caller, from, place.projectId, wants());
+    const parent = await callerCheckout(caller, place, from);
+    const made = await makeWorktrees(
+        caller,
+        from,
+        place.projectId,
+        wants().map((want) => (want.base === undefined && parent !== undefined ? { ...want, from: parent } : want))
+    );
 
     return { source, repo: from.repo, made: made.worktrees, undo: made.undo };
 }

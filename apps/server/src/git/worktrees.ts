@@ -318,7 +318,8 @@ export class Worktrees {
         }
         await options.beforeAdd?.(path, branch);
         await run(
-            [...hooks, ...(branchExists ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(based ? [based.commit] : [])])],
+            // Run in the main checkout, so a new branch names its start: HEAD of the checkout it was made from.
+            [...hooks, ...(branchExists ? ['worktree', 'add', path, branch] : ['worktree', 'add', '-b', branch, path, ...(head ? [head] : [])])],
             main
         );
         const record: WorktreeRecord | null = fork

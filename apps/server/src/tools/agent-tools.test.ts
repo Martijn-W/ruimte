@@ -667,6 +667,36 @@ describe('worktree', () => {
         });
     });
 
+    test("a child's new branch starts from the branch of the checkout its parent works in, unless base names another", async () => {
+        const own = join(fx.root, 'parent-worktree');
+        const other = join(fx.root, 'other-repo');
+        await mkdir(own, { recursive: true });
+        fx.knobs.branches = ['main'];
+        fx.knobs.repos = [{ path: fx.folder, label: 'repo', kind: 'root' }];
+        fx.knobs.checkouts = [
+            { root: own, main: fx.folder },
+            { root: other, main: other },
+            { root: fx.folder, main: fx.folder }
+        ];
+        const parentIn = async (cwd: string): Promise<void> => {
+            const next = content();
+            const canvas = next.views[0] as ProjectCanvasView;
+            await fx.replaceContent({
+                ...next,
+                views: [{ ...canvas, nodes: canvas.nodes.map((node) => (node.id === 'term-1' ? { ...node, cwd } : node)) }, ...next.views.slice(1)]
+            });
+        };
+
+        await fx.invoke('agent_start', { cli: 'claude', worktree: true });
+        await parentIn(own);
+        await fx.invoke('agent_start', { cli: 'claude', worktree: true });
+        await fx.invoke('agent_start', { cli: 'claude', worktree: true, base: 'main' });
+        await parentIn(other);
+        await fx.invoke('agent_start', { cli: 'claude', worktree: true });
+
+        expect(fx.worktreeFroms).toEqual([fx.folder, own, undefined, undefined]);
+    });
+
     test('in a project of one repository, cwd starts the agent in that subfolder of its worktree', async () => {
         fx.knobs.branches = ['main'];
         fx.knobs.repos = [{ path: fx.folder, label: 'repo', kind: 'root' }];

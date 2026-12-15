@@ -1,7 +1,7 @@
 import { mkdir } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { ToolRefusal } from '@adecore/agents/context';
-import { slugOf, type GitRepo, type Worktree } from '@ruimte/contracts';
+import { isCanvasView, slugOf, type GitRepo, type Worktree } from '@ruimte/contracts';
 import { realOrNull } from '../disk/real-path.ts';
 import { errorText } from '../error-text.ts';
 import type { WorktreeWant } from '../git/worktree-host.ts';
@@ -66,6 +66,28 @@ export async function worktreeSource(call: AgentCall, folder: string, cwd: strin
     }
 
     return { repo: checkout.root, inner: relative(root, real) };
+}
+
+/*
+ * The checkout of the repository `source` names that the caller works in, which a child's new branch starts from
+ * (Bas, December 15, 2026): the caller's worktree, or the checkout its folder is in. Undefined when the caller works
+ * in another repository or in none, and the branch then starts at HEAD of the repository's own checkout.
+ */
+export async function callerCheckout(call: AgentCall, place: { folder: string; projectId: string }, source: WorktreeSource): Promise<string | undefined> {
+    const { host } = call;
+    const content = await host.projects.read(place.projectId).catch(() => null);
+    const node = content?.views.flatMap((view) => (isCanvasView(view) ? view.nodes : [])).find((candidate) => candidate.id === call.caller);
+    const cwd = node?.cwd ?? host.hiddenAgents?.get(call.caller)?.node.cwd;
+    const [theirs, ours] = await Promise.all([
+        host.checkouts.checkoutOf(cwd === undefined ? place.folder : resolve(place.folder, cwd)),
+        host.checkouts.checkoutOf(source.repo)
+    ]);
+
+    if (theirs === null || ours === null || (await realOrNull(theirs.main)) !== (await realOrNull(ours.main))) {
+        return undefined;
+    }
+
+    return theirs.root;
 }
 
 function nameOf(want: WorktreeWant): string {

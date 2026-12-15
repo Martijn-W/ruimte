@@ -10,8 +10,11 @@ import type { Worktrees } from './worktrees.ts';
 
 let merges = 0;
 
-/* A worktree a tool asks for: a new branch named after a title, or the branch it was given. */
-export type WorktreeWant = ({ fresh: string } | { branch: string }) & { base?: string };
+/*
+ * A worktree a tool asks for: a new branch named after a title, or the branch it was given. Without `base` a new
+ * branch starts at HEAD of `from`, a checkout of the same repository, else of the folder the worktree is made of.
+ */
+export type WorktreeWant = ({ fresh: string } | { branch: string }) & { base?: string; from?: string };
 
 /* The repositories of a project folder, as far as a node that starts in it goes. */
 export interface CheckoutHost {
@@ -148,7 +151,9 @@ async function madeWorktreePaths(worktrees: Worktrees, folder: string): Promise<
 
 async function addWanted(worktrees: Worktrees, folder: string, want: WorktreeWant, projectId: string): Promise<{ worktree: Worktree; created: boolean }> {
     const options = want.base === undefined ? {} : { base: want.base };
+    // A new branch starts at HEAD of the checkout it is made from, so the parent's checkout gives it the parent's branch.
+    const from = want.from ?? folder;
     return 'branch' in want
-        ? await worktrees.add(folder, want.branch, { madeBy: 'verb', projectId }, options)
-        : { worktree: await worktrees.addFresh(folder, want.fresh, { madeBy: 'verb', projectId }, options), created: true };
+        ? await worktrees.add(from, want.branch, { madeBy: 'verb', projectId }, options)
+        : { worktree: await worktrees.addFresh(from, want.fresh, { madeBy: 'verb', projectId }, options), created: true };
 }

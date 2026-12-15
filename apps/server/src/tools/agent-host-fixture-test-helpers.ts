@@ -169,6 +169,8 @@ export class CanvasFixture {
     readonly removedWorktrees: string[] = [];
     /* Each add, remove and claim of a worktree, with the repository it was asked of. */
     readonly worktreeCalls: string[] = [];
+    /* The checkout each new branch was asked to start from, undefined for the folder it was made of. */
+    readonly worktreeFroms: Array<string | undefined> = [];
     /* When a person's snooze on a node ends, by node. */
     readonly snoozed: Record<string, number> = {};
     /* The nodes that stand for work on another machine. */
@@ -493,6 +495,7 @@ const PARTS: readonly HostSource<CanvasFixture>[] = [
                     const branch = 'branch' in want ? want.branch : freeBranch(want.fresh, taken);
                     const made = { path: join(fixture.worktree, branch), branch };
                     fixture.madeWorktrees.push(made);
+                    fixture.worktreeFroms.push(want.from);
                     fixture.worktreeCalls.push(`add\t${repo}\t${made.path}`);
                     return { worktree: made, created: true };
                 },
