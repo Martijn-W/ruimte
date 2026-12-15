@@ -24,6 +24,7 @@ struct MachinePage: View {
     @State private var confirming: MachineWork?
     @Environment(\.dismiss) private var dismiss
     @State private var agents: MachineAgentsModel
+    @State private var newClients: MachineNewClients
 
     private enum Destination: Hashable {
         case projects, files, devices, processes, usage, storage, agents
@@ -36,6 +37,7 @@ struct MachinePage: View {
         self.settingsLink = settingsLink
         _projects = State(initialValue: MachineProjectList(session: session))
         _agents = State(initialValue: MachineAgentsModel(client: session.rpc))
+        _newClients = State(initialValue: MachineNewClients(client: session.rpc, machineID: session.machine.id))
         let endpoint = session.endpoint
         _devices = State(
             initialValue: MachineDevices(client: session.rpc) { endpoint.info?.platform })
@@ -54,6 +56,14 @@ struct MachinePage: View {
             if let update = endpoint.update, update.headline != nil || endpoint.install == .started {
                 MachineUpdateBanner(update: update, install: endpoint.install) {
                     Task { await endpoint.askToInstall() }
+                }
+                .modifier(MachinePageRow())
+                .listRowInsets(NowSections.cardInsets)
+            }
+            ForEach(newClients.fresh) { client in
+                MachineNewClientBanner(client: client, machine: name) {
+                    newClients.dismiss()
+                    access = true
                 }
                 .modifier(MachinePageRow())
                 .listRowInsets(NowSections.cardInsets)
@@ -193,7 +203,11 @@ struct MachinePage: View {
         } message: {
             Text(verbatim: removal ?? "")
         }
-        .onAppear { AppUsage.screen(.screenMachine) }
+        .onAppear {
+            AppUsage.screen(.screenMachine)
+            newClients.start()
+        }
+        .onDisappear { newClients.stop() }
     }
 
     private func remove() async {

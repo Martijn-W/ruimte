@@ -1869,6 +1869,16 @@
         }
       }
     },
+    "Open Access" : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Toegang openen"
+          }
+        }
+      }
+    },
     "Open Ruimte on the Mac and sign in with this account. It shows up here by itself." : {
       "localizations" : {
         "en" : {
@@ -7544,6 +7554,23 @@
         }
       }
     },
+    "%@ connected to %@" : {
+      "comment" : "%1$@ is a device, %2$@ a machine",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ connected to %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ is verbonden met %2$@"
+          }
+        }
+      }
+    },
     "%@ deleted this file while it changed on %@." : {
       "comment" : "Both are git refs",
       "localizations" : {
@@ -11274,6 +11301,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Een nieuwe chatweergave gaat vanaf daar verder, direct na het origineel. Ruimte verstuurt niets voordat je het eerste bericht schrijft."
+          }
+        }
+      }
+    },
+    "A new device on your account. Not yours? Revoke it under Access." : {
+      "localizations" : {
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Een nieuw apparaat op je account. Niet van jou? Trek het in onder Toegang."
           }
         }
       }

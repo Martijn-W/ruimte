@@ -12,6 +12,8 @@ struct MachineClientAccess: Identifiable, Equatable {
     let createdAt: Date
     let lastSeenAt: Date
     let current: Bool
+    /// Set for another machine of the account that works here, which is no client a person signed in.
+    let machineID: String?
 
     init(_ value: JSONValue) {
         id = value.text("id")
@@ -20,6 +22,7 @@ struct MachineClientAccess: Identifiable, Equatable {
         createdAt = Date(timeIntervalSince1970: value.number("createdAt") / 1000)
         lastSeenAt = Date(timeIntervalSince1970: value.number("lastSeenAt") / 1000)
         current = value["current"]?.boolValue == true
+        machineID = value["machineId"]?.stringValue
     }
 
     var icon: String {

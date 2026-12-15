@@ -489,6 +489,7 @@
 		CAF7E05732303B93FF25B469 /* MobileScrollViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8449B851575DF02B5169572E /* MobileScrollViewport.swift */; };
 		CBB81D370DC77FDCF2C84FD1 /* ruimte-marimba-low-chime.wav in Resources */ = {isa = PBXBuildFile; fileRef = 69FFCD44389B482AC4208357 /* ruimte-marimba-low-chime.wav */; };
 		CBEDB2E1BC1FB79D8CF7BC7D /* PhaseZeroTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28AB5F59239AB27AD0434DE3 /* PhaseZeroTests.swift */; };
+		CD2201FA7EF5717C8DB62047 /* MachineNewClients.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291FAA68CA6A7CB0212D7C6D /* MachineNewClients.swift */; };
 		CE6A5B27EA842F5F7501C8FD /* UsageDays.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C5E5CB509B54ED4FFF23BFE /* UsageDays.swift */; };
 		CEF23498D3257D01BBB5E7F9 /* GitConflicts.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC0BE5E522E5F6A8F483BC0 /* GitConflicts.swift */; };
 		CF206234DF28A035F2731230 /* ports.json in Resources */ = {isa = PBXBuildFile; fileRef = 781F6AC7AD1FC0898F16BD73 /* ports.json */; };
@@ -554,6 +555,7 @@
 		EA1087F152F154A576654E20 /* UiLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7ECF99ABEA88BF10A0185D58 /* UiLinks.swift */; };
 		EA1718487F8114C891EBF5E7 /* DesignOutsideSample.swift in Sources */ = {isa = PBXBuildFile; fileRef = 924C3D2C7426D18278F4142F /* DesignOutsideSample.swift */; };
 		EA568F00903EE93AF1613AA7 /* CanvasEditing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39056D51C8E87E6BB0A1342B /* CanvasEditing.swift */; };
+		EA6EE1335565D290172F7AC5 /* MachineNewClientsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7DB0957D3BF4C2C46841B9E3 /* MachineNewClientsTests.swift */; };
 		EAE26BB5D91CC7D24EB34B47 /* SpinnerMotionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73A903FD92446808968DF451 /* SpinnerMotionTests.swift */; };
 		EAE4EAD82D0861BB96C3F95F /* RemotePageStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C17D413F96B8051800FD0DC /* RemotePageStateTests.swift */; };
 		EB87F0D16840DD587A8A8697 /* CrashReportsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 946752BBBF1A7A60C243497D /* CrashReportsTests.swift */; };
@@ -747,6 +749,7 @@
 		27E68DFC13E24C17BCE2204B /* NowRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowRequestTests.swift; sourceTree = "<group>"; };
 		2828074A703C2AFB6E6A72A9 /* ChatAnsi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatAnsi.swift; sourceTree = "<group>"; };
 		28AB5F59239AB27AD0434DE3 /* PhaseZeroTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhaseZeroTests.swift; sourceTree = "<group>"; };
+		291FAA68CA6A7CB0212D7C6D /* MachineNewClients.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachineNewClients.swift; sourceTree = "<group>"; };
 		29AC2E309D31DBDFA3D52D73 /* UiData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiData.swift; sourceTree = "<group>"; };
 		29EB1C15C9B520845CD3BB82 /* ChatPresentationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatPresentationTests.swift; sourceTree = "<group>"; };
 		2AB8990ABCF1414440995DE4 /* ProjectsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectsPage.swift; sourceTree = "<group>"; };
@@ -940,6 +943,7 @@
 		7B9D2F7B581C924224681BA8 /* LaunchPath.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchPath.swift; sourceTree = "<group>"; };
 		7BAF28BAF55584F989231678 /* ruimte-kalimba-low-fall.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "ruimte-kalimba-low-fall.wav"; sourceTree = "<group>"; };
 		7D4311D2D50AD0CC27A0D10A /* RuimteTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = RuimteTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7DB0957D3BF4C2C46841B9E3 /* MachineNewClientsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MachineNewClientsTests.swift; sourceTree = "<group>"; };
 		7DD90FBC2B52C1064AD3130B /* UiBlockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiBlockView.swift; sourceTree = "<group>"; };
 		7DFF7ADB6D366CD314AF4B11 /* ProjectFilesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProjectFilesViews.swift; sourceTree = "<group>"; };
 		7ECF99ABEA88BF10A0185D58 /* UiLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UiLinks.swift; sourceTree = "<group>"; };
@@ -1526,6 +1530,7 @@
 				71402BC859AD644FF90306C2 /* MachineDevicesPage.swift */,
 				830913A49860F17303353605 /* MachineEndpoint.swift */,
 				C79EE3745DD51F5657919C72 /* MachineIdentitySheet.swift */,
+				291FAA68CA6A7CB0212D7C6D /* MachineNewClients.swift */,
 				3CBB92CD25F5D79234F2DAAA /* MachinePage.swift */,
 				6C77364B541B38DAE88B7927 /* MachineStartFolderRow.swift */,
 				E91C458AA6D785C7D176DE9D /* MachineStoragePage.swift */,
@@ -1796,6 +1801,7 @@
 				7648DC1CF8BCDD56D3BDB551 /* LocalizationTests.swift */,
 				69AA8A9A2B77412E734C49ED /* MachineClientsTests.swift */,
 				7B02D669F665402B085C9E9C /* MachineIconTests.swift */,
+				7DB0957D3BF4C2C46841B9E3 /* MachineNewClientsTests.swift */,
 				A51F132752C92894717FD771 /* MachinePageTests.swift */,
 				DF256A143B6675CFCC96D8B1 /* MachinePathTests.swift */,
 				ABE8B97161FC6E9CE587F95C /* MachineRemovalTests.swift */,
@@ -2567,6 +2573,7 @@
 				1CA991202CE1A29CEC79B400 /* LocalizationTests.swift in Sources */,
 				E3820FBF2AD7BC80D9BD1FA4 /* MachineClientsTests.swift in Sources */,
 				EF671DDC2475C1E41165F98F /* MachineIconTests.swift in Sources */,
+				EA6EE1335565D290172F7AC5 /* MachineNewClientsTests.swift in Sources */,
 				276FDD68935BC64F1AC25ED0 /* MachinePageTests.swift in Sources */,
 				139D88C370F5B2B9D62721D0 /* MachinePathTests.swift in Sources */,
 				C22613F143FD3C92F3C92D76 /* MachineRemovalTests.swift in Sources */,
@@ -2813,6 +2820,7 @@
 				4B24983BBCA17EA6F22632D7 /* MachineIconState.swift in Sources */,
 				4BCC0277359FFEEDEF4995E2 /* MachineIdentitySheet.swift in Sources */,
 				7E2030279BB73CBBC039E409 /* MachineLostCard.swift in Sources */,
+				CD2201FA7EF5717C8DB62047 /* MachineNewClients.swift in Sources */,
 				53EEFD2E8335BE813CC1207C /* MachinePage.swift in Sources */,
 				B22876D5386085EB77924B41 /* MachinePath.swift in Sources */,
 				10DF53C41E4349033B09883C /* MachineProjectsPage.swift in Sources */,
