@@ -22,15 +22,15 @@ Press <Shortcut keys="Alt+B" /> on a canvas, or run **New browser view**, and ty
 
 Pages run in the desktop app. In the web app and on a phone, the machine can show the page instead; turn on **Browser and device streaming** for that machine under Settings, Account.
 
-A `localhost` page belongs to the project's machine. It opens in that machine's own desktop app.
+A `localhost` page belongs to the project's machine. When that machine is the computer you work on, the page is that computer's own `localhost`.
 
-### Open a dev server on your phone
+### Open a dev server of another machine
 
-In the iPhone app, open a browser view of the project and go to its `localhost` address, such as `localhost:5173`. The page comes from the dev server on the project's machine, over your connection to that machine.
+Open a project on another machine, then go to its `localhost` address in a browser node, such as `localhost:5173`. The page comes from the dev server on the project's machine, over your connection to that machine. The address bar names the machine beside the address. On the iPhone, a browser view of the project does the same.
 
-Your phone opens any site that runs on that machine, without asking first. To stop that, turn off **Let your devices open sites here** for the machine under Settings, Account, in Ruimte on the machine itself. While it is off, the phone says where to turn it back on. Ruimte's own connections never open on the phone.
+Your computer or phone opens any site that runs on that machine, without asking first. To stop that, turn off **Let your devices open sites here** for the machine under Settings, Account, in Ruimte on the machine itself. While it is off, the page says where to turn it back on. Ruimte's own connections never open this way.
 
-For now this carries http and the WebSocket of that one port. An asset from another site or another port does not load, and the page names it.
+For now this carries http and WebSocket. On the iPhone that is the one port of the page. In the desktop app it is any `localhost` port of the machine, so a page on `localhost:5173` reaches its API on `localhost:8000` there too. An asset from another site does not load. A link to another site opens in the same node, with a fresh history. **Open in system browser** stays off for a page of the machine, because your own browser would open this computer's `localhost`.
 
 For a browser outside Ruimte, the tunnel button under a running server opens Tunnels. Once the port has a hostname that runs, the same button copies its public address.
 

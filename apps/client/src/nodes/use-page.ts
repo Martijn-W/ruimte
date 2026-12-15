@@ -1,11 +1,14 @@
 import { useEffect } from 'react';
+import { useMachinePartitions } from '@/clients/browser/machine-pages';
 import { localBrowserRouteAvailable } from '@/clients/browser/owner-route';
 import { browserRegistry } from '@/clients/browser/registry';
 import { isDesktop } from '@/desktop/bridge';
 import { useEndpointId } from '@/state/current-endpoint';
 import { LOCAL_ENDPOINT_ID, useEndpoints } from '@/state/endpoints';
 import { endpointKey } from '@/state/keys';
+import { useServers } from '@/state/server';
 import { useNodeHost } from '@/surface/nodes/node-host';
+import { useMachineAnswers } from '@/transport/features';
 
 /* The local machine's daemon id, which decides whether a page's route is open; a caller may only need the redraw. */
 export function useLocalDaemonId(): string | null | undefined {
@@ -24,6 +27,10 @@ export function usePage(id: string): void {
     const endpointId = useEndpointId();
     const key = endpointKey(endpointId, id);
     const localDaemonId = useLocalDaemonId();
+    // A local server of another machine opens once the link says the machine answers for it and the shell made its session.
+    const machinePorts = useMachineAnswers(endpointId, 'port.open');
+    const localServersOff = useServers((store) => store.byEndpoint[endpointId]?.devicesOpenLocalServers === false);
+    const machinePartition = useMachinePartitions((store) => store.byEndpoint[endpointId]);
     const available = isDesktop() && localBrowserRouteAvailable(endpointId, savedUrl, owner, localDaemonId);
 
     useEffect(() => {
@@ -33,5 +40,5 @@ export function usePage(id: string): void {
             browserRegistry.suspend(key);
         }
         // The page stays when this unmounts (culling, a view switch); only a delete destroys it.
-    }, [key, available, savedUrl, owner]);
+    }, [key, available, savedUrl, owner, machinePorts, localServersOff, machinePartition]);
 }

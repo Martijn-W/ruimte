@@ -1,4 +1,5 @@
 import { Button, ButtonGroup, EmptyState, Icon, IconButton, Input, Select, formatShortcut, KEY_SHORTCUTS, isApplePlatform } from '@adecore/ui';
+import { normalizeUrl } from '@ruimte/contracts';
 import clsx from 'clsx';
 import { ArrowLeft, ArrowRight, Code, ExternalLink, Globe, Lock, RotateCw, Unplug, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -13,7 +14,8 @@ import { drivePage, openPage } from '@/browser/open-page';
 import { usePageFar } from '@/browser/page-snapshots';
 import { prettyUrl } from '@/browser/pretty-url';
 import { browserStreamScaleLimit, browserStreamScaleOptions, clampBrowserStreamScale, useBrowserStreamQuality } from '@/browser/stream-quality';
-import { browserRouteAvailable } from '@/clients/browser/owner-route';
+import { isMachinePageUrl } from '@/clients/browser/machine-pages';
+import { browserRouteAvailable, machinePageRouteAvailable } from '@/clients/browser/owner-route';
 import { browserRegistry, useBrowserRow } from '@/clients/browser/registry';
 import { useSwipeOverlay } from '@/clients/browser/swipe-overlay';
 import { desktop, isDesktop } from '@/desktop/bridge';
@@ -21,8 +23,11 @@ import { nodeInfoOf } from '@/extensions/slots';
 import { SlotRow } from '@/extensions/SlotSurfaces';
 import { useLocalDaemonId, usePage } from '@/nodes/use-page';
 import { useEndpointId } from '@/state/current-endpoint';
+import { LOCAL_ENDPOINT_ID, useEndpoints } from '@/state/endpoints';
 import { endpointKey } from '@/state/keys';
+import { useServers } from '@/state/server';
 import { useNodeHost } from '@/surface/nodes/node-host';
+import { useMachineAnswers } from '@/transport/features';
 
 export function BrowserToolbar({ id, focused }: { id: string; focused: boolean }) {
     const { t } = useTranslation('canvas');
@@ -43,6 +48,10 @@ export function BrowserToolbar({ id, focused }: { id: string; focused: boolean }
     const url = draft ?? current;
     // A node showing its splash has no page behind the bar, so nothing there is worth pressing.
     const hasPage = current !== '' && browserRouteAvailable(endpointId, current, host?.browserOwner, localDaemonId);
+    // A local server of another machine: the address stays localhost, and the bar says whose it is.
+    useMachineAnswers(endpointId, 'port.open');
+    const onMachine = native && current !== '' && machinePageRouteAvailable(endpointId, current, host?.browserOwner);
+    const machine = useEndpoints((store) => store.endpoints.find((endpoint) => endpoint.id === endpointId)?.label ?? '');
     const secure = url.startsWith('https://');
     const scaleLimit = browserStreamScaleLimit();
     const scale = clampBrowserStreamScale(preferredScale, scaleLimit);
@@ -103,6 +112,11 @@ export function BrowserToolbar({ id, focused }: { id: string; focused: boolean }
                         }
                     }}
                 />
+                {onMachine && !editing && (
+                    <span className="pointer-events-none absolute inset-y-0 right-2 flex items-center bg-surface-raised pl-2 text-xs text-text-faint">
+                        {t('browser.onMachine', { machine })}
+                    </span>
+                )}
                 {/* A guest reports a start and a stop and nothing in between, so the line sweeps
                     rather than fills: it says the wait is the page's, not how far along it is. */}
                 {state?.loading && <div className="progress-line absolute inset-x-0 bottom-0" role="progressbar" aria-label={t('browser.loading')} />}
@@ -124,11 +138,15 @@ export function BrowserToolbar({ id, focused }: { id: string; focused: boolean }
                 <IconButton
                     icon={ExternalLink}
                     size="sm"
-                    label={t('browser.openExternal')}
-                    disabled={!hasPage}
+                    label={onMachine ? t('browser.openExternalMachine', { machine }) : t('browser.openExternal')}
+                    disabled={!hasPage || onMachine}
                     onClick={() => {
                         const target = state?.url ?? url;
-                        if (!browserRouteAvailable(endpointId, target, host?.browserOwner)) {
+                        // The system browser would open this computer's own localhost.
+                        if (
+                            !browserRouteAvailable(endpointId, target, host?.browserOwner) ||
+                            machinePageRouteAvailable(endpointId, target, host?.browserOwner)
+                        ) {
                             return;
                         }
                         if (native) {
@@ -156,7 +174,9 @@ export function BrowserToolbar({ id, focused }: { id: string; focused: boolean }
 function BrowserErrorPlate({ id }: { id: string }) {
     const { t } = useTranslation('canvas');
     const failure = useBrowserRow(id, (row) => row?.error ?? null);
-    const key = endpointKey(useEndpointId(), id);
+    const endpointId = useEndpointId();
+    const owner = useNodeHost(id)?.browserOwner;
+    const key = endpointKey(endpointId, id);
     // The host is the page's parent, adopted by the layer long before any load can fail.
     const host = failure === null ? null : (browserRegistry.get(key)?.parentElement ?? null);
     if (!failure || !host) {
@@ -182,9 +202,11 @@ function BrowserErrorPlate({ id }: { id: string }) {
                                     {t('common:action.retry')}
                                 </Button>
                             )}
-                            <Button variant="secondary" size="sm" onClick={() => void desktop()?.openExternal(failure.url)}>
-                                {t('browser.error.openExternal')}
-                            </Button>
+                            {!machinePageRouteAvailable(endpointId, failure.url, owner) && (
+                                <Button variant="secondary" size="sm" onClick={() => void desktop()?.openExternal(failure.url)}>
+                                    {t('browser.error.openExternal')}
+                                </Button>
+                            )}
                         </div>
                     }
                 >
@@ -245,6 +267,18 @@ export function BrowserFallback({ id, className }: { id: string; className?: str
     const far = usePageFar(id);
     const endpointId = useEndpointId();
     const localDaemonId = useLocalDaemonId();
+    const machine = useEndpoints((store) => store.endpoints.find((endpoint) => endpoint.id === endpointId)?.label ?? '');
+    const localServersOff = useServers((store) => store.byEndpoint[endpointId]?.devicesOpenLocalServers === false);
+    // The machine said no to every device: that is the person's switch there, not a page that failed.
+    if (isDesktop() && localServersOff && endpointId !== LOCAL_ENDPOINT_ID && isMachinePageUrl(normalizeUrl(saved))) {
+        return (
+            <div className={clsx('flex h-full items-center justify-center bg-surface-sunken', className)}>
+                <EmptyState icon={Unplug} title={t('browser.localServersOff.title', { machine })}>
+                    {t('browser.localServersOff.hint', { machine })}
+                </EmptyState>
+            </div>
+        );
+    }
     if (!browserRouteAvailable(endpointId, saved, host?.browserOwner, localDaemonId) || (routeFailed && !browserRegistry.has(endpointKey(endpointId, id)))) {
         return (
             <div className={clsx('flex h-full items-center justify-center bg-surface-sunken', className)}>

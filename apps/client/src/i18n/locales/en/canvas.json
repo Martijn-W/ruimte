@@ -280,6 +280,12 @@
         "plate": {
             "picture": "Last picture of the page, not live",
             "identity": "The page, not live"
+        },
+        "onMachine": "on {{machine}}",
+        "openExternalMachine": "A site on {{machine}} opens only in Ruimte",
+        "localServersOff": {
+            "title": "{{machine}} does not let your devices open its sites",
+            "hint": "In Ruimte on {{machine}}, go to Settings, Account, pick the machine and turn on Let your devices open sites here."
         }
     },
     "gaps": {

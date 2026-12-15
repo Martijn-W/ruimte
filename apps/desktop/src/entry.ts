@@ -22,6 +22,7 @@ import { desktopIpc } from './main/ipc';
 import { installLanguage } from './main/language';
 import { installLogin } from './main/login';
 import { installMachineMode } from './main/machine-mode';
+import { installMachinePorts } from './main/machine-ports';
 import { installMenu } from './main/menu';
 import { installPower } from './main/power';
 import { installQuickLook } from './main/quick-look';
@@ -486,7 +487,7 @@ if (!app.requestSingleInstanceLock()) {
         }
         sealAppSession();
         sealPreviewSession();
-        browserRoutes = installBrowserRoutes(fromAppWindow, join(here, 'guest.cjs'));
+        browserRoutes = installBrowserRoutes(fromAppWindow, join(here, 'guest.cjs'), installMachinePorts(ipc, join(here, 'guest.cjs')).owns);
         power.followPowerSource();
         followDisplays();
         await startApp({

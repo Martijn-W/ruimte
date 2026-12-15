@@ -13,8 +13,16 @@ export interface BrowserContextAction {
 /* A sealed preview only reads: nothing it is asked to do may download, inspect or leave for the system browser. */
 const PREVIEW_ACTIONS: ReadonlySet<string> = new Set(['copy', 'select-all', 'copy-image']);
 
-export function guestActionAllowed(action: string, guest: GuestKind): boolean {
-    return guest !== 'preview' || PREVIEW_ACTIONS.has(action);
+/*
+ * Whether the shell does `action` for a guest. A page of another machine's local server never hands an address to
+ * the system browser either, which would open this computer's own localhost or send what the person selected out.
+ */
+export function guestActionAllowed(action: string, guest: GuestKind | 'machine'): boolean {
+    if (guest === 'preview') {
+        return PREVIEW_ACTIONS.has(action);
+    }
+
+    return !(guest === 'machine' && action === 'open-external');
 }
 
 /* So the menu cannot run off the screen. */
@@ -104,10 +112,12 @@ export function editMenuPayload(params: Electron.ContextMenuParams, platform: No
     };
 }
 
-export function contextMenuPayload(webContentsId: number, guest: GuestKind, params: Electron.ContextMenuParams) {
+export function contextMenuPayload(webContentsId: number, guest: GuestKind, params: Electron.ContextMenuParams, external = true) {
     return {
         webContentsId,
         guest,
+        // Sent only when false, so a client that does not know the field draws what it always drew.
+        ...(external ? {} : { external }),
         x: params.x,
         y: params.y,
         linkURL: params.linkURL,

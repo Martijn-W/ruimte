@@ -66,16 +66,23 @@ export function buildBrowserMenu(input: BrowserMenuInput): BrowserMenuItem[][] {
         ]
     ];
 
+    // A page of another machine's local server never hands an address to the system browser; the shell refuses it too.
+    const external = input.external !== false;
+
     if (isWebUrl(input.linkURL)) {
         const url = input.linkURL;
         const link: BrowserMenuItem[] = [
             { id: 'link-node', label: i18next.t('browser:menu.link.openInNode'), icon: Globe, action: { kind: 'open-beside', url } },
-            {
-                id: 'link-external',
-                label: i18next.t('browser:menu.link.openExternal'),
-                icon: ExternalLink,
-                action: { kind: 'open-external', url }
-            },
+            ...(external
+                ? [
+                      {
+                          id: 'link-external',
+                          label: i18next.t('browser:menu.link.openExternal'),
+                          icon: ExternalLink,
+                          action: { kind: 'open-external', url }
+                      } satisfies BrowserMenuItem
+                  ]
+                : []),
             { id: 'link-address', label: i18next.t('browser:menu.link.copyAddress'), icon: Link, action: { kind: 'copy-text', text: url } }
         ];
         if (input.linkText.trim() !== '') {
@@ -102,12 +109,16 @@ export function buildBrowserMenu(input: BrowserMenuInput): BrowserMenuItem[][] {
     if (input.selectionText !== '') {
         groups.push([
             { id: 'copy', label: i18next.t('common:action.copy'), icon: Copy, disabled: !input.editFlags.canCopy, action: { kind: 'copy-selection' } },
-            {
-                id: 'search',
-                label: i18next.t('browser:menu.selection.search', { text: asLabel(input.selectionText) }),
-                icon: Search,
-                action: { kind: 'open-external', url: `${SEARCH_URL}${encodeURIComponent(input.selectionText)}` }
-            }
+            ...(external
+                ? [
+                      {
+                          id: 'search',
+                          label: i18next.t('browser:menu.selection.search', { text: asLabel(input.selectionText) }),
+                          icon: Search,
+                          action: { kind: 'open-external', url: `${SEARCH_URL}${encodeURIComponent(input.selectionText)}` }
+                      } satisfies BrowserMenuItem
+                  ]
+                : [])
         ]);
     }
 

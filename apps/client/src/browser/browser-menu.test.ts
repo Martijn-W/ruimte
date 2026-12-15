@@ -80,6 +80,13 @@ describe('buildBrowserMenu', () => {
             url: 'https://www.google.com/search?q=the%20%20quick%20brown%20fox%20jumps%20over%20the%20lazy%20dog'
         });
     });
+
+    test("a page of another machine's local server hands nothing to the system browser", () => {
+        const menu = buildBrowserMenu(input({ external: false, linkURL: 'http://localhost:5173/next', selectionText: 'word' }));
+
+        expect(ids(menu)[1]).toEqual(['link-node', 'link-address']);
+        expect(ids(menu)[2]).toEqual(['copy']);
+    });
 });
 
 describe('buildPreviewMenu', () => {

@@ -183,4 +183,12 @@ describe('hardenGuestPreferences', () => {
         expect(hardenGuestPreferences({ partition: 'persist:other' })).toBe(false);
         expect(hardenGuestPreferences({ partition: 'ruimte' })).toBe(false);
     });
+
+    test("takes a machine's partition only when the window made it, whatever the element named", () => {
+        const mine = 'ruimte-machine-0123';
+
+        expect(hardenGuestPreferences({ partition: mine }, (partition) => partition === mine)).toBe(true);
+        expect(hardenGuestPreferences({ partition: 'ruimte-machine-other' }, (partition) => partition === mine)).toBe(false);
+        expect(hardenGuestPreferences({ partition: mine })).toBe(false);
+    });
 });

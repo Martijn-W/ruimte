@@ -12,6 +12,7 @@ import type {
 import type { BrowserRouteBinding, BrowserRouteBlocked } from './browser.ts';
 import type { OpenPathRequest, SavePathRequest } from './database.ts';
 import type { InstalledClientExtension } from './extensions.ts';
+import type { MachinePortsOpened, MachinePortsRequest, MachinePortsToPage, MachinePortsToShell } from './machine-ports.ts';
 import type { MachineStopPreview } from './machine.ts';
 import type { MenuSpec } from './menu.ts';
 import type { KeepAwakeRequest, SystemIdleState } from './power.ts';
@@ -72,6 +73,7 @@ export const IPC_INVOKE = {
     'extensions:link': invoke<[folder: string, revision: number, enabled?: boolean]>(),
     'extensions:unlink': invoke<[id: string]>(),
     'browser:bind-route': invoke<[binding: BrowserRouteBinding], boolean>(),
+    'machine-ports:open': invoke<[request: MachinePortsRequest], MachinePortsOpened | null>(),
     'browser:capture': invoke<[webContentsId: number], Uint8Array | null>(),
     'dialog:pick-folder': invoke<[initialPath?: string], string | null>(),
     'dialog:save-file': invoke<[suggestedName: string, bytes: Uint8Array, mime: string], string | null>(),
@@ -135,6 +137,8 @@ export const IPC_SEND = {
     'quick-look:close': send(),
     'devtools:guest': send<[webContentsId: number]>(),
     'browser:context-action': send<[action: BrowserContextAction]>(),
+    'machine-ports:close': send<[id: string]>(),
+    'machine-ports:send': send<[message: MachinePortsToShell]>(),
     'page:edit-action': send<[action: EditMenuAction]>(),
     'app:quit': send(),
     'app:language': send<[language: string]>(),
@@ -155,6 +159,7 @@ export const IPC_EVENT = {
     'service:state': push<[state: BackgroundServiceState]>(),
     'extensions:changed': push(),
     'browser:route-blocked': push<[event: BrowserRouteBlocked]>(),
+    'machine-ports:message': push<[message: MachinePortsToPage]>(),
     'browser:context-menu': push<[params: BrowserContextParams]>(),
     'page:edit-menu': push<[params: EditMenuParams]>(),
     'guest:focus': push<[webContentsId: number]>(),

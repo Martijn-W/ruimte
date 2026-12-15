@@ -3,6 +3,7 @@ import type { SessionLoginCode } from '@ruimte/pulsar';
 import type { BrowserRouteBinding, BrowserRouteBlocked } from './browser.ts';
 import type { DatabaseSecretsBridge, OpenPathRequest, SavePathRequest } from './database.ts';
 import type { ExtensionsBridge } from './extensions.ts';
+import type { MachinePortsOpened, MachinePortsRequest, MachinePortsToPage, MachinePortsToShell } from './machine-ports.ts';
 import type { MachineModeBridge } from './machine.ts';
 import type { MenuSpec } from './menu.ts';
 import type { MicrophoneBridge } from './microphone.ts';
@@ -26,6 +27,8 @@ export interface BrowserContextParams {
     /* An HTML file's preview, which has no history and only reads. Missing from a shell older than
        the preview's menu. */
     guest?: 'browser' | 'preview';
+    /* False for a page of another machine's local server: its links and searches never leave for the system browser, which would open this computer's own. Missing means they may. */
+    external?: boolean;
     /* Where the click landed, in the window's coordinates. Chromium maps a guest's point into the embedder before the event leaves. */
     x: number;
     y: number;
@@ -139,6 +142,11 @@ export interface DesktopBridge {
     // Remote projects and persisted owners require a host that guards guest-initiated navigation.
     bindBrowserRoute?(binding: BrowserRouteBinding): Promise<boolean>;
     onBrowserRouteBlocked?(listener: (event: BrowserRouteBlocked) => void): () => void;
+    /* The local servers of another machine as pages of this window: a session and a proxy of the shell, and the bytes through `machinePortsSend`. Null when the shell refuses. */
+    openMachinePorts?(request: MachinePortsRequest): Promise<MachinePortsOpened | null>;
+    closeMachinePorts?(id: string): void;
+    machinePortsSend?(message: MachinePortsToShell): void;
+    onMachinePorts?(listener: (message: MachinePortsToPage) => void): () => void;
     platform: string;
     versions?: { electron: string; chrome: string; node: string };
     /* The region the operating system writes numbers and dates in; Chromium's own locale is the

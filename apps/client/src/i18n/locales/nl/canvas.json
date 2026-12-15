@@ -280,6 +280,12 @@
         "plate": {
             "picture": "Laatste beeld van de pagina, niet live",
             "identity": "De pagina, niet live"
+        },
+        "onMachine": "op {{machine}}",
+        "openExternalMachine": "Een site op {{machine}} opent alleen in Ruimte",
+        "localServersOff": {
+            "title": "{{machine}} laat je apparaten zijn sites niet openen",
+            "hint": "Ga in Ruimte op {{machine}} naar Instellingen, Account, kies de machine en zet Je apparaten sites hier laten openen aan."
         }
     },
     "gaps": {

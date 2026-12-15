@@ -29,6 +29,8 @@ On macOS, a live terminal shows a `:port` badge in its toolbar for each TCP list
 
 A session browser saves its owning machine with the URL. Reopening, navigating and creating one require that owner to be the proven local daemon, so another desktop never opens its own localhost, even for a copied project.
 
+A browser node of a project on another machine opens that machine's `localhost` over the window's link to it (`clients/browser/machine-pages.ts`, `clients/ports`): the shell makes a session per machine whose proxy hands each connection to the page as `port.*` streams, while the machine answers `port.open` and its `devicesOpenLocalServers` switch is on. A page that moves between such an address and any other site starts over in the other session.
+
 ## Model comparison
 
 The models dialog (`src/models`) shares one set of model, provider, legacy and reasoning filters across its score/cost comparison, speed chart and bar charts. Metrics are the Intelligence, Coding and Agentic indices, cost per task, total benchmark cost and output speed. A selected reference and comparison point keep their model and effort across views.

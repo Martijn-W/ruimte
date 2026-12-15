@@ -17,7 +17,8 @@ import { endpointById, LOCAL_ENDPOINT_ID, useEndpoints } from '@/state/endpoints
 import { dropEndpoint, endpointKey, isOfEndpoint, splitKey } from '@/state/keys';
 import { useSettings } from '@/state/settings';
 import { fireAndForget } from '@/transport-api/transport';
-import { localBrowserRouteAvailable } from './owner-route';
+import { machinePages, useMachinePartitions } from './machine-pages';
+import { localBrowserRouteAvailable, machinePageRouteAvailable } from './owner-route';
 import { prepareGuestPaint, webContentsIdOf } from './preview-guests';
 
 /* A main-frame load that did not arrive, in Chromium's own terms. What to say about it is
@@ -169,6 +170,9 @@ function originOf(url: string): string {
     }
 }
 
+/* The session every browser page shares unless it shows another machine's local server (`apps/desktop/src/web-guards.ts`). */
+const BROWSER_PARTITION = 'persist:ruimte';
+
 // A load the page itself cancelled (a redirect, a new navigation) is not an error worth a banner.
 const ABORTED = -3;
 
@@ -222,6 +226,10 @@ class BrowserRegistry {
     /* Keyed with `endpointKey`, the way the store above is, since a page belongs to a node of one machine. */
     private readonly elements = new Map<string, WebviewElement>();
     private readonly owners = new Map<string, string>();
+    /* The session each page was made in: the shared one, or that of another machine's local servers. */
+    private readonly partitions = new Map<string, string>();
+    /* Where a page goes once its new session is ready, after its address moved between the two kinds of session. */
+    private readonly wanted = new Map<string, string>();
     private readonly swipes = new Map<string, SwipeState>();
     private readonly settleTimers = new Map<string, ReturnType<typeof setTimeout>>();
     private watchingChanges = false;
@@ -245,8 +253,9 @@ class BrowserRegistry {
         if (boundOwner !== undefined) {
             this.owners.set(key, boundOwner);
         }
-        const url = normalizeUrl(initialUrl);
-        if (!localBrowserRouteAvailable(splitKey(key).endpointId, url, boundOwner)) {
+        const endpointId = splitKey(key).endpointId;
+        const url = this.wanted.get(key) ?? normalizeUrl(initialUrl);
+        if (!localBrowserRouteAvailable(endpointId, url, boundOwner)) {
             this.suspend(key);
             return null;
         }
@@ -257,24 +266,36 @@ class BrowserRegistry {
         if (!desktop()) {
             return null;
         }
+        // A local server of another machine opens in that machine's session, once the shell made it.
+        let partition = BROWSER_PARTITION;
+        if (machinePageRouteAvailable(endpointId, url, boundOwner)) {
+            const route = machinePages.routeFor(endpointId);
+            if (route.kind === 'pending') {
+                return null;
+            }
+            partition = route.partition;
+        }
+        this.wanted.delete(key);
         const element = document.createElement('webview') as WebviewElement;
         // Only sets attributes that turn something on. An Electron webview attribute counts as set the
         // moment it is there, so `allowpopups="false"` would turn popups on. A page here opens nothing.
-        element.setAttribute('partition', 'persist:ruimte');
+        element.setAttribute('partition', partition);
         element.style.width = '100%';
         element.style.height = '100%';
         // What shows until the page paints. A page with a background of its own covers it at once.
         element.style.backgroundColor = 'var(--bg)';
         const shell = desktop()!;
-        const guarded = !!shell.bindBrowserRoute && !!shell.onBrowserRouteBlocked;
+        // A machine's session holds its pages to that machine's loopback from the start, so it has no route to bind.
+        const guarded = partition === BROWSER_PARTITION && !!shell.bindBrowserRoute && !!shell.onBrowserRouteBlocked;
         setInitialWebviewUrl(element, guarded ? 'about:blank' : url);
         if (guarded) {
             this.bindRouteOnReady(key, element, url, boundOwner, shell);
-            this.watchRouteBlocks();
         }
+        this.watchRouteBlocks();
         this.watchChanges();
         this.listen(key, element);
         this.elements.set(key, element);
+        this.partitions.set(key, partition);
         useBrowser.getState().patch(key, { url, loading: true });
         return element;
     }
@@ -343,6 +364,10 @@ class BrowserRegistry {
             return;
         }
         const url = normalizeUrl(input);
+        if (this.otherSession(key, url)) {
+            this.moveSession(key, url);
+            return;
+        }
         useBrowser.getState().patch(key, { url, error: null });
         const pending = this.pendingRoutes.get(key);
         if (pending) {
@@ -350,6 +375,26 @@ class BrowserRegistry {
             return;
         }
         void fireAndForget('element.loadURL', element.loadURL(url));
+    }
+
+    /* Whether `url` belongs in the other kind of session than the page is in now: the shared one or its machine's. */
+    private otherSession(key: string, url: string): boolean {
+        const partition = this.partitions.get(key);
+        if (partition === undefined) {
+            return false;
+        }
+        const machine = machinePageRouteAvailable(splitKey(key).endpointId, url, this.owners.get(key));
+        return machine !== (partition !== BROWSER_PARTITION);
+    }
+
+    /* A session is fixed when a guest attaches, so the page starts over in the other one, without its history. */
+    private moveSession(key: string, url: string): void {
+        const owner = this.owners.get(key);
+        this.suspend(key);
+        this.wanted.set(key, url);
+        if (this.ensure(key, url, owner) === null && this.wanted.has(key)) {
+            useBrowser.getState().patch(key, { url, loading: true, error: null });
+        }
     }
 
     /* Whether the page has a guest to drive. Electron throws on history, stop and reload before the
@@ -430,6 +475,7 @@ class BrowserRegistry {
     /* Ends the page for good; used when the node is deleted, never when a project switches. */
     destroy(key: string): void {
         this.owners.delete(key);
+        this.wanted.delete(key);
         this.suspend(key);
     }
 
@@ -446,6 +492,12 @@ class BrowserRegistry {
         useBrowser.getState().forget(key);
         this.endSwipe(key);
         useSwipeOverlay.getState().forget(key);
+        const partition = this.partitions.get(key);
+        this.partitions.delete(key);
+        // The session of a machine goes with its last page, and with it the proxy and the streams it held.
+        if (partition !== undefined && partition !== BROWSER_PARTITION && ![...this.partitions.values()].includes(partition)) {
+            machinePages.release(splitKey(key).endpointId);
+        }
     }
 
     private watchRouteBlocks(): void {
@@ -459,9 +511,15 @@ class BrowserRegistry {
         this.watchingRouteBlocks = true;
         subscribe(({ webContentsId, url }) => {
             const key = this.keyOfContents(webContentsId);
-            if (key) {
-                useBrowser.getState().patch(key, { loading: false, error: routeFailure(url) });
+            if (!key) {
+                return;
             }
+            // A page that left for the other kind of address, a site or the machine's local server, goes on in the session for it.
+            if (this.otherSession(key, url) && localBrowserRouteAvailable(splitKey(key).endpointId, url, this.owners.get(key))) {
+                this.moveSession(key, url);
+                return;
+            }
+            useBrowser.getState().patch(key, { loading: false, error: routeFailure(url) });
         });
     }
 
@@ -568,6 +626,19 @@ class BrowserRegistry {
         useEndpoints.subscribe(() => {
             for (const key of this.elements.keys()) {
                 this.permits(key);
+            }
+        });
+        // A machine's session that closed with its link takes its pages along; each comes back where it was with the next session.
+        useMachinePartitions.subscribe((state) => {
+            const open = new Set(Object.values(state.byEndpoint));
+            for (const [key, partition] of [...this.partitions]) {
+                if (partition !== BROWSER_PARTITION && !open.has(partition)) {
+                    const url = useBrowser.getState().byKey[key]?.url;
+                    this.suspend(key);
+                    if (url) {
+                        this.wanted.set(key, url);
+                    }
+                }
             }
         });
         useSettings.subscribe((state, before) => {

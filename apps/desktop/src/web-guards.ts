@@ -11,6 +11,9 @@ import { EXTENSION_FILES_PATH, VISUAL_HOST_PATH } from '@ruimte/csp';
 export const BROWSER_PARTITION = 'persist:ruimte';
 export const PREVIEW_PARTITION = 'preview';
 
+/* The in-memory partition of another machine's local servers (`main/machine-ports.ts`); no `persist:`, so nothing stays on disk. */
+export const MACHINE_PARTITION_PREFIX = 'ruimte-machine-';
+
 /* The System Settings panes the app's page may open: the two grants computer use needs, and nothing a URL could smuggle beside them. */
 const SYSTEM_SETTINGS_PANES: ReadonlySet<string> = new Set([
     'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
@@ -115,8 +118,13 @@ export interface GuestWebPreferences {
  * its own; the guest preload is registered on the session and survives this. A guest never sets the
  * window's full screen itself either, so leaving a video's full screen keeps the window as it was.
  */
-export function hardenGuestPreferences(preferences: GuestWebPreferences): boolean {
-    if (preferences.partition !== BROWSER_PARTITION && preferences.partition !== PREVIEW_PARTITION) {
+export function hardenGuestPreferences(preferences: GuestWebPreferences, ownsMachinePartition: (partition: string) => boolean = () => false): boolean {
+    const partition = preferences.partition;
+
+    // A machine's partition is one the shell made for this very window, never a name an element chose.
+    const machine = partition !== undefined && partition.startsWith(MACHINE_PARTITION_PREFIX) && ownsMachinePartition(partition);
+
+    if (partition !== BROWSER_PARTITION && partition !== PREVIEW_PARTITION && !machine) {
         return false;
     }
     delete preferences.preload;

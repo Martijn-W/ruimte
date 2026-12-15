@@ -1834,7 +1834,7 @@
         },
         "localServers": {
             "label": "Je apparaten sites hier laten openen",
-            "description": "Je telefoon opent een site die op deze machine draait, zoals een die je aan het bouwen bent.",
+            "description": "Je telefoon of een andere computer opent een site die op deze machine draait, zoals een die je aan het bouwen bent.",
             "toggle": "Je apparaten sites op {{machine}} laten openen"
         },
         "usageStats": {

@@ -47,6 +47,17 @@ describe('guestActionAllowed', () => {
         expect(guestActionAllowed('open-external', 'preview')).toBe(false);
         expect(guestActionAllowed('inspect', 'preview')).toBe(false);
     });
+
+    test("a page of another machine's local server never leaves for the system browser", () => {
+        expect(guestActionAllowed('open-external', 'machine')).toBe(false);
+        expect(guestActionAllowed('inspect', 'machine')).toBe(true);
+        expect(guestActionAllowed('open-external', 'browser')).toBe(true);
+    });
+});
+
+test("the payload of a machine's page says its links stay in Ruimte, and of any other page says nothing", () => {
+    expect(contextMenuPayload(7, 'browser', params({}), false)).toMatchObject({ external: false });
+    expect(contextMenuPayload(7, 'browser', params({}))).not.toHaveProperty('external');
 });
 
 test('an editable field of a shared page has no web search', () => {

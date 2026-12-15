@@ -1834,7 +1834,7 @@
         },
         "localServers": {
             "label": "Let your devices open sites here",
-            "description": "Your phone opens a site that runs on this machine, such as one you are building.",
+            "description": "Your phone or another computer opens a site that runs on this machine, such as one you are building.",
             "toggle": "Let your devices open sites on {{machine}}"
         },
         "usageStats": {

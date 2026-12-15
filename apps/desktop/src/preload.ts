@@ -67,6 +67,10 @@ const bridge = {
     platform: process.platform,
     bindBrowserRoute: (binding) => invoke('browser:bind-route', binding),
     onBrowserRouteBlocked: on('browser:route-blocked'),
+    openMachinePorts: (request) => invoke('machine-ports:open', request),
+    closeMachinePorts: (id) => send('machine-ports:close', id),
+    machinePortsSend: (message) => send('machine-ports:send', message),
+    onMachinePorts: on('machine-ports:message'),
     versions: { electron: process.versions.electron, chrome: process.versions.chrome, node: process.versions.node },
     /* Handed down as an argument rather than fetched, because `app` is the main process alone and
        the client needs both before it draws its first word or its first number. */
