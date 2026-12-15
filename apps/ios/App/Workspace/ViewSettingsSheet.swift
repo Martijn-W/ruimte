@@ -3,12 +3,15 @@ import RuimtePulsar
 import SwiftUI
 
 enum ViewSettings {
-    /// An address as a person types it, with `https://` when it names no scheme; nil for anything that is no web
-    /// address.
+    /// An address as a person types it, with `https://` when it names no scheme, or `http://` for a loopback host as
+    /// the desktop reads it, since a dev server serves plain http; nil for anything that is no web address.
     static func address(_ typed: String) -> String? {
         let text = typed.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
-        let full = text.contains("://") ? text : "https://" + text
+        let loopback =
+            URL(string: "http://" + text)?.host(percentEncoded: false).map { BrowserLoopback.isLoopback(host: $0) }
+            ?? false
+        let full = text.contains("://") ? text : (loopback ? "http://" : "https://") + text
         guard let url = URL(string: full), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), url.host != nil
         else { return nil }
         return full
