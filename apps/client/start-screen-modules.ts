@@ -291,6 +291,7 @@ export const START_SCREEN_MODULES: readonly string[] = [
     'settings/folding-rows.ts',
     'settings/sections.ts',
     'shared-storage.ts',
+    'shell/EditMenu.tsx',
     'shell/StartScreen.tsx',
     'shell/ToastLayer.tsx',
     'shell/Toasts.tsx',
