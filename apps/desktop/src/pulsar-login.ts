@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { APP_REDIRECT_LOOPBACK_PATH } from '@ruimte/pulsar';
+import { SIGN_IN_PORTS } from '@ruimte/service/runtime';
 
 // Long enough to type a password and a second factor at the provider; a login left open past it is given up.
 const LOGIN_WAIT_MS = 10 * 60_000;
@@ -29,7 +30,7 @@ function page(response: ServerResponse, status: number, text: string): void {
  * beside an installed Ruimte would hand the code to the wrong one. Bound to 127.0.0.1, it takes the
  * first callback request and closes, so the code is read once.
  */
-export function listenForLogin(options: { timeoutMs?: number } = {}): Promise<LoopbackLogin> {
+export function listenForLogin(options: { timeoutMs?: number; ports?: readonly number[] } = {}): Promise<LoopbackLogin> {
     return new Promise((resolveListening, rejectListening) => {
         let settle: { resolve(value: LoginCallback): void; reject(reason: Error): void } | null = null;
         const callback = new Promise<LoginCallback>((resolve, reject) => {
@@ -75,11 +76,33 @@ export function listenForLogin(options: { timeoutMs?: number } = {}): Promise<Lo
 
         const timer = setTimeout(() => finish({ error: new Error('The sign-in took too long') }), options.timeoutMs ?? LOGIN_WAIT_MS);
 
-        server.on('error', (e) => {
+        // Only the ports a daemon knows, so it never opens this callback on another device; a taken one tries the next.
+        const ports = [...(options.ports ?? SIGN_IN_PORTS)];
+
+        const listenNext = (): void => {
+            const port = ports.shift();
+
+            if (port === undefined) {
+                clearTimeout(timer);
+                rejectListening(new Error('Every port Ruimte signs in on is taken. Finish or close the other sign-in and try again.'));
+
+                return;
+            }
+
+            server.listen(port, '127.0.0.1');
+        };
+
+        server.on('error', (e: NodeJS.ErrnoException) => {
+            if (e.code === 'EADDRINUSE') {
+                listenNext();
+
+                return;
+            }
+
             clearTimeout(timer);
             rejectListening(e);
         });
-        server.listen(0, '127.0.0.1', () => {
+        server.on('listening', () => {
             const { port } = server.address() as AddressInfo;
             resolveListening({
                 redirectUri: `http://127.0.0.1:${port}${APP_REDIRECT_LOOPBACK_PATH}`,
@@ -87,5 +110,6 @@ export function listenForLogin(options: { timeoutMs?: number } = {}): Promise<Lo
                 cancel: () => finish({ error: new Error('The sign-in was cancelled') })
             });
         });
+        listenNext();
     });
 }

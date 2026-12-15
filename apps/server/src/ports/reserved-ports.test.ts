@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+import { SIGN_IN_PORTS } from '@ruimte/service/runtime';
 import { deniedRuimtePorts, reservedPorts } from './reserved-ports.ts';
 
 const released: Array<() => void> = [];
@@ -16,6 +17,14 @@ describe('the ports of Ruimte itself', () => {
         }
 
         expect(denied).not.toContain(3000);
+    });
+
+    test("are denied for every port the desktop's sign-in callback may listen on", () => {
+        const denied = deniedRuimtePorts([]);
+
+        for (const port of SIGN_IN_PORTS) {
+            expect(denied).toContain(port);
+        }
     });
 
     test('hold a port a proxy of Ruimte listens on until it is released, and are read again at every check', () => {

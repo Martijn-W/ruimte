@@ -1,13 +1,16 @@
+import { SIGN_IN_PORTS } from '@ruimte/service/runtime';
+
 /*
  * Ruimte's own ports, which a Tunnels row may not name. The daemon, the door on the local
  * network and the external listener sit at fixed offsets, so a dev daemon beside an installed one (4211 beside 4210) is
- * covered whichever of the two this daemon is. The proxies Ruimte starts on a port the system picked are
- * reserved while they run.
+ * covered whichever of the two this daemon is. The family also holds the desktop's extension files under `bun dev`
+ * (4213), and the desktop's sign-in callback listens only on `SIGN_IN_PORTS`. The proxies Ruimte starts on a port the
+ * system picked are reserved while they run.
  */
 const FAMILY = [4210, 4211, 4212, 4213];
 const OFFSETS = [0, 10, 20];
 
-export const WELL_KNOWN_RUIMTE_PORTS: readonly number[] = OFFSETS.flatMap((offset) => FAMILY.map((port) => port + offset));
+export const WELL_KNOWN_RUIMTE_PORTS: readonly number[] = [...OFFSETS.flatMap((offset) => FAMILY.map((port) => port + offset)), ...SIGN_IN_PORTS];
 
 class ReservedPorts {
     private readonly held = new Map<number, number>();
