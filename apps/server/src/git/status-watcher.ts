@@ -2,11 +2,13 @@ import { join, resolve, sep } from 'node:path';
 import { PerClientWatches, settled, supportsRecursive, SYSTEM_WATCH, type DirectoryWatcher, type Settled, type WatchSeams } from '@adecore/agents';
 import { isWithin } from '@adecore/utils/path';
 import type { GitStatus } from '@ruimte/contracts';
+import { bestEffort } from '../best-effort.ts';
 import { ClientSinks } from '../client-sinks.ts';
 import { MAX_CHANGED_PATHS } from '../disk/shared-watch.ts';
 import type { SessionEvent, SessionSink } from '../wire.ts';
 import { movesStatus, statusRefs, type GitLayout } from './checkout-paths.ts';
 import { ignoredPaths } from './ignore.ts';
+import { saveIndexRefresh } from './index-refresh.ts';
 import { nativePath } from './native-path.ts';
 import { RepositoryRoots } from './repository-roots.ts';
 import { git, rootAsAsked } from './run.ts';
@@ -16,6 +18,9 @@ import { noRepository, readStatusAt, trackedFiles } from './status.ts';
 const SETTLE_MS = 300;
 // A status run past this makes a live watch cost more than it is worth on this repository.
 const SLOW_STATUS_MS = 1000;
+// A run past this may be hashing files whose mtime moved; a saved refresh makes the next one fast if so.
+const REFRESH_AFTER_MS = 250;
+const REFRESH_EVERY_MS = 60 * 1000;
 // And so does a repository this big, before the first run even proves it. The timed runs catch a
 // repository that is slow at any size, so this only keeps out the ones no watch should try.
 const MAX_TRACKED_FILES = 25_000;
@@ -83,17 +88,22 @@ export class GitStatusWatcher {
     private readonly seams: WatchSeams;
     private readonly now: () => number;
     private readonly read: (root: string) => Promise<GitStatus>;
+    private readonly refresh: (root: string) => Promise<unknown>;
+    /* When a root's index refresh was last saved, so a repository slow for another reason does not refresh on every run. */
+    private readonly refreshed = new Map<string, number>();
 
     constructor(
         platform: NodeJS.Platform = process.platform,
         seams: WatchSeams = SYSTEM_WATCH,
         now: () => number = Date.now,
-        read: (root: string) => Promise<GitStatus> = readStatusAt
+        read: (root: string) => Promise<GitStatus> = readStatusAt,
+        refresh: (root: string) => Promise<unknown> = saveIndexRefresh
     ) {
         this.platform = platform;
         this.seams = seams;
         this.now = now;
         this.read = read;
+        this.refresh = refresh;
     }
 
     subscribe(clientId: string, sink: SessionSink): () => void {
@@ -281,7 +291,11 @@ export class GitStatusWatcher {
     private async timed(root: string): Promise<GitStatus> {
         const started = this.now();
         const read = await this.read(root);
-        if (this.now() - started > SLOW_STATUS_MS) {
+        const took = this.now() - started;
+        if (took > REFRESH_AFTER_MS && read.root !== null) {
+            this.saveRefresh(root);
+        }
+        if (took > SLOW_STATUS_MS) {
             this.degrade(root);
         } else if (this.degraded.delete(root)) {
             this.recover(root);
@@ -305,6 +319,17 @@ export class GitStatusWatcher {
             }));
         }
         return status;
+    }
+
+    private saveRefresh(root: string): void {
+        const last = this.refreshed.get(root);
+
+        if (last !== undefined && this.now() - last < REFRESH_EVERY_MS) {
+            return;
+        }
+
+        this.refreshed.set(root, this.now());
+        void bestEffort('Saving the index refresh', this.refresh(root));
     }
 
     private publish(watch: RootWatch, frame: (cwd: string, spell: (path: string) => string) => SessionEvent): void {
