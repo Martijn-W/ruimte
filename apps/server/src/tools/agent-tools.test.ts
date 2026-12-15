@@ -697,6 +697,49 @@ describe('worktree', () => {
         expect(fx.worktreeFroms).toEqual([fx.folder, own, undefined, undefined]);
     });
 
+    describe('in a project of several repositories', () => {
+        beforeEach(() => {
+            fx.knobs.repos = [
+                { path: join(fx.folder, 'api'), label: 'api', kind: 'nested' },
+                { path: join(fx.folder, 'web'), label: 'web', kind: 'nested' }
+            ];
+        });
+
+        test('worktree without cwd starts the agent in a set over every repository, claimed for its node', async () => {
+            const { lines } = await fx.invoke('agent_start', { cli: 'claude', worktree: true, task: 'Both sides', prompt: 'go', view: 'board' }, 'chat');
+            const set = fx.madeWorktrees[0]!.path;
+            const id = lines[0]!.split('\t')[0];
+
+            expect(fx.started.map((start) => start.cwd)).toEqual([set]);
+            expect(fx.worktreeCalls).toEqual([`addSet\t${fx.folder}\t${set}`, `claimSet\t${fx.folder}\t${set}\t${id}`]);
+        });
+
+        test('a refused write takes the set back, and base, which names one repository, is refused', async () => {
+            fx.knobs.breakWrites = true;
+            expect((await fx.invoke('agent_start', { cli: 'claude', worktree: true })).status).toBe(422);
+            expect(fx.worktreeCalls.at(-1)).toBe(`removeSet\t${fx.folder}\t${fx.madeWorktrees[0]!.path}`);
+
+            expect((await fx.invoke('agent_start', { cli: 'claude', worktree: true, base: 'main' })).lines[0]).toStartWith('refused\tworktree-several-repos\t');
+        });
+
+        test("a child of an agent in a set starts each repository from the parent's member", async () => {
+            const parent = join(fx.root, 'sets', 'parent', 'repo');
+            fx.knobs.sets = [
+                { path: parent, branch: 'parent', members: [{ main: join(fx.folder, 'api'), label: 'api', path: join(parent, 'api') }], skipped: [] }
+            ];
+            const next = content();
+            const canvas = next.views[0] as ProjectCanvasView;
+            await fx.replaceContent({
+                ...next,
+                views: [{ ...canvas, nodes: canvas.nodes.map((node) => (node.id === 'term-1' ? { ...node, cwd: parent } : node)) }, ...next.views.slice(1)]
+            });
+
+            await fx.invoke('agent_start', { cli: 'claude', worktree: true });
+
+            expect(fx.worktreeFroms).toEqual([JSON.stringify({ [join(fx.folder, 'api')]: join(parent, 'api') })]);
+        });
+    });
+
     test('in a project of one repository, cwd starts the agent in that subfolder of its worktree', async () => {
         fx.knobs.branches = ['main'];
         fx.knobs.repos = [{ path: fx.folder, label: 'repo', kind: 'root' }];

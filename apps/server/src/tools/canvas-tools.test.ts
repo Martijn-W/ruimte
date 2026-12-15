@@ -242,6 +242,8 @@ describe('worktree', () => {
             worktrees: {
                 list: async () => [{ path: lexer, branch: 'lexer', repo: 'project', main: fx.root }],
                 diff: () => Promise.reject(new Error('no diffs here')),
+                predict: () => Promise.reject(new Error('no merges here')),
+                setOf: async () => null,
                 hooks: () => Promise.reject(new Error('no merges here')),
                 merge: () => Promise.reject(new Error('no merges here')),
                 propose: () => {

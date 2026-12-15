@@ -834,7 +834,7 @@ export function chatForkDeps(wiring: {
     titleFor(id: string): string | null;
     lineage: Pick<AgentLineageStore, 'depthOf' | 'put'>;
     hiddenAgents?: Pick<HiddenAgentStore, 'put'>;
-    worktrees?: Pick<Worktrees, 'add' | 'addFresh' | 'remove' | 'branches'>;
+    worktrees?: Pick<Worktrees, 'add' | 'addFresh' | 'remove' | 'branches' | 'sets'>;
     checkpoints?: Pick<Checkpoints, 'take' | 'exists' | 'restore'>;
 }): ChatForkDeps {
     const { hiddenAgents } = wiring;
@@ -888,6 +888,12 @@ export function chatForkDeps(wiring: {
                 throw new ChatError('not-a-repository', 'This machine makes no worktrees');
             }
             const worktrees = wiring.worktrees;
+            if ((await worktrees.sets.holding(cwd)) !== null) {
+                throw new ChatError(
+                    'worktree-several-repos',
+                    'The chat works in a worktree of every repository, and a fork into one is not made yet; fork without a worktree'
+                );
+            }
             // A chat in a subfolder of the repository goes on in the same subfolder of the worktree.
             const prefix = ((await git(['rev-parse', '--show-prefix'], cwd)) ?? '').trim();
             const origin = { madeBy: 'fork' as const, projectId, nodeId };

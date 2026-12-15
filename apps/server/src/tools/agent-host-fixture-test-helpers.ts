@@ -31,6 +31,7 @@ import { DatabasePasswords } from '../database/agent-passwords.ts';
 import { DeviceDriver } from '../devices/agent-driver.ts';
 import { RecordingBackend } from '../devices/device-test-helpers.ts';
 import { DeviceManager } from '../devices/manager.ts';
+import type { WorktreeSet } from '../git/worktree-sets.ts';
 import { freeBranch } from '../git/worktrees.ts';
 import { DiagramStore } from '../projects/diagram-store.ts';
 import { DrawingStore } from '../projects/drawing-store.ts';
@@ -65,6 +66,8 @@ export interface Knobs {
     repos: GitRepo[];
     /* The checkouts a folder can be in, the deepest first: its top, and the main checkout of its repository. */
     checkouts: Array<{ root: string; main: string }>;
+    /* The worktree sets a folder can be in. */
+    sets: WorktreeSet[];
 }
 
 /* A change the store's own check refuses after the tool had its say: `note-1` a second time, on the board. */
@@ -220,7 +223,8 @@ export class CanvasFixture {
             modes: {},
             worktrees: [],
             repos: [],
-            checkouts: []
+            checkouts: [],
+            sets: []
         } satisfies Knobs);
     }
 
@@ -505,7 +509,24 @@ const PARTS: readonly HostSource<CanvasFixture>[] = [
                 },
                 claim: async (repo, path, nodeId) => {
                     fixture.worktreeCalls.push(`claim\t${repo}\t${path}\t${nodeId}`);
-                }
+                },
+                addSet: async (folder, want) => {
+                    const taken = new Set([...(fixture.knobs.branches ?? []), ...fixture.madeWorktrees.map((made) => made.branch)]);
+                    const branch = 'branch' in want ? want.branch : freeBranch(want.fresh, taken);
+                    const path = join(fixture.worktree, 'sets', branch, 'repo');
+                    fixture.madeWorktrees.push({ path, branch });
+                    fixture.worktreeFroms.push(want.from === undefined ? undefined : JSON.stringify(want.from));
+                    fixture.worktreeCalls.push(`addSet\t${folder}\t${path}`);
+                    return { path, branch, members: [], skipped: [] };
+                },
+                claimSet: async (folder, path, nodeId) => {
+                    fixture.worktreeCalls.push(`claimSet\t${folder}\t${path}\t${nodeId}`);
+                },
+                removeSet: async (folder, path) => {
+                    fixture.removedWorktrees.push(path);
+                    fixture.worktreeCalls.push(`removeSet\t${folder}\t${path}`);
+                },
+                setOf: async (path) => fixture.knobs.sets.find((set) => isWithin(set.path, path)) ?? null
             },
             lineage: fixture.lineage,
             machine: { agentsDeleteAnyView: fixture.knobs.deleteAnyView, nodeSize: (kind) => nodeSizeOf(fixture.knobs.nodeSizes, kind) },

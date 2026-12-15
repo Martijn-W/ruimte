@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { checkCwd } from '../agent-calls/project-paths.ts';
 import { tempHomes } from '../temp-home-test-helpers.ts';
 import { checkoutHost } from './worktree-host.ts';
+import type { WorktreeSets } from './worktree-sets.ts';
 import type { Worktrees } from './worktrees.ts';
 
 const newHome = tempHomes('ruimte-worktree-host-');
@@ -20,7 +21,7 @@ describe('checkoutHost', () => {
             root: join(root, 'home', 'worktrees'),
             listedAndMade: async () => ({ listed: [project, underRoot, made, planted], made: [underRoot, made] })
         } as unknown as Worktrees;
-        const host = checkoutHost(worktrees);
+        const host = checkoutHost(worktrees, {} as WorktreeSets);
 
         expect(await host.paths(project)).toEqual([underRoot, made]);
         expect(await checkCwd(project, made, host.paths)).toBe(made);

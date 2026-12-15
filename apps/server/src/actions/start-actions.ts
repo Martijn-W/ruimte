@@ -32,7 +32,7 @@ import { reachedPlace } from '../agent-calls/reach.ts';
 import { refuseRemoteStart, resolveMachine, sourceCheckout } from '../agent-calls/remote-agent.ts';
 import { startInputHash } from '../agent-calls/start-claims.ts';
 import { MAX_TASK_PROMPT_LENGTH, requireChatParent, taskFirstPrompt } from '../agent-calls/tasks.ts';
-import { branchSlug, callerCheckout, makeWorktrees, worktreeSource, type StartWorktree } from '../agent-calls/worktree.ts';
+import { branchSlug, makeWorktrees, refuseSetFields, worktreeSource, type StartWorktree } from '../agent-calls/worktree.ts';
 import { agentNode, groupLines, grownGroup, readsOf } from '../canvas/agent-nodes.ts';
 import { OPENING_OFF_CANVAS, canvasFor, canvasLines } from '../canvas/canvases.ts';
 import { MAX_CANVAS_NODES, NEW_NODE, canvasFull, newNode, nodeLines, nodesNamed } from '../canvas/nodes.ts';
@@ -255,22 +255,17 @@ async function startWorktrees(
     dryRun: boolean,
     cwd: string | undefined,
     wants: () => WorktreeWant[]
-): Promise<{ source: string | undefined; repo: string; made: StartWorktree[]; undo(): Promise<void> }> {
-    const source = remote ? await sourceCheckout(caller.host, place, caller.caller) : undefined;
+): Promise<{ source: string | undefined; made: StartWorktree[]; undo(): Promise<void> }> {
     const from = await worktreeSource(caller, place.folder, cwd);
+    refuseSetFields(from, { machine: remote, base: wants().some((want) => want.base !== undefined) });
+    const source = remote ? await sourceCheckout(caller.host, place, caller.caller) : undefined;
     if (remote || dryRun) {
-        return { source, repo: from.repo, made: [], undo: async () => undefined };
+        return { source, made: [], undo: async () => undefined };
     }
 
-    const parent = await callerCheckout(caller, place, from);
-    const made = await makeWorktrees(
-        caller,
-        from,
-        place.projectId,
-        wants().map((want) => (want.base === undefined && parent !== undefined ? { ...want, from: parent } : want))
-    );
+    const made = await makeWorktrees(caller, from, place, wants());
 
-    return { source, repo: from.repo, made: made.worktrees, undo: made.undo };
+    return { source, made: made.worktrees, undo: made.undo };
 }
 
 /* A worktree of a named repository is made here only: one on another machine is made there from the caller's checkout. */
@@ -722,8 +717,8 @@ const startAgentNow: StartHandler = async (input, call) => {
                     });
                     return;
                 }
-                if (worktrees !== null && made !== undefined) {
-                    await host.checkouts.claim(worktrees.repo, made.worktree.path, id);
+                if (made !== undefined) {
+                    await made.claim(id);
                     stillAllowed();
                 }
                 // Before the agent starts, so a child that is done at once finds its task open.
@@ -1042,8 +1037,8 @@ async function startTeam(...[input, call]: Parameters<TeamHandler>): Promise<Awa
                         continue;
                     }
                     const roleWorktree = worktrees?.made[index];
-                    if (worktrees !== null && roleWorktree !== undefined) {
-                        await host.checkouts.claim(worktrees.repo, roleWorktree.worktree.path, made.nodeId);
+                    if (roleWorktree !== undefined) {
+                        await roleWorktree.claim(made.nodeId);
                     }
                     if (batchId !== undefined) {
                         const task = await host.tasks.open({

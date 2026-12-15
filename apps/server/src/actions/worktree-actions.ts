@@ -1,8 +1,9 @@
 import { ToolRefusal } from '@adecore/agents/context';
 import { isWithin } from '@adecore/utils/path';
-import { worktreeDiffOutput, type ActionHandlers } from '@ruimte/actions';
+import { worktreeDiffOutput, type ActionHandlers, type ActionOutput } from '@ruimte/actions';
 import { designNodeChats, isCanvasView, isChatNode, type MergeHook, type ProjectContent, type Worktree } from '@ruimte/contracts';
 import { field, orNote, type AgentHost } from '../agent-calls/host.ts';
+import { errorText } from '../error-text.ts';
 import { GitError } from '../git/run.ts';
 import type { RepoWorktree, WorktreeHost } from '../git/worktree-host.ts';
 import { hostService, requireChatCaller, type ServerActionContext } from './context.ts';
@@ -68,8 +69,16 @@ function branchLines(worktrees: readonly RepoWorktree[]): string[] {
     );
 }
 
-/* The worktree of a branch, looked up in every repository unless `repo` names one. */
-function named(worktrees: readonly RepoWorktree[], branch: string, repo: string | null | undefined): RepoWorktree {
+/*
+ * The worktree of a branch, looked up in every repository unless `repo` names one. Without `repo` a branch that is a
+ * worktree in several repositories answers all of them when they are the members of one worktree set.
+ */
+async function named(
+    context: ServerActionContext,
+    worktrees: readonly RepoWorktree[],
+    branch: string,
+    repo: string | null | undefined
+): Promise<RepoWorktree[]> {
     const found = worktrees.filter((candidate) => candidate.branch === branch && (repo == null || candidate.repo === repo));
 
     if (found.length === 0) {
@@ -80,19 +89,86 @@ function named(worktrees: readonly RepoWorktree[], branch: string, repo: string 
         );
     }
 
-    if (found.length > 1) {
-        throw new ToolRefusal(
-            'ambiguous-worktree',
-            `${branch} is a worktree in ${found.length} repositories; name one with repo`,
-            found.map((worktree) => `repo\t${field(worktree.repo)}`)
-        );
+    if (found.length === 1) {
+        return found;
     }
 
-    return found[0]!;
+    const set = await worktreeHostOf(context).setOf(found[0]!.path);
+    const members = new Set(set?.members.map((member) => member.path) ?? []);
+
+    if (found.every((worktree) => members.has(worktree.path))) {
+        return found;
+    }
+
+    throw new ToolRefusal(
+        'ambiguous-worktree',
+        `${branch} is a worktree in ${found.length} repositories; name one with repo`,
+        found.map((worktree) => `repo\t${field(worktree.repo)}`)
+    );
 }
 
 function hookLines(hooks: readonly MergeHook[]): string[] {
     return hooks.map((hook) => ['hook', field(hook.name), hook.events.join(','), field(hook.command ?? '-')].join('\t'));
+}
+
+/*
+ * An agent's merge of a worktree set. Every member is checked first: that its merge could start (a clean target that
+ * has the branch out), that it runs no hook below Full access, and that its committed work merges without a conflict.
+ * Any refusal merges nothing. Then the members merge one by one, and a merge that still fails stops the rest.
+ */
+async function mergeSet(
+    context: ServerActionContext,
+    caller: string,
+    members: readonly RepoWorktree[],
+    merge: { branch: string; strategy: 'merge' | 'squash' | 'rebase'; subject: string }
+): Promise<ActionOutput<'worktree.merge'>> {
+    const merges = worktreeHostOf(context);
+    const fullAccess = context.host.starts.modeOf(caller) === 'full-access';
+    const payloads = members.map((member) => ({ repo: member.main, path: member.path, strategy: merge.strategy, subject: merge.subject }));
+    let into: string | null = null;
+
+    for (const [index, member] of members.entries()) {
+        const payload = payloads[index]!;
+        const planned = await merges.hooks(payload).catch((e: unknown) => {
+            throw new ToolRefusal(e instanceof GitError ? e.code : 'failed', `${member.repo}: ${errorText(e)}; nothing of the set was merged`);
+        });
+        into ??= planned.into;
+
+        if (!fullAccess && planned.hooks.length > 0) {
+            throw new ToolRefusal(
+                'merge-runs-hooks',
+                `Merging ${merge.branch} runs hooks of ${member.repo}, which a person confirms on a card; merge each repository with repo instead`,
+                members.map((other) => `repo\t${field(other.repo)}`)
+            );
+        }
+
+        const conflicts = await merges.predict(payload);
+
+        if (conflicts.length > 0) {
+            throw new ToolRefusal(
+                'merge-conflict',
+                `Merging ${merge.branch} would conflict in ${member.repo}; nothing of the set was merged`,
+                conflicts.map((path) => `conflict\t${field(member.repo)}\t${field(path)}`)
+            );
+        }
+    }
+
+    const merged: string[] = [];
+
+    for (const [index, member] of members.entries()) {
+        try {
+            await merges.merge(payloads[index]!);
+            merged.push(member.repo);
+        } catch (e) {
+            throw new ToolRefusal(
+                e instanceof GitError ? e.code : 'failed',
+                `${member.repo}: ${errorText(e)}; merged before it: ${merged.length === 0 ? 'nothing' : merged.join(', ')}`,
+                members.slice(index + 1).map((rest) => `not merged\t${field(rest.repo)}`)
+            );
+        }
+    }
+
+    return { branch: merge.branch, into, strategy: merge.strategy, summary: `Merged ${merge.branch} in ${merged.join(', ')}.` };
 }
 
 // Only the caller's own child: a grandchild's worktree is its own parent's to merge, as a grandchild is its parent's to read.
@@ -121,12 +197,19 @@ export const worktreeActions: ActionHandlers<ServerActionContext> = {
     },
     'worktree.diff': async ({ branch, repo }, { context }) => {
         const { worktrees } = await worktreesOf(context);
-        const worktree = named(worktrees, branch, repo);
-        if (worktree.missing) {
-            throw new ToolRefusal('worktree-missing', `The folder of ${branch} is gone, so there is nothing to diff`);
+        const found = await named(context, worktrees, branch, repo);
+        const missing = found.find((worktree) => worktree.missing);
+        if (missing !== undefined) {
+            throw new ToolRefusal('worktree-missing', `The folder of ${branch} in ${missing.repo} is gone, so there is nothing to diff`);
         }
-        const diff = await worktreeHostOf(context).diff(worktree.path, worktree.from?.branch ?? worktree.from?.commit);
-        return { output: worktreeDiffOutput(branch, worktree, diff) };
+        const several = found.length > 1;
+        const files = [];
+        for (const worktree of found) {
+            const diff = await worktreeHostOf(context).diff(worktree.path, worktree.from?.branch ?? worktree.from?.commit);
+            // A set is read whole, each file under its repository.
+            files.push(...(diff.files ?? []).map((changed) => (several ? { ...changed, path: `${worktree.repo}/${changed.path}` } : changed)));
+        }
+        return { output: worktreeDiffOutput(branch, found[0]!, { files }) };
     },
     /*
      * An agent's merge only merges, under the limits the host holds it to: only the worktree of an agent
@@ -141,7 +224,8 @@ export const worktreeActions: ActionHandlers<ServerActionContext> = {
         }
         const { host } = context;
         const { content, worktrees } = await worktreesOf(context);
-        const worktree = named(worktrees, branch, repo);
+        const found = await named(context, worktrees, branch, repo);
+        const worktree = found[0]!;
         const owner = worktree.nodeId;
         if (owner === undefined || !openedBy(host, actor.id, owner)) {
             throw new ToolRefusal(
@@ -152,7 +236,13 @@ export const worktreeActions: ActionHandlers<ServerActionContext> = {
         }
         const title = content.views.flatMap((view) => (isCanvasView(view) ? view.nodes : [])).find((node) => node.id === owner)?.title ?? branch;
         const merges = worktreeHostOf(context);
-        const merge = { repo: worktree.main, path: worktree.path, strategy, subject: message ?? `${title}: work of the agent` };
+        const subject = message ?? `${title}: work of the agent`;
+
+        if (found.length > 1) {
+            return { output: await mergeSet(context, actor.id, found, { branch, strategy, subject }) };
+        }
+
+        const merge = { repo: worktree.main, path: worktree.path, strategy, subject };
 
         // A merge runs the repository's hooks, code an agent below Full access may not start on its own.
         if (host.starts.modeOf(actor.id) !== 'full-access') {

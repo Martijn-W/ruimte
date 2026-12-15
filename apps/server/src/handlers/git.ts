@@ -27,6 +27,7 @@ import { discardPaths, stagePaths, unstagePaths } from '../git/stage.ts';
 import type { GitStatusWatcher } from '../git/status-watcher.ts';
 import { mergeBaseWith } from '../git/status.ts';
 import type { WorktreeMerge } from '../git/worktree-merge.ts';
+import type { WorktreeSets } from '../git/worktree-sets.ts';
 import type { Worktrees } from '../git/worktrees.ts';
 import type { OneShotPlace } from '../peer/worker/one-shot-place.ts';
 import type { ProviderRegistry } from '../providers/registry.ts';
@@ -35,6 +36,7 @@ import { sendEvent, type ClientConnection } from '../wire.ts';
 
 export interface GitDeps {
     worktrees: Worktrees;
+    sets: WorktreeSets;
     merges: WorktreeMerge;
     statuses: GitStatusWatcher;
     providers: ProviderRegistry;
@@ -86,7 +88,8 @@ export function gitArea(deps: GitDeps): Area {
 }
 
 function registerRequests(dispatcher: Dispatcher, deps: GitDeps): void {
-    const { worktrees, merges, statuses, providers, machineHome, bundles, checkpoints, folderOf, untrusted, untrustFolder, oneShotPlace, textModels } = deps;
+    const { worktrees, sets, merges, statuses, providers, machineHome, bundles, checkpoints, folderOf, untrusted, untrustFolder, oneShotPlace, textModels } =
+        deps;
     // A checkout may hold the home, so what runs over all of it leaves the machine's state out and keeps the open folders.
     const leftOut: LeftOut = (top) => machineHome.stateWithin(top);
     const actions = new GitActions(leftOut);
@@ -138,6 +141,22 @@ function registerRequests(dispatcher: Dispatcher, deps: GitDeps): void {
     dispatcher.register('git.worktree-abort', async (payload) => {
         await refuse(payload.cwd);
         await merges.abort(payload.cwd);
+
+        return {};
+    });
+
+    dispatcher.register('git.worktreeSets', async (payload) => {
+        await refuse(payload.folder);
+
+        return { sets: await sets.list(payload.folder, true) };
+    });
+
+    dispatcher.register('git.worktreeSetRemove', async (payload) => {
+        await refuse(payload.folder, payload.path);
+        await sets.remove(payload.folder, payload.path, {
+            ...(payload.force === undefined ? {} : { force: payload.force }),
+            ...(payload.stopAgent === undefined ? {} : { stopAgent: payload.stopAgent })
+        });
 
         return {};
     });

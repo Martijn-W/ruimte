@@ -14,5 +14,5 @@ export const worktreeFeature = defineAgentFeature({
     name: 'worktree',
     toolkit: worktreeToolkit,
     actions: worktreeActions,
-    host: ({ git }) => ({ worktrees: worktreeHost(git.worktrees, git.merges, git.mergeProposals) })
+    host: ({ git }) => ({ worktrees: worktreeHost(git.worktrees, git.merges, git.mergeProposals, git.sets) })
 });

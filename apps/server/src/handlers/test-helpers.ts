@@ -27,6 +27,7 @@ export const HOME_WITHOUT_STATE: GitDeps['machineHome'] = {
 export function gitDepsWith(overrides: Partial<GitDeps> = {}): GitDeps {
     return {
         worktrees: {} as never,
+        sets: {} as never,
         merges: {} as never,
         statuses: {} as never,
         providers: {} as never,

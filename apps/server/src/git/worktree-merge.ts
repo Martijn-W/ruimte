@@ -139,6 +139,27 @@ export class WorktreeMerge {
     }
 
     /*
+     * The files a merge of the worktree's committed work would conflict in, without touching any checkout, refused
+     * where the merge would refuse before it starts. A worktree set checks every member this way before merging one.
+     */
+    async predict(payload: Pick<WorktreeMergePayload, 'repo' | 'path' | 'into'>, limits: MergeLimits = {}): Promise<string[]> {
+        return await this.worktrees.exclusive(payload.repo, async (main) => {
+            const plan = await this.plan(main, payload, limits);
+            const result = await runGit(
+                ['merge-tree', '--write-tree', '--name-only', '--no-messages', `refs/heads/${plan.into}`, `refs/heads/${plan.branch}`],
+                main
+            );
+
+            return result.code === 1
+                ? result.stdout
+                      .split('\n')
+                      .slice(1)
+                      .filter((line) => line !== '')
+                : [];
+        });
+    }
+
+    /*
      * Takes back a merge or squash that stopped on a conflict, the same way the conflict overlay
      * does, so a person can leave one halfway merge behind from either side of the app.
      */
@@ -254,7 +275,9 @@ export class WorktreeMerge {
             }
             const subject = payload.subject?.trim() || `Work in ${branch}`;
             await commitSubmodules(entry.path, subject);
-            await must('stage', ['add', '--all'], entry.path);
+            // The other members of a worktree set inside this one would go in as submodule pointers.
+            const nested = await this.worktrees.sets.nestedIn(entry.path);
+            await must('stage', ['add', '--all', '--', '.', ...nested.map((path) => `:(exclude)${path}`)], entry.path);
             await must('commit', ['commit', '--message', subject, ...messageBody(payload.body)], entry.path);
         }
 

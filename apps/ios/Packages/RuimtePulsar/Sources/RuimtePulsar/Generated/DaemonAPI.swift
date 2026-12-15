@@ -230,6 +230,8 @@ public enum WireRequest: String, CaseIterable, Sendable {
     case `gitWorktreeList` = "git.worktree-list"
     case `gitWorktreeMerge` = "git.worktree-merge"
     case `gitWorktreeRemove` = "git.worktree-remove"
+    case `gitWorktreeSetRemove` = "git.worktreeSetRemove"
+    case `gitWorktreeSets` = "git.worktreeSets"
     case `languageCommand` = "language.command"
     case `languageCustomCheck` = "language.custom.check"
     case `languageCustomList` = "language.custom.list"

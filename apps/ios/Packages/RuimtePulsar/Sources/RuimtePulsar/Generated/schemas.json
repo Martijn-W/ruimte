@@ -51143,6 +51143,147 @@
       }
     }
   },
+  "request.git.worktreeSetRemove.payload": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "folder": {
+        "type": "string",
+        "minLength": 1
+      },
+      "path": {
+        "type": "string",
+        "minLength": 1
+      },
+      "force": {
+        "type": "boolean"
+      },
+      "stopAgent": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "folder",
+      "path"
+    ]
+  },
+  "request.git.worktreeSetRemove.result": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {}
+  },
+  "request.git.worktreeSets.payload": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "folder": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "folder"
+    ]
+  },
+  "request.git.worktreeSets.result": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "sets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "branch": {
+              "type": "string"
+            },
+            "nodeId": {
+              "type": "string"
+            },
+            "projectId": {
+              "type": "string"
+            },
+            "members": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "main": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  },
+                  "missing": {
+                    "type": "boolean"
+                  },
+                  "work": {
+                    "type": "object",
+                    "properties": {
+                      "changed": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "untracked": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "ahead": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "operation": {
+                        "type": "string"
+                      },
+                      "behind": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": [
+                      "changed",
+                      "untracked",
+                      "ahead"
+                    ]
+                  }
+                },
+                "required": [
+                  "label",
+                  "main",
+                  "path"
+                ]
+              }
+            },
+            "skipped": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "path",
+            "branch",
+            "members",
+            "skipped"
+          ]
+        }
+      }
+    },
+    "required": [
+      "sets"
+    ]
+  },
   "request.language.command.payload": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

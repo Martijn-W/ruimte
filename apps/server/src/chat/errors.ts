@@ -10,6 +10,8 @@ type RuimteChatErrorCode =
     | 'not-a-repository'
     | 'branch-exists'
     | 'worktree-failed'
+    // A fork of a chat that works in a worktree set, which a fork does not branch yet.
+    | 'worktree-several-repos'
     | 'checkpoint-missing'
     // What only an agent's fork is refused with.
     | 'not-a-chat'

@@ -14,10 +14,11 @@ import { GitError, READ_ONLY_GIT, git, gitOrThrow as run, runGit, toplevel, veri
 import { parsePorcelain, resolveBase } from './status.ts';
 import type { WorktreeAgents } from './worktree-merge.ts';
 import { WorktreeRegister, type WorktreeRecord } from './worktree-register.ts';
+import { WorktreeSetRegister } from './worktree-set-register.ts';
 import { clearSubmodules, initSubmodules } from './worktree-submodules.ts';
 
 // Branch names carry slashes; the folder name must not.
-function safeName(branch: string): string {
+export function safeName(branch: string): string {
     return branch.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'branch';
 }
 
@@ -68,7 +69,7 @@ export function countStatus(output: string): { changed: number; untracked: numbe
     return { changed: entries.length - untracked, untracked };
 }
 
-function workSentence(branch: string, work: WorktreeWork, target: string | null): string {
+export function workSentence(branch: string, work: WorktreeWork, target: string | null): string {
     const parts = [
         `${work.changed} uncommitted ${work.changed === 1 ? 'file' : 'files'}`,
         `${work.untracked} new ${work.untracked === 1 ? 'file' : 'files'}`,
@@ -117,6 +118,7 @@ export class Worktrees {
     private readonly foreign: ForeignWork | undefined;
     private readonly now: () => number;
     private readonly listRepos: (folder: string) => Promise<GitRepo[]>;
+    readonly sets: WorktreeSetRegister;
     private readonly sinks = new ClientSinks();
     // One removal at a time per repository, so two clients never inspect the same worktree against each other's half-done work.
     private readonly locks = new KeyedSerializer();
@@ -138,7 +140,13 @@ export class Worktrees {
         this.checkoutRoot = checkoutRoot;
         this.root = homeFolder(home, 'worktrees');
         this.checkpointsRoot = homeFolder(home, 'checkpoints');
+        this.sets = new WorktreeSetRegister(join(this.root, 'sets'));
         this.now = now;
+    }
+
+    /* Where new checkouts go: the folder a person on the machine picked, else beside the register. */
+    checkoutFolder(): string {
+        return this.checkoutRoot() ?? this.root;
     }
 
     subscribe(clientId: string, sink: SessionSink): () => void {
@@ -185,6 +193,12 @@ export class Worktrees {
             mains.add(list.main);
             list.listed.forEach((path) => listed.add(path));
             list.made.forEach((path) => made.add(path));
+        }
+
+        // The folder a set's agent starts in is no checkout git lists, and the daemon made every one of them.
+        for (const path of (await this.sets.read(folder)).keys()) {
+            listed.add(path);
+            made.add(path);
         }
 
         return { listed: [...listed], made: [...made] };
@@ -592,9 +606,11 @@ export class Worktrees {
         if (missing || entry === null) {
             return { work: { changed: 0, untracked: 0, ahead, ...moved }, target };
         }
+        // The other members of a worktree set inside this one are checkouts of their own, not files of it.
+        const nested = await this.sets.nestedIn(entry.path);
         const [status, operation] = await Promise.all([
             // A submodule with changes, or with commits its pointer does not hold yet, is work too.
-            run(['status', '--porcelain=v2', '-z', '-uall'], entry.path, READ_ONLY_GIT),
+            run(['status', '--porcelain=v2', '-z', '-uall', '--', '.', ...nested.map((path) => `:(exclude)${path}`)], entry.path, READ_ONLY_GIT),
             this.operationIn(entry.path)
         ]);
         const { changed, untracked } = countStatus(status);

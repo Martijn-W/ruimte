@@ -322,6 +322,8 @@
     "git.worktree-list",
     "git.worktree-merge",
     "git.worktree-remove",
+    "git.worktreeSetRemove",
+    "git.worktreeSets",
     "language.command",
     "language.custom.check",
     "language.custom.list",

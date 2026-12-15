@@ -13,6 +13,7 @@ import { readStatusAt } from '../git/status.ts';
 import { worktreeAgents } from '../git/worktree-agents.ts';
 import { checkoutHost, type CheckoutHost } from '../git/worktree-host.ts';
 import { WorktreeMerge } from '../git/worktree-merge.ts';
+import { WorktreeSets } from '../git/worktree-sets.ts';
 import type { Worktrees } from '../git/worktrees.ts';
 import type { PeerLinks } from '../projects/peer-links.ts';
 import type { AgentWorkBundle } from './agent-work.ts';
@@ -26,6 +27,8 @@ export interface GitBundle {
     folders: FolderWatcher;
     statuses: GitStatusWatcher;
     worktrees: Worktrees;
+    /* The worktree sets that branch every repository of a project folder at once. */
+    sets: WorktreeSets;
     merges: WorktreeMerge;
     /* The cards in which an agent below Full access asks a person to let its merge run the repository's hooks. */
     mergeProposals: MergeProposals;
@@ -70,6 +73,7 @@ export function wireGit(
         }
     });
     const merges = new WorktreeMerge(worktrees, agentsInWorktrees);
+    const sets = new WorktreeSets(worktrees, agentsInWorktrees);
     const mergeProposals = new MergeProposals({
         chats: { hold: (chatId, key) => void agents.chats.holdForPerson(chatId, key), release: (chatId, key) => agents.chats.releaseHold(chatId, key) },
         answered: (chatId, wake) =>
@@ -83,9 +87,10 @@ export function wireGit(
         folders,
         statuses,
         worktrees,
+        sets,
         merges,
         mergeProposals,
-        checkouts: checkoutHost(worktrees),
+        checkouts: checkoutHost(worktrees, sets),
         bundles,
         checkpoints: agents.checkpoints
     };

@@ -1,5 +1,5 @@
 import { EmptySchema } from '@adecore/agent-contracts/protocol';
-import { WorktreeSchema } from '@adecore/agent-contracts/worktree';
+import { WorktreeSchema, WorktreeWorkSchema } from '@adecore/agent-contracts/worktree';
 import { z } from 'zod';
 import { AgentKindSchema } from './agent.ts';
 import { BYTES_CHUNK_MAX } from './bytes.ts';
@@ -51,6 +51,49 @@ export type WorktreeRemoveResult = z.infer<typeof WorktreeRemoveResultSchema>;
 
 export const GitWorktreesEventSchema = z.object({
     repo: z.string()
+});
+
+export const WorktreeSetsPayloadSchema = z.object({
+    // The project folder whose sets are asked for.
+    folder: z.string().min(1)
+});
+
+export const WorktreeSetMemberSchema = z.object({
+    // The repository as the git panel labels it, and its main checkout.
+    label: z.string(),
+    main: z.string(),
+    // The worktree of the repository inside the set.
+    path: z.string(),
+    missing: z.boolean().optional(),
+    work: WorktreeWorkSchema.optional()
+});
+export type WorktreeSetMember = z.infer<typeof WorktreeSetMemberSchema>;
+
+// One worktree folder that branches every repository of a project folder on one branch; an agent of it starts in `path`.
+export const WorktreeSetSchema = z.object({
+    path: z.string(),
+    branch: z.string(),
+    nodeId: z.string().optional(),
+    projectId: z.string().optional(),
+    members: z.array(WorktreeSetMemberSchema),
+    // The repositories left out, by label, such as one without a commit.
+    skipped: z.array(z.string())
+});
+export type WorktreeSet = z.infer<typeof WorktreeSetSchema>;
+
+export const WorktreeSetsResultSchema = z.object({
+    sets: z.array(WorktreeSetSchema)
+});
+export type WorktreeSetsResult = z.infer<typeof WorktreeSetsResultSchema>;
+
+export const WorktreeSetRemovePayloadSchema = z.object({
+    folder: z.string().min(1),
+    // The folder of the set, as `git.worktreeSets` answers it.
+    path: z.string().min(1),
+    // Removes a set whose members hold work, and the branches the daemon made with them.
+    force: z.boolean().optional(),
+    // Stops the agents working in the set first instead of refusing with `agent-working`.
+    stopAgent: z.boolean().optional()
 });
 
 // A file that is both staged and changed since is in two groups.
@@ -871,6 +914,8 @@ export const GIT_REQUEST_SCHEMAS = {
     'git.worktree-remove': { payload: WorktreeRemovePayloadSchema, result: WorktreeRemoveResultSchema },
     'git.worktree-merge': { payload: WorktreeMergePayloadSchema, result: WorktreeMergeResultSchema },
     'git.worktree-abort': { payload: GitCwdPayloadSchema, result: EmptySchema },
+    'git.worktreeSets': { payload: WorktreeSetsPayloadSchema, result: WorktreeSetsResultSchema },
+    'git.worktreeSetRemove': { payload: WorktreeSetRemovePayloadSchema, result: EmptySchema },
     'git.status': { payload: GitCwdPayloadSchema, result: GitStatusSchema },
     'git.watch': { payload: GitWatchPayloadSchema, result: GitWatchResultSchema },
     'git.unwatch': { payload: GitCwdPayloadSchema, result: EmptySchema },

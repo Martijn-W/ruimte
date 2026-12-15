@@ -6,6 +6,7 @@ import { diffCheckout } from './diff.ts';
 import type { MergeProposalAnswer, MergeProposals } from './merge-proposals.ts';
 import { mergeBaseWith } from './status.ts';
 import type { PlannedHooks, WorktreeMerge } from './worktree-merge.ts';
+import type { WorktreeSet, WorktreeSets, WorktreeSetWant } from './worktree-sets.ts';
 import type { Worktrees } from './worktrees.ts';
 
 let merges = 0;
@@ -36,6 +37,13 @@ export interface CheckoutHost {
     claim(folder: string, path: string, nodeId: string): Promise<void>;
     /* Takes back a worktree this call made, when the write it was made for is refused. */
     remove(folder: string, path: string): Promise<unknown>;
+    /* A worktree set over every repository of a project folder, on a new branch, or the one given when it is free everywhere. */
+    addSet(folder: string, want: WorktreeSetWant, projectId: string): Promise<WorktreeSet>;
+    claimSet(folder: string, path: string, nodeId: string): Promise<void>;
+    /* Takes back a set this call made, whatever it holds. */
+    removeSet(folder: string, path: string): Promise<unknown>;
+    /* The set whose folder holds a path; null when none does. */
+    setOf(path: string): Promise<WorktreeSet | null>;
 }
 
 /* A merge as an agent asks for it. */
@@ -51,6 +59,10 @@ export interface WorktreeHost {
     diff(path: string, base: string | undefined): Promise<GitDiffResult>;
     /* The hooks of the repository this merge would run, refused where the merge would refuse before it starts. */
     hooks(payload: AgentMerge): Promise<PlannedHooks>;
+    /* The files this merge would conflict in, refused where the merge would refuse before it starts. */
+    predict(payload: AgentMerge): Promise<string[]>;
+    /* The worktree set whose folder holds a path; null when none does. */
+    setOf(path: string): Promise<WorktreeSet | null>;
     /*
      * Merges a worktree under the limits an agent is held to: its loose work committed first, only
      * into a clean checkout, a conflict taken back and refused, no agent stopped and nothing removed.
@@ -63,7 +75,7 @@ export interface WorktreeHost {
 const AGENT_LIMITS = { cleanTarget: true, abortOnConflict: true } as const;
 
 /* What the `worktree` tool reaches git through: the same register, diff and merge a person's panel uses. */
-export function worktreeHost(worktrees: Worktrees, merge: WorktreeMerge, proposals: MergeProposals): WorktreeHost {
+export function worktreeHost(worktrees: Worktrees, merge: WorktreeMerge, proposals: MergeProposals, sets: WorktreeSets): WorktreeHost {
     const run = (payload: AgentMerge, hooks?: string): Promise<WorktreeMergeResult> =>
         merge.merge({ ...payload, actionId: `tool-merge-${++merges}`, commitFirst: true }, () => undefined, {
             ...AGENT_LIMITS,
@@ -75,6 +87,8 @@ export function worktreeHost(worktrees: Worktrees, merge: WorktreeMerge, proposa
         list: (folder) => everyWorktree(worktrees, folder),
         diff: async (path, base) => diffCheckout(path, await mergeBaseWith(path, base)),
         hooks: hooksOf,
+        predict: (payload) => merge.predict(payload, AGENT_LIMITS),
+        setOf: (path) => sets.holding(path),
         merge: (payload) => run(payload),
         propose: (chatId, payload, hooks) =>
             proposals.ask({
@@ -93,7 +107,7 @@ export function worktreeHost(worktrees: Worktrees, merge: WorktreeMerge, proposa
 }
 
 /* What a tool that starts a node in a worktree reaches the machine's worktrees through. */
-export function checkoutHost(worktrees: Worktrees): CheckoutHost {
+export function checkoutHost(worktrees: Worktrees, sets: WorktreeSets): CheckoutHost {
     return {
         paths: (folder) => madeWorktreePaths(worktrees, folder).catch(() => []),
         branches: (folder) => worktrees.branches(folder).catch(() => null),
@@ -101,7 +115,11 @@ export function checkoutHost(worktrees: Worktrees): CheckoutHost {
         checkoutOf: (folder) => worktrees.checkoutOf(folder).catch(() => null),
         add: (folder, want, projectId) => addWanted(worktrees, folder, want, projectId),
         claim: (folder, path, nodeId) => worktrees.claim(folder, path, nodeId),
-        remove: (folder, path) => worktrees.remove(folder, path)
+        remove: (folder, path) => worktrees.remove(folder, path),
+        addSet: (folder, want, projectId) => sets.add(folder, want, { projectId }),
+        claimSet: (folder, path, nodeId) => sets.claim(folder, path, nodeId),
+        removeSet: (folder, path) => sets.remove(folder, path, { force: true }),
+        setOf: (path) => sets.holding(path)
     };
 }
 
