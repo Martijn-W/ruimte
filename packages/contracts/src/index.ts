@@ -26,6 +26,7 @@ import { EDITOR_ASSIST_REQUEST_SCHEMAS, EDITOR_ASSIST_EVENT_SCHEMAS } from './ed
 import { EXTENSION_EVENT_SCHEMAS, EXTENSION_REQUEST_SCHEMAS } from './extension.ts';
 import { FS_REQUEST_SCHEMAS, FS_EVENT_SCHEMAS } from './fs.ts';
 import { GIT_REQUEST_SCHEMAS, GIT_EVENT_SCHEMAS } from './git.ts';
+import { HOST_REQUEST_SCHEMAS } from './host.ts';
 import { LANGUAGE_REQUEST_SCHEMAS, LANGUAGE_EVENT_SCHEMAS } from './language.ts';
 import { LAUNCHES_REQUEST_SCHEMAS, LAUNCHES_EVENT_SCHEMAS } from './launches.ts';
 import { MACHINE_UPDATE_REQUEST_SCHEMAS, MACHINE_UPDATE_EVENT_SCHEMAS } from './machine-update.ts';
@@ -104,6 +105,7 @@ export * from './drawing-host.ts';
 export * from '@adecore/agent-contracts/envelope';
 export * from './fs.ts';
 export * from './git.ts';
+export * from './host.ts';
 export { applyUnifiedDiff, hydrateGitDiff, textCheck } from './unified-diff.ts';
 export * from '@adecore/agent-contracts/ids';
 export * from './language.ts';
@@ -239,6 +241,7 @@ export const REQUEST_SCHEMAS = {
     ...BYTES_REQUEST_SCHEMAS,
     ...ARCHIVE_REQUEST_SCHEMAS,
     ...GIT_REQUEST_SCHEMAS,
+    ...HOST_REQUEST_SCHEMAS,
     ...AUTH_REQUEST_SCHEMAS,
     ...TUNNEL_REQUEST_SCHEMAS,
     ...PROCESSES_REQUEST_SCHEMAS,
