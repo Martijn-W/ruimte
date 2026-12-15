@@ -416,6 +416,9 @@ private struct BrowserContent: UIViewRepresentable {
             state.problem = nil
             state.refusalMark = state.site()?.refusals.count ?? 0
         }
+        // Once a page draws, a page without a background of its own gets a browser's white canvas, as on the desktop,
+        // instead of the app's ground behind its dark text.
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { webView.isOpaque = true }
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { update(webView) }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             report(error, webView)
