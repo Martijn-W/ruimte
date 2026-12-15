@@ -103,8 +103,18 @@ export class WorktreeSets {
         }
 
         const branch = 'branch' in want ? want.branch : freeBranch(want.fresh, await this.takenBranches(folder, joining));
+        await this.refuseCheckedOut(joining, branch);
         const container = join(this.worktrees.checkoutFolder(), folderKey(folder), safeName(branch));
-        await mkdir(container, { recursive: true, mode: 0o700 });
+        await mkdir(dirname(container), { recursive: true, mode: 0o700 });
+        // Not recursive, so a folder already there (another set, or a worktree of the same repository) refuses before anything is made.
+        await mkdir(container, { mode: 0o700 }).catch((e: unknown) => {
+            if (e instanceof Error && 'code' in e && e.code === 'EEXIST') {
+                throw new GitError('worktree-taken', `${container} already exists; name another branch.`);
+            }
+
+            throw e;
+        });
+
         const real = await realpath(container);
         const root = joining.find((member) => member.repo.kind === 'root');
         const top = join(real, basename(root?.repo.path ?? folder));
@@ -155,6 +165,18 @@ export class WorktreeSets {
         return taken;
     }
 
+    /* Refuses a branch any checkout of a member has out, before the set makes anything. */
+    private async refuseCheckedOut(joining: readonly Joining[], branch: string): Promise<void> {
+        for (const member of joining) {
+            const holding = (await this.worktrees.checkouts(member.main)).find((checkout) => checkout.branch === branch);
+
+            if (holding !== undefined) {
+                throw new GitError('worktree-taken', `${branch} already has a worktree in ${member.repo.label}, at ${holding.path}.`);
+            }
+        }
+    }
+
+    /* Takes back what this call made: its members, and the container, which it made itself since an existing one refuses. */
     private async takeBack(members: readonly WorktreeSetMember[], container: string): Promise<void> {
         for (const member of [...members].reverse()) {
             await this.worktrees
@@ -244,11 +266,26 @@ export class WorktreeSets {
             const sentences: string[] = [];
 
             for (const member of record.members) {
-                const state = await this.worktrees.describe(member.main, member.path).catch(() => null);
+                const state = await this.worktrees.describe(member.main, member.path).catch((e: unknown) => {
+                    // A member git no longer knows holds nothing to lose; one that cannot be read may.
+                    if (e instanceof GitError && e.code === 'worktree-not-found') {
+                        return null;
+                    }
+
+                    sentences.push(`${member.label} on ${record.branch} could not be read (${errorText(e)})`);
+
+                    return null;
+                });
 
                 if (state !== null && hasWork(state.work)) {
                     sentences.push(workSentence(`${member.label} on ${record.branch}`, state.work, state.target));
                 }
+            }
+
+            const loose = await looseFiles(setTop(record, path), record.members);
+
+            if (loose > 0) {
+                sentences.push(`${loose === 1 ? '1 file' : `${loose} files`} in ${record.branch} outside every repository`);
             }
 
             if (sentences.length > 0) {
@@ -266,8 +303,7 @@ export class WorktreeSets {
             });
         }
 
-        // The checkout of the folder's own repository holds the agent's folder; without one the agent's folder is the top.
-        const top = record.members.find((member) => isWithin(member.path, path))?.path ?? path;
+        const top = setTop(record, path);
         const container = dirname(top);
         await rm(top, { recursive: true, force: true });
         await rmdir(join(container, '.outside')).catch(() => undefined);
@@ -290,6 +326,50 @@ function targetOf(repo: GitRepo, folder: string, container: string, top: string,
     const beside = dirname(repo.path) === dirname(folder) && basename(repo.path) !== basename(top);
 
     return beside ? join(container, basename(repo.path)) : join(container, '.outside', safeName(repo.label));
+}
+
+/* The checkout of the folder's own repository holds the agent's folder; without one the agent's folder is the top. */
+function setTop(record: WorktreeSetRecord, path: string): string {
+    return record.members.find((member) => isWithin(member.path, path))?.path ?? path;
+}
+
+/*
+ * The files under a top that no member checkout holds, which no repository counts as work. A top that is itself a
+ * member's checkout has its files counted by that member.
+ */
+async function looseFiles(top: string, members: readonly WorktreeSetMember[]): Promise<number> {
+    if (members.some((member) => member.path === top)) {
+        return 0;
+    }
+
+    const count = async (folder: string): Promise<number> => {
+        let found = 0;
+
+        for (const entry of await readdir(folder, { withFileTypes: true }).catch(() => [])) {
+            const entryPath = join(folder, entry.name);
+
+            if (members.some((member) => member.path === entryPath)) {
+                continue;
+            }
+
+            if (entry.isDirectory() && members.some((member) => isWithin(entryPath, member.path))) {
+                found += await count(entryPath);
+                continue;
+            }
+
+            found += entry.isDirectory() ? await filesIn(entryPath) : 1;
+        }
+
+        return found;
+    };
+
+    return await count(top);
+}
+
+async function filesIn(folder: string): Promise<number> {
+    const entries = await readdir(folder, { recursive: true, withFileTypes: true }).catch(() => []);
+
+    return entries.filter((entry) => !entry.isDirectory()).length;
 }
 
 function pick(record: WorktreeSetRecord): Pick<WorktreeSet, 'nodeId' | 'projectId'> {
