@@ -284,7 +284,8 @@
         "start": "Starten",
         "starting": "Bezig met starten…",
         "failed": "Kon de chat niet starten",
-        "noCanvas": "Open een canvas om de chat op te zetten."
+        "noCanvas": "Open een canvas om de chat op te zetten.",
+        "severalRepos": "Deze map bevat meerdere repositories. Wil je in een worktree van elk werken, vraag een chat dan om een agent in een worktree te starten. Elke repository krijgt dan een branch vanaf de branch waar hij op staat."
     },
     "cellToolbar": {
         "view": "Weergave",
@@ -528,7 +529,21 @@
         "soundsAsInSettings": "Zoals in Instellingen ({{pack}})",
         "defaultAccount": "Standaardaccount voor {{provider}} in dit project",
         "machineDefault": "Standaard van de machine ({{account}})",
-        "offerAccount": "{{account}} aanbieden in dit project"
+        "offerAccount": "{{account}} aanbieden in dit project",
+        "repositories": {
+            "label": "Repositories",
+            "description": "Repositories buiten deze map waarin de agents van dit project mogen werken.",
+            "added": "Toegevoegde repositories",
+            "addedNote": "Agents in dit project mogen deze lezen en wijzigen. Een agent in een worktree krijgt in plaats daarvan van elk een worktree.",
+            "add": "Map toevoegen…",
+            "addOne": "Toevoegen",
+            "none": "Geen repositories toegevoegd.",
+            "onlyOnMachine": "Alleen de app op de machine zelf kan deze lijst wijzigen.",
+            "suggested": "Voorgesteld",
+            "suggestedNote": "Mappen die een workspace-bestand van dit project noemt.",
+            "failed": "Kon de repositories van dit project niet wijzigen",
+            "unsupported": "Werk Ruimte op deze machine bij om repositories toe te voegen."
+        }
     },
     "linkMachine": {
         "title": "Machine koppelen met code",

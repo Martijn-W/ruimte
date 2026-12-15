@@ -284,7 +284,8 @@
         "start": "Start",
         "starting": "Starting…",
         "failed": "Could not start the chat",
-        "noCanvas": "Open a canvas to put the chat on."
+        "noCanvas": "Open a canvas to put the chat on.",
+        "severalRepos": "This folder holds several repositories. To work in a worktree of each, ask a chat to start an agent in a worktree. Every repository then branches from the branch it is on."
     },
     "cellToolbar": {
         "view": "View",
@@ -528,7 +529,21 @@
         "soundsAsInSettings": "As in Settings ({{pack}})",
         "defaultAccount": "Default account for {{provider}} in this project",
         "machineDefault": "Machine default ({{account}})",
-        "offerAccount": "Offer {{account}} in this project"
+        "offerAccount": "Offer {{account}} in this project",
+        "repositories": {
+            "label": "Repositories",
+            "description": "Repositories outside this folder that its agents may work in.",
+            "added": "Added repositories",
+            "addedNote": "Agents in this project may read and change these. An agent in a worktree gets a worktree of each instead.",
+            "add": "Add folder…",
+            "addOne": "Add",
+            "none": "No repositories added.",
+            "onlyOnMachine": "Only the app on the machine itself can change this list.",
+            "suggested": "Suggested",
+            "suggestedNote": "Folders a workspace file of this project names.",
+            "failed": "Could not change the repositories of this project",
+            "unsupported": "Update Ruimte on this machine to add repositories."
+        }
     },
     "linkMachine": {
         "title": "Link machine with code",

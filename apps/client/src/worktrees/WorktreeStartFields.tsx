@@ -21,6 +21,10 @@ export function WorktreeStartFields({ start, idPrefix, onSubmit }: { start: Work
               : start.baseKnown && start.commit !== null
                 ? t('newWorktreeChat.baseCommit', { commit: start.commit.commit.slice(0, 7), subject: start.commit.subject })
                 : t('newWorktreeChat.baseLooking');
+    if (start.several) {
+        return <Dialog.Text className="mt-3">{t('newWorktreeChat.severalRepos')}</Dialog.Text>;
+    }
+
     return (
         <>
             {start.refsFailure !== null && <FormError className="mt-3 break-words">{start.refsFailure}</FormError>}

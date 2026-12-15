@@ -4,6 +4,7 @@ import { messageOf } from '@adecore/ui';
 import type { AgentKind, GitRefsResult, ModelSelection, Worktree } from '@ruimte/contracts';
 import { useEffect, useState } from 'react';
 import { perform } from '@/action-port/perform';
+import { useProjectRepos } from '@/controllers/git-repos';
 import { availableAgents } from '@/state/agent-availability';
 import { fireAndForget } from '@/transport-api/transport';
 import { useTransport } from '@/workspace/context';
@@ -42,6 +43,8 @@ export interface WorktreeStart {
     branchProblem: string | null;
     /* The branch already has a worktree: the start opens it, and a base does not apply. */
     reuses: boolean;
+    /* The folder is no repository itself but holds several, each of which starts from the branch it is on. */
+    several: boolean;
     commit: BaseCommit;
     baseKnown: boolean;
     provider: AgentKind | null;
@@ -65,6 +68,8 @@ export function useWorktreeStart(folder: string | null, proposed: string | null 
     const [worktreeBranches, setWorktreeBranches] = useState<ReadonlySet<string>>(new Set());
     const [commit, setCommit] = useState<BaseCommit>(null);
     const [pick, setPick] = useState<{ provider: AgentKind; selection: ModelSelection } | null>(null);
+    const { repos } = useProjectRepos(folder);
+    const several = repos.length > 0 && !repos.some((repo) => repo.path === folder);
 
     const locals = (refs?.refs ?? []).filter((ref) => ref.kind === 'local').map((ref) => ref.name);
     const [generated, setGenerated] = useState<string | null>(null);
@@ -161,11 +166,13 @@ export function useWorktreeStart(folder: string | null, proposed: string | null 
         setBase,
         branchProblem,
         reuses,
+        several,
         commit,
         baseKnown,
         provider,
         selection,
         pickProvider: (next, chosen) => setPick({ provider: next, selection: chosen }),
-        ready: branchProblem === null && branch.trim() !== '' && (reuses || baseKnown) && provider !== null
+        // Only an agent makes a worktree of every repository at once, so a person's start here waits for that.
+        ready: !several && branchProblem === null && branch.trim() !== '' && (reuses || baseKnown) && provider !== null
     };
 }
