@@ -99,10 +99,13 @@ const MACHINE: readonly string[] = [
 /* The tools the box on a credential adds, whatever its tier. */
 export const APPROVAL_TOOLS: readonly string[] = ['approval_list', 'approval_answer'];
 
+/* What every credential has, by Bas's choice: stopping a chat's turn, which only ever interrupts and never ends a process. */
+const ALWAYS: readonly string[] = ['chat_stop'];
+
 export const TIER_TOOLS: Readonly<Record<ExternalTier, readonly string[]>> = {
-    read: READ,
-    work: [...READ, ...WORK],
-    machine: [...READ, ...WORK, ...MACHINE]
+    read: [...READ, ...ALWAYS],
+    work: [...READ, ...WORK, ...ALWAYS],
+    machine: [...READ, ...WORK, ...MACHINE, ...ALWAYS]
 };
 
 /* Tools that take no `project`: they work on the machine, not in a project. */

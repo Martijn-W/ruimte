@@ -46,7 +46,7 @@ export function visibleExternalTools(
 ): Tool[] {
     const { tier, approvals } = caller.grant;
 
-    return [...externalCatalog(tools), ...extra.map(listed)].filter((tool) => {
+    return [...externalCatalog(tools), ...extra.map((tool) => withProject(listed(tool)))].filter((tool) => {
         if (APPROVAL_TOOLS.includes(tool.name)) {
             return approvals;
         }

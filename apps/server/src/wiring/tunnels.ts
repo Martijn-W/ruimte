@@ -9,6 +9,7 @@ import type { Tool } from '../mcp/catalog.ts';
 import { externalCallerOf, handleExternalMcpRequest } from '../mcp/external-route.ts';
 import { deniedRuimtePorts } from '../ports/reserved-ports.ts';
 import { approvalTools } from '../tools/approval-tools.ts';
+import { chatStopTool } from '../tools/chat-stop-tool.ts';
 import { realMetadataPorts } from '../tunnels/client-metadata-real.ts';
 import { fetchClientMetadata } from '../tunnels/client-metadata.ts';
 import { FileTokenStore } from '../tunnels/cloudflare-token-store.ts';
@@ -104,7 +105,14 @@ export async function wireTunnels(input: TunnelsInput): Promise<TunnelsBundle> {
                 uploads: artifacts.artifacts,
                 callerFolders: (caller) => chatFolders(config.home, caller),
                 shotFolders: shotFolders(config.home),
-                extraTools: approvalTools(approvalPorts({ stores, agents, projects, launches, routines }))
+                extraTools: [
+                    ...approvalTools(approvalPorts({ stores, agents, projects, launches, routines })),
+                    chatStopTool({
+                        projectOf: (chatId) => projects.store.index.locate(chatId)?.projectId ?? null,
+                        inTurn: (chatId) => (agents.chats.get(chatId)?.info.activeTurnId ?? null) !== null,
+                        stop: (chatId) => agents.chats.cancel(chatId)
+                    })
+                ]
             }),
         fetchMetadata: (clientId) => fetchClientMetadata(clientId, realMetadataPorts()),
         now: Date.now,
