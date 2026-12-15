@@ -5,6 +5,7 @@ import {
     PORT_CHUNK_BYTES,
     PORT_CLIENT_BYTES,
     PORT_CLIENT_STREAMS,
+    PORT_END_MESSAGE_CHARS,
     PORT_MACHINE_STREAMS,
     PORT_WINDOW_BYTES,
     type PortEndEvent,
@@ -376,7 +377,7 @@ export class PortStreams {
             return;
         }
 
-        stream.closing = error === null ? { reason: 'eof' } : { reason: 'error', message: error.slice(0, 300) };
+        stream.closing = error === null ? { reason: 'eof' } : { reason: 'error', message: error };
         this.pumpClient(stream.client.id);
     }
 
@@ -491,7 +492,14 @@ export class PortStreams {
         }
 
         if (tell && closing !== null && stream.client.closed !== true) {
-            sendEvent(stream.client, 'port.end', { streamId: stream.id, offset: stream.sent, ...closing });
+            // A client refuses an event past the schema's limit, and the stream would hang there.
+            const message = closing.message?.slice(0, PORT_END_MESSAGE_CHARS);
+            sendEvent(stream.client, 'port.end', {
+                streamId: stream.id,
+                offset: stream.sent,
+                reason: closing.reason,
+                ...(message === undefined ? {} : { message })
+            });
         }
     }
 }

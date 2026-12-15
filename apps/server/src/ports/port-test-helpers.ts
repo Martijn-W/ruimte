@@ -11,6 +11,8 @@ export class FakeService implements PortSocket {
     shut = false;
     /* Writes wait here until the test lets them through, like a service that does not read. */
     stalled = false;
+    /* A write fails with this, like a service whose socket broke. */
+    failure: Error | null = null;
     private readonly pending: Array<() => void> = [];
 
     constructor(handlers: PortSocketHandlers) {
@@ -19,6 +21,10 @@ export class FakeService implements PortSocket {
 
     write(bytes: Uint8Array): Promise<void> {
         this.written.push(bytes);
+
+        if (this.failure !== null) {
+            return Promise.reject(this.failure);
+        }
 
         if (!this.stalled) {
             return Promise.resolve();

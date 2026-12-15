@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { PORT_BUFFER_BYTES, PORT_CHUNK_BYTES, PORT_CLIENT_STREAMS, PORT_MACHINE_STREAMS, PORT_WINDOW_BYTES } from '@ruimte/contracts';
+import { PORT_BUFFER_BYTES, PORT_CHUNK_BYTES, PORT_CLIENT_STREAMS, PORT_MACHINE_STREAMS, PORT_WINDOW_BYTES, PortEndEventSchema } from '@ruimte/contracts';
 import { PortStreams } from './port-streams.ts';
 import { eventsOf, fakeClient, FakeNetwork, FakeTimers, testAccess, type TestAccess } from './port-test-helpers.ts';
 
@@ -120,6 +120,17 @@ describe('writing toward the service', () => {
         expect(await streams.write(client, 'stream-01', 0, bytes(10))).toEqual({ flushed: 10 });
         expect(await streams.write(client, 'stream-01', 10, bytes(5))).toEqual({ flushed: 15 });
         expect(service.written.map((chunk) => chunk.byteLength)).toEqual([10, 5]);
+    });
+
+    test('ends the stream with a message the event can carry when a write fails with a long error', async () => {
+        const { client, service } = await opened();
+        service.failure = new Error('x'.repeat(1000));
+
+        await expect(streams.write(client, 'stream-01', 0, bytes(10))).rejects.toMatchObject({ code: 'stream-gone' });
+
+        const [end] = eventsOf(client, 'port.end');
+
+        expect(PortEndEventSchema.safeParse(end).success).toBe(true);
     });
 
     test('ends the stream on a gap or a replay and never writes the bytes', async () => {
