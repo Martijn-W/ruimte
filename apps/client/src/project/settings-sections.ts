@@ -1,6 +1,6 @@
 import { lazyNamed } from '@adecore/ui';
 import i18next from 'i18next';
-import { SlidersHorizontal, Users } from 'lucide-react';
+import { FolderGit2, SlidersHorizontal, Users } from 'lucide-react';
 import type { ProjectSettingsSectionDefinition } from '@/registry/project-settings-sections';
 
 function words(key: string): () => string {
@@ -31,5 +31,14 @@ export const PROJECT_SETTINGS_SECTIONS: readonly ProjectSettingsSectionDefinitio
         rows: [],
         // The accounts come with the project this window holds, and the Chats project follows the machine.
         available: ({ scratch, onScreen }) => !scratch && onScreen
+    },
+    {
+        id: 'repositories',
+        icon: FolderGit2,
+        label: words('repositories.label'),
+        description: words('repositories.description'),
+        pane: lazyNamed(() => import('@/project/ProjectRepositoriesPane'), 'ProjectRepositoriesPane'),
+        rows: [],
+        available: ({ scratch }) => !scratch
     }
 ];
