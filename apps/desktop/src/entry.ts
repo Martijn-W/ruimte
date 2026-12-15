@@ -446,6 +446,10 @@ if (!app.requestSingleInstanceLock()) {
         if (contents.getType() === 'webview') {
             contents.on('focus', () => windows.fromContents(contents)?.webContents.send('guest:focus', contents.id));
         }
+        if (contents.getType() === 'window') {
+            contents.on('context-menu', (_e, params) => guests.pageContextMenu(contents, params));
+            return;
+        }
         if (isPreviewGuest(contents)) {
             routePreviewLinks(contents);
             contents.on('context-menu', (_e, params) => guests.contextMenu(contents, params, 'preview'));

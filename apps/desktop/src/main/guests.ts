@@ -16,6 +16,9 @@ interface GuestsOptions {
 
 interface Guests {
     contextMenu(contents: Electron.WebContents, params: Electron.ContextMenuParams, guest: GuestKind): void;
+
+    /* The client's own page: a field it types in gets the menu a guest's field gets, and the client draws the rest. */
+    pageContextMenu(contents: Electron.WebContents, params: Electron.ContextMenuParams): void;
 }
 
 function isGuestOf(contents: Electron.WebContents, partition: string): boolean {
@@ -166,6 +169,11 @@ export function installGuests(ipc: DesktopIpc, options: GuestsOptions): Guests {
             }
             // A guest of no window of ours gets none.
             options.windowOf(contents)?.webContents.send('browser:context-menu', contextMenuPayload(contents.id, guest, params));
+        },
+        pageContextMenu: (contents, params) => {
+            if (params.isEditable) {
+                editableMenu(contents, params, false);
+            }
         }
     };
 }
