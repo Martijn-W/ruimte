@@ -62,6 +62,15 @@ export type MergeOutcome =
 export interface MergeRun {
     worktree: Worktree;
     payload: Omit<WorktreeMergePayload, 'actionId'>;
+    /* The repository of a set this run merges, by its label; absent for a worktree of the project's own repository. */
+    repo?: string;
+}
+
+/* The repositories of the runs after the one at `path`, which a merge that stopped there left as they were. */
+export function notMergedAfter(runs: readonly MergeRun[], path: string): string[] {
+    const index = runs.findIndex((run) => run.worktree.path === path);
+
+    return index === -1 ? [] : runs.slice(index + 1).map((run) => run.repo ?? run.worktree.branch);
 }
 
 /*

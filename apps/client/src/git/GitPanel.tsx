@@ -1,5 +1,14 @@
 import { PromptDialog, useColumnResize, Banner, Button, FormError, Icon, IconButton, PanelEmpty, Menu, messageOf, Separator } from '@adecore/ui';
-import { type GitActionKind, type GitCapabilitiesResult, type GitFile, type GitRef, type GitStash, type Worktree, absoluteOf } from '@ruimte/contracts';
+import {
+    type GitActionKind,
+    type GitCapabilitiesResult,
+    type GitFile,
+    type GitRef,
+    type GitStash,
+    type Worktree,
+    type WorktreeSet,
+    absoluteOf
+} from '@ruimte/contracts';
 import i18next from 'i18next';
 import { Archive, ChevronsDownUp, ChevronsUpDown, Folder, GitBranch, GitMerge, MoreHorizontal, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -7,7 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { ignoreRefusal, perform } from '@/action-port/perform';
 import { assumeStaged, useGitCheckouts, useProjectRepos, visibleRepos, withoutNestedCheckouts, type GitCheckoutRef } from '@/controllers/git-repos';
-import { useProjectNodes, useWorktrees, worktreeLists } from '@/controllers/worktrees';
+import { useProjectNodes, useWorktrees, useWorktreeSets, worktreeLists } from '@/controllers/worktrees';
 import { SlotRow } from '@/extensions/SlotSurfaces';
 import { fullRefName, showBranchCompare } from '@/files/branch-compare';
 import { BranchMenu, type CheckoutRefs } from '@/files/BranchMenu';
@@ -37,9 +46,10 @@ import { PanelHeaderActions, PanelHeaderLeadingSlot, PanelHeaderSlot, PanelHeade
 import { useTransport } from '@/workspace/context';
 import { popStashStep, pushButton, pushable, pushEntries, type CommitCandidate } from '@/worktree-rules/git-actions';
 import { nodeNames, nodesInWorktree, worktreeBase, worktreeDiffTab } from '@/worktree-rules/worktree-rows';
-import { conflictsDialog, worktreeMergeDialog, worktreeRemovalDialog } from '@/worktrees/dialogs';
+import { setAsWorktree, withoutSetMembers } from '@/worktree-rules/worktree-sets';
+import { conflictsDialog, worktreeMergeDialog, worktreeRemovalDialog, worktreeSetMergeDialog, worktreeSetRemovalDialog } from '@/worktrees/dialogs';
 import { useWorktreeInspection } from '@/worktrees/use-worktree-inspection';
-import { WorktreeBar, WorktreeInspectDialog, type WorktreeActions } from '@/worktrees/WorktreeMenu';
+import { WorktreeBar, WorktreeInspectDialog, type WorktreeActions, type WorktreeSetActions } from '@/worktrees/WorktreeMenu';
 
 // What the log may be squeezed to, and what has to be left for the list above it.
 const MIN_LOG_HEIGHT = 80;
@@ -90,8 +100,9 @@ export function GitPanel() {
     const textModel = useServers((state) => state.byEndpoint[endpointId]?.textModel);
     const transport = useTransport();
     const worktrees = useWorktrees(transport, endpointId, folder, true);
+    const sets = useWorktreeSets(transport, endpointId, folder);
     // Every frame of a drag hands the canvas new nodes; the panel hears only what it points at and the groups that bind a worktree.
-    const derived = useCanvas(useShallow((s) => gitTarget(s.nodes, s.selection, folder, worktrees)));
+    const derived = useCanvas(useShallow((s) => gitTarget(s.nodes, s.selection, folder, worktrees, sets)));
     const groupKeys = useCanvas(useShallow((s) => boundGroupsOf(s.nodes).flatMap((group) => [group.path, group.title])));
     const followed = useCanvas(
         useShallow((s) => {
@@ -106,15 +117,23 @@ export function GitPanel() {
     const [picked, setPicked] = useState<GitPick | null>(null);
     const projectNodes = useProjectNodes();
     const { repos, truncated: reposTruncated, reload: reloadRepos } = useProjectRepos(folder);
-    const targets = useMemo(() => gitTargets(groupsOfKeys(groupKeys), worktrees, folder, repos), [groupKeys, worktrees, folder, repos]);
+    const targets = useMemo(() => gitTargets(groupsOfKeys(groupKeys), worktrees, folder, repos, sets), [groupKeys, worktrees, folder, repos, sets]);
     /* The worktree the panel is in, if it is in one: that is the whole list then, the way it always was. */
     const { worktree, following } = gitPlace(derived, picked, targets);
     const followedNode = following ? followed : null;
+    /* A set the panel is in stands for its repositories, each its own section the way the folder's are. */
+    const insideSet = worktree === null ? null : (sets.find((set) => set.path === worktree.cwd) ?? null);
 
     const refs = useMemo<readonly GitCheckoutRef[]>(
         () =>
-            worktree !== null && worktree.cwd !== null ? [{ path: worktree.cwd, label: worktree.label, kind: 'worktree' }] : visibleRepos(repos, hiddenRepos),
-        [worktree, repos, hiddenRepos]
+            insideSet !== null
+                ? insideSet.members
+                      .filter((member) => member.missing !== true)
+                      .map((member) => ({ path: member.path, label: member.label, kind: 'worktree' as const }))
+                : worktree !== null && worktree.cwd !== null
+                  ? [{ path: worktree.cwd, label: worktree.label, kind: 'worktree' }]
+                  : visibleRepos(repos, hiddenRepos),
+        [insideSet, worktree, repos, hiddenRepos]
     );
     const read = useGitCheckouts(refs);
     /* A repository this panel draws is not also an untracked folder in the one above it. */
@@ -456,7 +475,7 @@ export function GitPanel() {
     const several = targets.filter((entry) => entry.kind !== 'worktree').length > 1;
     /* The repository the worktrees were made from: the one the project folder itself is. */
     const folderRepo = repos.find((repo) => repo.path === folder)?.label ?? basenameOf(folder);
-    const inside = worktree === null ? null : (worktrees.find((entry) => entry.path === worktree.cwd) ?? null);
+    const inside = insideSet !== null ? setAsWorktree(insideSet) : worktree === null ? null : (worktrees.find((entry) => entry.path === worktree.cwd) ?? null);
     const insideNames = inside === null ? '' : nodeNames(nodesInWorktree(projectNodes, inside));
 
     const refreshAll = (): void => {
@@ -472,12 +491,25 @@ export function GitPanel() {
         }
     };
 
+    const enterSet = (set: WorktreeSet): void => {
+        const next = targets.find((candidate) => candidate.cwd === set.path);
+        if (next) {
+            pickTarget(next);
+        }
+    };
+
     const worktreeActions: WorktreeActions = {
         onView: viewWorktree,
         onMerge: (entry) => worktreeMergeDialog.set({ folder, paths: [entry.path] }),
         onRemove: (entry) => worktreeRemovalDialog.set({ folder, paths: [entry.path] }),
         onReveal: revealNode,
         onInspect: inspection.inspect
+    };
+
+    const setActions: WorktreeSetActions = {
+        onMerge: (set) => worktreeSetMergeDialog.set({ folder, path: set.path }),
+        onRemove: (set) => worktreeSetRemovalDialog.set({ folder, path: set.path }),
+        onReveal: revealNode
     };
 
     const filesDialogText = (kind: 'discard' | 'delete-file', key: 'discard' | 'deleteFile'): { title: string; description: string } => {
@@ -525,8 +557,14 @@ export function GitPanel() {
                     branch={status?.branch ?? null}
                     detached={status?.detached ?? false}
                     nested={named}
+                    levels={
+                        insideSet === null
+                            ? undefined
+                            : checkouts.map((checkout) => ({ cwd: checkout.path, label: checkout.label, branch: null, kind: 'repo' as const }))
+                    }
                     worktree={worktree}
                     worktrees={worktrees}
+                    sets={sets}
                     nodes={projectNodes}
                     projectBranch={worktree === null ? (status?.branch ?? null) : null}
                     folderLabel={basenameOf(folder)}
@@ -535,6 +573,7 @@ export function GitPanel() {
                     hidden={hiddenRepos.length}
                     busy={busy}
                     worktreeActions={worktreeActions}
+                    setActions={setActions}
                     branches={{
                         refsOf,
                         renderActions: repoActions,
@@ -545,10 +584,16 @@ export function GitPanel() {
                     }}
                     onOpenMenu={openBranchMenu}
                     onEnterWorktree={enterWorktree}
+                    onEnterSet={enterSet}
                     onLeaveWorktree={leaveWorktree}
                     onShowRepos={() => useGit.getState().setHiddenRepos([])}
                     onMergeWorktrees={() =>
-                        worktreeMergeDialog.set({ folder, paths: worktrees.filter((entry) => entry.missing !== true).map((entry) => entry.path) })
+                        worktreeMergeDialog.set({
+                            folder,
+                            paths: withoutSetMembers(worktrees, sets)
+                                .filter((entry) => entry.missing !== true)
+                                .map((entry) => entry.path)
+                        })
                     }
                 />
             </PanelHeaderLeadingSlot>
@@ -597,7 +642,7 @@ export function GitPanel() {
             {worktree !== null && (
                 /* While the selection put the panel here, the row says so; the chip's project row leaves. */
                 <WorktreeBar
-                    label={several ? folderRepo : t('git.worktree.label')}
+                    label={several && insideSet === null ? folderRepo : t('git.worktree.label')}
                     names={insideNames}
                     tooltip={
                         followedNode === null ? (worktree.cwd ?? worktree.label) : t('git.follow.label', { node: followedNode.title || followedNode.kind })
@@ -605,7 +650,16 @@ export function GitPanel() {
                     following={followedNode !== null}
                 >
                     {inside !== null && (
-                        <Button size="xs" variant="secondary" disabled={busy} onClick={() => worktreeMergeDialog.set({ folder, paths: [inside.path] })}>
+                        <Button
+                            size="xs"
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() =>
+                                insideSet !== null
+                                    ? worktreeSetMergeDialog.set({ folder, path: insideSet.path })
+                                    : worktreeMergeDialog.set({ folder, paths: [inside.path] })
+                            }
+                        >
                             <Icon icon={GitMerge} size={12} />
                             {t('git.worktree.merge')}
                         </Button>

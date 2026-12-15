@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import type { Worktree, WorktreeSet } from '@ruimte/contracts';
 import type { CanvasNode } from './canvas.ts';
 import { boundGroupsOf, gitPlace, gitTarget, gitTargets, type GitTarget } from './git-target.ts';
 
@@ -106,6 +107,36 @@ describe('gitTargets', () => {
     test('without an open project only supplied worktrees are offered, and never one whose folder is gone', () => {
         expect(gitTargets([], [{ path: '/wt/feature', branch: 'feature/x' }], null).map((target) => target.cwd)).toEqual(['/wt/feature']);
         expect(gitTargets([], [{ path: '/wt/gone', branch: 'gone', missing: true }], '/repo').map((target) => target.cwd)).toEqual(['/repo']);
+    });
+});
+
+describe('a worktree set', () => {
+    const set: WorktreeSet = {
+        path: '/wt/feature/repo',
+        branch: 'feature',
+        members: [
+            { label: 'repo', main: '/repo', path: '/wt/feature/repo' },
+            { label: 'api', main: '/repo/api', path: '/wt/feature/repo/api' }
+        ],
+        skipped: []
+    };
+    const member: Worktree = { path: '/wt/feature/repo', branch: 'feature' };
+    const lexer: Worktree = { path: '/wt/lexer', branch: 'lexer' };
+
+    test('is one place the panel goes, in place of its members', () => {
+        const targets = gitTargets([], [member, lexer], '/repo', [], [set]);
+
+        expect(targets.filter((target) => target.kind === 'worktree').map((target) => target.cwd)).toEqual([set.path, lexer.path]);
+    });
+
+    test('a node working in it points the panel at the whole set', () => {
+        expect(gitTarget(nodes(node('t1', { cwd: '/wt/feature/repo' })), ['t1'], '/repo', [member], [set])).toEqual({
+            cwd: set.path,
+            label: 'feature',
+            branch: 'feature',
+            kind: 'worktree',
+            via: 't1'
+        });
     });
 });
 

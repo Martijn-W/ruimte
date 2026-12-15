@@ -1,8 +1,9 @@
-import type { GitRepo, Worktree } from '@ruimte/contracts';
+import type { GitRepo, Worktree, WorktreeSet } from '@ruimte/contracts';
 import { basenameOf } from '@/paths/file-path';
 import { carriedByGroups, type CanvasNode } from '@/state/canvas';
 import { shownChatOfNode } from '@/state/design-chat';
 import { workFolderOf, worktreeOfPath } from '@/worktree-rules/worktree-rows';
+import { setOfPath, withoutSetMembers } from '@/worktree-rules/worktree-sets';
 
 export interface GitTarget {
     /* The checkout every request of the panel acts on; null when no project is open. */
@@ -40,7 +41,13 @@ function boundGroupOf(nodes: Record<string, CanvasNode>, id: string): CanvasNode
  * everything else at the project folder. It is the rule that decides where a node made inside such a
  * group starts, so the panel and an agent in the group never look at two different trees.
  */
-export function gitTarget(nodes: Record<string, CanvasNode>, selection: string[], folder: string | null, worktrees: readonly Worktree[] = []): GitTarget {
+export function gitTarget(
+    nodes: Record<string, CanvasNode>,
+    selection: string[],
+    folder: string | null,
+    worktrees: readonly Worktree[] = [],
+    sets: readonly WorktreeSet[] = []
+): GitTarget {
     for (const id of selection) {
         const worktree = boundGroupOf(nodes, id)?.worktree;
         if (worktree) {
@@ -48,7 +55,13 @@ export function gitTarget(nodes: Record<string, CanvasNode>, selection: string[]
         }
         const node = nodes[id];
         // A design points the panel where the chat it shows works.
-        const own = node === undefined ? null : worktreeOfPath(worktrees, workFolderOf(node, shownChatOfNode(node) ?? node.id));
+        const cwd = node === undefined ? undefined : workFolderOf(node, shownChatOfNode(node) ?? node.id);
+        // A node in a set works in all of its repositories, not only in the one whose worktree holds its folder.
+        const set = setOfPath(sets, cwd);
+        if (set) {
+            return { cwd: set.path, label: set.branch, branch: set.branch, kind: 'worktree', via: id };
+        }
+        const own = worktreeOfPath(worktrees, cwd);
         if (own) {
             return { cwd: own.path, label: own.branch, branch: own.branch, kind: 'worktree', via: id };
         }
@@ -72,7 +85,13 @@ export function boundGroupsOf(nodes: Record<string, CanvasNode>): BoundGroup[] {
  * is the one the daemon reports, so a menu built from this reads the same way twice. A folder whose
  * repositories are not in yet still offers itself, which is every project with exactly one.
  */
-export function gitTargets(groups: readonly BoundGroup[], worktrees: readonly Worktree[], folder: string | null, repos: readonly GitRepo[] = []): GitTarget[] {
+export function gitTargets(
+    groups: readonly BoundGroup[],
+    worktrees: readonly Worktree[],
+    folder: string | null,
+    repos: readonly GitRepo[] = [],
+    sets: readonly WorktreeSet[] = []
+): GitTarget[] {
     const targets: GitTarget[] =
         repos.length > 0
             ? repos.map((repo) => ({
@@ -85,7 +104,12 @@ export function gitTargets(groups: readonly BoundGroup[], worktrees: readonly Wo
             : folder === null
               ? []
               : [{ cwd: folder, label: basenameOf(folder), branch: null, kind: 'project' }];
-    for (const worktree of worktrees) {
+    for (const set of sets) {
+        if (set.members.some((member) => member.missing !== true)) {
+            targets.push({ cwd: set.path, label: set.branch, branch: set.branch, kind: 'worktree' });
+        }
+    }
+    for (const worktree of withoutSetMembers(worktrees, sets)) {
         if (worktree.missing) {
             continue;
         }

@@ -1,4 +1,4 @@
-import { type CanvasNodeKind, type Worktree } from '@ruimte/contracts';
+import { type CanvasNodeKind, type Worktree, type WorktreeSet } from '@ruimte/contracts';
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { shallow } from 'zustand/shallow';
@@ -8,22 +8,30 @@ import { endpointKey } from '@/state/keys';
 import { useProject } from '@/state/project';
 import { useViewNodes } from '@/state/view-nodes';
 import type { Transport } from '@/transport-api/transport';
+import { machineAnswers } from '@/transport/features';
 import { useOptionalConnection } from '@/workspace/context';
 import { worktreeOfPath } from '@/worktree-rules/worktree-rows';
 
 interface WorktreesStore {
     rows: Record<string, readonly Worktree[]>;
+    sets: Record<string, readonly WorktreeSet[]>;
     put(key: string, worktrees: readonly Worktree[]): void;
+    putSets(key: string, sets: readonly WorktreeSet[]): void;
 }
 
 const useWorktreeRows = create<WorktreesStore>((set, get) => ({
     rows: {},
+    sets: {},
     put(key, worktrees) {
         set({ rows: { ...get().rows, [key]: worktrees } });
+    },
+    putSets(key, sets) {
+        set({ sets: { ...get().sets, [key]: sets } });
     }
 }));
 
 const NONE: readonly Worktree[] = [];
+const NO_SETS: readonly WorktreeSet[] = [];
 
 // Counting walks every worktree with `git status`, so focus that comes and goes asks at most once in this window.
 export const COUNTS_QUIET_MS = 5000;
@@ -104,6 +112,24 @@ export class WorktreeLists {
                             useWorktreeRows.getState().put(key, NONE);
                         }
                     });
+
+                // A set's members are worktrees of several repositories, so only the folder's own list ties them together.
+                if (!machineAnswers(transport.connection, 'git.worktreeSets')) {
+                    return;
+                }
+
+                transport
+                    .request('git.worktreeSets', { folder })
+                    .then((answer) => {
+                        if (asked === generation) {
+                            useWorktreeRows.getState().putSets(key, answer.sets);
+                        }
+                    })
+                    .catch(() => {
+                        if (asked === generation) {
+                            useWorktreeRows.getState().putSets(key, NO_SETS);
+                        }
+                    });
             },
             stop: () => undefined
         };
@@ -154,6 +180,21 @@ export function useWorktrees(transport: Transport | null, endpointId: string, fo
         return worktreeLists.hold(transport, endpointId, folder, inspect);
     }, [transport, endpointId, folder, inspect]);
     return useWorktreeRows((s) => (key === null ? NONE : (s.rows[key] ?? NONE)));
+}
+
+/*
+ * The worktree sets of a project folder, read with its worktrees and kept fresh the same way. Empty on a
+ * machine that does not answer `git.worktreeSets`.
+ */
+export function useWorktreeSets(transport: Transport | null, endpointId: string, folder: string | null): readonly WorktreeSet[] {
+    const key = folder === null ? null : endpointKey(endpointId, folder);
+    useEffect(() => {
+        if (transport === null || folder === null) {
+            return;
+        }
+        return worktreeLists.hold(transport, endpointId, folder, false);
+    }, [transport, endpointId, folder]);
+    return useWorktreeRows((s) => (key === null ? NO_SETS : (s.sets[key] ?? NO_SETS)));
 }
 
 /*

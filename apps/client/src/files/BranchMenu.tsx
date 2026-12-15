@@ -1,16 +1,19 @@
 import { copyText, cameThroughPortal, Button, Icon, IconButton, Input, Menu, Tooltip, ContextMenu } from '@adecore/ui';
 import { formatNumber } from '@adecore/ui/format';
-import type { GitRef, Worktree } from '@ruimte/contracts';
+import type { GitRef, Worktree, WorktreeSet } from '@ruimte/contracts';
 import { ChevronDown, Copy, Eye, Folders, GitBranch, GitCompare, GitFork, GitMerge, Plus, Search } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorktreeNode } from '@/controllers/worktrees';
 import { basenameOf } from '@/paths/file-path';
 import type { GitTarget } from '@/state/git-target';
-import { WorktreeRows, type WorktreeActions } from '@/worktrees/WorktreeMenu';
+import { withoutSetMembers } from '@/worktree-rules/worktree-sets';
+import { WorktreeRows, WorktreeSetRows, type WorktreeActions, type WorktreeSetActions } from '@/worktrees/WorktreeMenu';
 
 // The keys the menu itself owns while the field has focus; every other key is the field's.
 const MENU_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Escape', 'Tab', 'Enter']);
+
+const NO_SETS: readonly WorktreeSet[] = [];
 
 export interface CheckoutRefs {
     refs: readonly GitRef[];
@@ -41,9 +44,13 @@ interface BranchMenuProps {
     /* True while the panel shows more than one repository. The branches then sit one level further
        in, per checkout, because `main` says nothing about which of a folder's repositories is on it. */
     nested: boolean;
+    /* The repositories the panel shows while nested, when they are not the folder's own: a worktree set's. */
+    levels?: readonly GitTarget[];
     /* The worktree the panel is in, or null while it shows the project. */
     worktree: GitTarget | null;
     worktrees: readonly Worktree[];
+    /* The worktree sets of the project folder, each one row in place of its members. */
+    sets?: readonly WorktreeSet[];
     nodes: readonly WorktreeNode[];
     projectBranch: string | null;
     folderLabel: string;
@@ -56,11 +63,13 @@ interface BranchMenuProps {
     busy: boolean;
     /* Without these a worktree's row only enters it. */
     worktreeActions?: WorktreeActions;
+    setActions?: WorktreeSetActions;
     /* Without these the picker only chooses where the panel stands. */
     branches?: BranchActions;
     /* The chip was opened; the worktrees beside the repositories are read again then. */
     onOpenMenu(): void;
     onEnterWorktree(worktree: Worktree): void;
+    onEnterSet?(set: WorktreeSet): void;
     onLeaveWorktree(): void;
     onShowRepos?(): void;
     onMergeWorktrees?(): void;
@@ -85,8 +94,10 @@ export function BranchMenu({
     branch,
     detached,
     nested,
+    levels,
     worktree,
-    worktrees,
+    worktrees: listed,
+    sets = NO_SETS,
     nodes,
     projectBranch,
     folderLabel,
@@ -95,19 +106,24 @@ export function BranchMenu({
     hidden = 0,
     busy,
     worktreeActions,
+    setActions,
     branches,
     onOpenMenu,
     onEnterWorktree,
+    onEnterSet,
     onLeaveWorktree,
     onShowRepos,
     onMergeWorktrees
 }: BranchMenuProps) {
     const { t } = useTranslation('panels');
 
+    const worktrees = withoutSetMembers(listed, sets);
     const label = detached ? t('git.branchMenu.detached') : (branch ?? target.label);
     const prefix = prefixOf(target);
     const repos = targets.filter((entry) => entry.kind !== 'worktree');
     const several = repos.length > 1;
+    const checkouts = levels ?? repos;
+    const chipCount = checkouts.length;
     const mergeable = worktrees.filter((entry) => entry.missing !== true);
     const showRepos = several && hidden > 0 && onShowRepos !== undefined;
     const mergeWorktrees = !several && mergeable.length > 0 && onMergeWorktrees !== undefined;
@@ -129,7 +145,7 @@ export function BranchMenu({
                     <Tooltip
                         label={
                             nested
-                                ? t('git.branchMenu.tooltipRepos', { count: repos.length })
+                                ? t('git.branchMenu.tooltipRepos', { count: chipCount })
                                 : prefix === null
                                   ? t('git.branchMenu.tooltip')
                                   : t('git.branchMenu.tooltipWorktree', { branch: label, worktree: prefix })
@@ -140,7 +156,7 @@ export function BranchMenu({
                             {nested ? (
                                 <>
                                     <Icon icon={Folders} size={12} className="shrink-0" />
-                                    <span className="truncate">{t('git.branchMenu.chipRepos', { count: repos.length })}</span>
+                                    <span className="truncate">{t('git.branchMenu.chipRepos', { count: chipCount })}</span>
                                 </>
                             ) : (
                                 <>
@@ -169,11 +185,19 @@ export function BranchMenu({
                                 {worktree === null && <Menu.Check kind="radio" checked />}
                             </Menu.Item>
                         </Menu.Group>
-                        {worktrees.length > 0 && (
+                        {worktrees.length + sets.length > 0 && (
                             <>
                                 <Menu.Separator />
                                 <Menu.Group>
                                     <Menu.GroupLabel>{t('git.branchMenu.worktrees')}</Menu.GroupLabel>
+                                    <WorktreeSetRows
+                                        sets={sets}
+                                        nodes={nodes}
+                                        current={worktree?.cwd ?? null}
+                                        busy={busy}
+                                        actions={setActions}
+                                        onEnter={(set) => onEnterSet?.(set)}
+                                    />
                                     <WorktreeRows
                                         worktrees={worktrees}
                                         nodes={nodes}
@@ -191,7 +215,7 @@ export function BranchMenu({
                                 <Menu.Separator />
                                 <Menu.Group>
                                     <Menu.GroupLabel>{t('git.branchMenu.repositories')}</Menu.GroupLabel>
-                                    {repos.map((entry) => (
+                                    {checkouts.map((entry) => (
                                         <CheckoutLevel
                                             key={entry.cwd ?? entry.label}
                                             entry={entry}

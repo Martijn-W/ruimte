@@ -581,7 +581,11 @@
         "removed": "Removed worktree {{branch}}",
         "failed": "Could not remove the worktree",
         "didNotWork": "That did not work.",
-        "mergeFirst": "Merge first…"
+        "mergeFirst": "Merge first…",
+        "setTitle": "Remove worktree {{branch}}?",
+        "setClean_one": "Nothing is lost. This removes the worktree in {{count}} repository.",
+        "setClean_other": "Nothing is lost. This removes the worktrees in all {{count}} repositories.",
+        "setHolding": "{{work}}. Removing it loses that work and its branches."
     },
     "fork": {
         "title": "Fork conversation",
@@ -657,7 +661,13 @@
         "stashAndRetry": "Stash and retry",
         "stashFailed": "Could not stash",
         "targetBranch": "Target branch",
-        "notCheckedOut": "{{branch}} is not checked out anywhere."
+        "notCheckedOut": "{{branch}} is not checked out anywhere.",
+        "setTitle": "Merge {{branch}}",
+        "setRepositories": "Repositories",
+        "setOrder": "Ruimte merges them one at a time, top to bottom. A conflict stops the ones after it.",
+        "mergingIn": "Merging {{branch}} in {{repo}}",
+        "mergingFailedIn": "Could not merge {{branch}} in {{repo}}",
+        "notMerged": "Not merged: {{repos}}."
     },
     "chats": {
         "name": "Chats",

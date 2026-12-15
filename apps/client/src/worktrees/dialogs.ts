@@ -14,7 +14,17 @@ export interface WorktreeMergeRequest {
     remove?: boolean;
 }
 
+/* One worktree set of a project folder, by the folder of the set as `git.worktreeSets` answers it. */
+export interface WorktreeSetRequest {
+    folder: string;
+    path: string;
+}
+
 export const worktreeBindDialog = createDialogState<string>();
+
+export const worktreeSetMergeDialog = createDialogState<WorktreeSetRequest>();
+
+export const worktreeSetRemovalDialog = createDialogState<WorktreeSetRequest>();
 
 export const worktreeRemovalDialog = createDialogState<{ folder: string; paths: string[] }>();
 
@@ -29,11 +39,27 @@ const NewWorktreeChatDialog = lazyDialog(
     (state) => state.open
 );
 
+const MergeWorktreeSetDialog = lazyDialog(
+    () => import('@/worktrees/WorktreeSetDialogs'),
+    'MergeWorktreeSetDialog',
+    worktreeSetMergeDialog.store,
+    (state) => state.request !== null
+);
+
+const RemoveWorktreeSetDialog = lazyDialog(
+    () => import('@/worktrees/WorktreeSetDialogs'),
+    'RemoveWorktreeSetDialog',
+    worktreeSetRemovalDialog.store,
+    (state) => state.request !== null
+);
+
 export const WORKTREE_DIALOGS: readonly DialogContribution[] = [
     { id: 'worktree-bind', surface: 'dialog', component: WorktreeDialog },
     { id: 'worktree-remove', surface: 'dialog', component: RemoveWorktreeDialog },
     { id: 'worktree-merge', surface: 'dialog', component: MergeWorktreeDialog },
-    { id: 'worktree-new-chat', surface: 'dialog', component: NewWorktreeChatDialog }
+    { id: 'worktree-new-chat', surface: 'dialog', component: NewWorktreeChatDialog },
+    { id: 'worktree-set-merge', surface: 'dialog', component: MergeWorktreeSetDialog },
+    { id: 'worktree-set-remove', surface: 'dialog', component: RemoveWorktreeSetDialog }
 ];
 
 interface ConflictRequest {

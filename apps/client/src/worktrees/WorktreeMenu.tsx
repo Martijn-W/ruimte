@@ -1,7 +1,7 @@
 import { useChats } from '@adecore/agents-react/state';
 import { Button, Dialog, Icon, Menu, Spinner, Tooltip } from '@adecore/ui';
 import { formatNumber } from '@adecore/ui/format';
-import type { Worktree } from '@ruimte/contracts';
+import type { Worktree, WorktreeSet } from '@ruimte/contracts';
 import {
     ArrowDown,
     ArrowUp,
@@ -26,6 +26,7 @@ import { hasActiveCanvas, useDocument } from '@/state/document';
 import { useSessions } from '@/state/sessions';
 import { StatusDot } from '@/surface/StatusDot';
 import { hasWork, nodeNames, nodesInWorktree, workBadgesLabel } from '@/worktree-rules/worktree-rows';
+import { memberWorktree, setAsWorktree } from '@/worktree-rules/worktree-sets';
 import type { Inspection } from '@/worktrees/use-worktree-inspection';
 
 /* What a worktree row can be asked besides being entered. */
@@ -157,6 +158,100 @@ export function WorktreeRows({ worktrees, nodes, current, repo, busy, actions, o
                             </Menu.Item>
                             <Menu.Separator />
                             <Menu.Item className="text-status-error" onClick={() => actions.onRemove(worktree)}>
+                                <Icon icon={Trash} size={14} /> {t('worktree.menu.remove')}
+                            </Menu.Item>
+                        </Menu.Popup>
+                    </Menu.SubmenuRoot>
+                )}
+            </Menu.Row>
+        );
+    });
+}
+
+/* What a set's row can be asked besides being entered. */
+export interface WorktreeSetActions {
+    onMerge(set: WorktreeSet): void;
+    onRemove(set: WorktreeSet): void;
+    onReveal(nodeId: string): void;
+}
+
+interface WorktreeSetRowsProps {
+    sets: readonly WorktreeSet[];
+    nodes: readonly WorktreeNode[];
+    current: string | null;
+    busy: boolean;
+    actions?: WorktreeSetActions;
+    onEnter(set: WorktreeSet): void;
+}
+
+/*
+ * The worktree sets of the project folder, one row per set: its branch, who works in it, and a line per
+ * repository with the work that repository holds. A member is also an ordinary worktree of its repository,
+ * which is why the plain rows leave members out.
+ */
+export function WorktreeSetRows({ sets, nodes, current, busy, actions, onEnter }: WorktreeSetRowsProps) {
+    const { t } = useTranslation('panels');
+    const endpointId = useEndpointId();
+    const sessions = useSessions((s) => s.byKey);
+    const chats = useChats((s) => s.statusByKey);
+    const onCanvas = useDocument(hasActiveCanvas);
+
+    return sets.map((set) => {
+        const whole = setAsWorktree(set);
+        const working = nodesInWorktree(nodes, whole);
+        const names = nodeNames(working);
+        const agentWorking = working.some((node) => nodeWorking(node, sessions, chats, endpointId));
+        const reveal = working[0]?.id ?? null;
+        return (
+            <Menu.Row key={set.path}>
+                <Menu.Item className="min-w-0 grow" disabled={whole.missing === true} onClick={() => onEnter(set)}>
+                    <Icon icon={whole.missing ? FolderX : GitFork} size={14} className="shrink-0 self-start text-text-muted" />
+                    <span className="flex min-w-0 grow flex-col">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-mono text-xs text-text">{set.branch}</span>
+                            {agentWorking && <StatusDot status="running" />}
+                        </span>
+                        {names !== '' && (
+                            <span className="flex min-w-0 items-center gap-1 text-xs text-text-faint">
+                                <Icon icon={MessageSquare} size={12} className="shrink-0" />
+                                <span className="truncate">{names}</span>
+                            </span>
+                        )}
+                        {set.members.map((member) => (
+                            <span key={member.path} className="flex min-w-0 items-center gap-2 text-xs text-text-faint">
+                                <span className="min-w-0 grow truncate">{member.label}</span>
+                                {member.missing === true ? (
+                                    <span className="shrink-0">{t('worktree.menu.folderMissing')}</span>
+                                ) : (
+                                    <WorkCounts worktree={memberWorktree(set, member)} />
+                                )}
+                            </span>
+                        ))}
+                        {set.skipped.map((label) => (
+                            <span key={label} className="flex min-w-0 items-center gap-2 text-xs text-text-faint">
+                                <span className="min-w-0 grow truncate">{label}</span>
+                                <span className="shrink-0">{t('worktree.set.notInIt')}</span>
+                            </span>
+                        ))}
+                    </span>
+                    {set.path === current && <Menu.Check kind="radio" checked />}
+                </Menu.Item>
+                {actions !== undefined && (
+                    <Menu.SubmenuRoot>
+                        <Menu.RowSubmenuTrigger icon={MoreHorizontal} label={t('worktree.menu.actions')} disabled={busy} />
+                        <Menu.Popup>
+                            {whole.missing !== true && (
+                                <Menu.Item onClick={() => actions.onMerge(set)}>
+                                    <Icon icon={GitMerge} size={14} /> {t('worktree.menu.merge')}
+                                </Menu.Item>
+                            )}
+                            {reveal !== null && onCanvas && (
+                                <Menu.Item onClick={() => actions.onReveal(reveal)}>
+                                    <Icon icon={LocateFixed} size={14} /> {t('file.menu.showOnCanvas')}
+                                </Menu.Item>
+                            )}
+                            <Menu.Separator />
+                            <Menu.Item className="text-status-error" onClick={() => actions.onRemove(set)}>
                                 <Icon icon={Trash} size={14} /> {t('worktree.menu.remove')}
                             </Menu.Item>
                         </Menu.Popup>

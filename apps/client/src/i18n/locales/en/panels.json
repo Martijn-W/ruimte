@@ -1120,6 +1120,10 @@
             "remove": "Remove worktree…",
             "view": "View all changes"
         },
+        "set": {
+            "memberWork": "{{repo}} holds {{work}}",
+            "notInIt": "not in this worktree"
+        },
         "verdict": {
             "inspecting": "Inspecting…",
             "clean": "Nothing to lose. It can be removed.",

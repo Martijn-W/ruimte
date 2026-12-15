@@ -581,7 +581,11 @@
         "removed": "Worktree {{branch}} verwijderd",
         "failed": "Kon de worktree niet verwijderen",
         "didNotWork": "Dat werkte niet.",
-        "mergeFirst": "Eerst mergen…"
+        "mergeFirst": "Eerst mergen…",
+        "setTitle": "Worktree {{branch}} verwijderen?",
+        "setClean_one": "Er gaat niets verloren. Dit verwijdert de worktree in {{count}} repository.",
+        "setClean_other": "Er gaat niets verloren. Dit verwijdert de worktrees in alle {{count}} repositories.",
+        "setHolding": "{{work}}. Verwijderen kost dat werk en de branches."
     },
     "fork": {
         "title": "Gesprek forken",
@@ -657,7 +661,13 @@
         "stashAndRetry": "Stashen en opnieuw proberen",
         "stashFailed": "Kon niet stashen",
         "targetBranch": "Doelbranch",
-        "notCheckedOut": "{{branch}} is nergens uitgecheckt."
+        "notCheckedOut": "{{branch}} is nergens uitgecheckt.",
+        "setTitle": "{{branch}} mergen",
+        "setRepositories": "Repositories",
+        "setOrder": "Ruimte merget ze een voor een, van boven naar beneden. Een conflict stopt de rest.",
+        "mergingIn": "{{branch}} mergen in {{repo}}",
+        "mergingFailedIn": "Kon {{branch}} niet mergen in {{repo}}",
+        "notMerged": "Niet gemerged: {{repos}}."
     },
     "chats": {
         "name": "Chats",

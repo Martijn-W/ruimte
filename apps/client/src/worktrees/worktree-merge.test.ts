@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { ActionRefusal } from '@ruimte/actions';
 import type { Worktree, WorktreeMergeResult } from '@ruimte/contracts';
 import { removeAllQuestion } from '../worktree-rules/worktree-rows.ts';
-import { defaultSubject, mergeContents, mergedDescription, mergeTitle, runMerges, targetCheckout, type MergeRun } from './worktree-merge.ts';
+import { defaultSubject, mergeContents, mergedDescription, mergeTitle, notMergedAfter, runMerges, targetCheckout, type MergeRun } from './worktree-merge.ts';
 
 function worktree(branch: string, extra: Partial<Worktree> = {}): Worktree {
     return {
@@ -64,6 +64,33 @@ describe('runMerges', () => {
         );
         expect(outcomes).toEqual([{ kind: 'refused', worktree: worktree('a'), code: 'agent-working', message: '1 agent is still working in a.' }]);
         expect(asked).toEqual(['/wt/a']);
+    });
+
+    test('a set merges its repositories in list order and names the ones after a conflict as not merged', async () => {
+        const member = (repo: string): MergeRun => ({
+            worktree: worktree('feature', { path: `/wt/feature/${repo}` }),
+            payload: { repo: `/project/${repo}`, path: `/wt/feature/${repo}`, strategy: 'merge' },
+            repo
+        });
+        const runs = [member('api'), member('web'), member('docs')];
+        const { merge, asked } = mergeAnswering({
+            '/wt/feature/api': () => result(),
+            '/wt/feature/web': () => result({ conflicts: ['index.ts'] }),
+            '/wt/feature/docs': () => result()
+        });
+
+        const outcomes = await runMerges(
+            merge,
+            runs,
+            () => 'id',
+            () => undefined,
+            () => undefined
+        );
+        const stopped = outcomes.at(-1)!;
+
+        expect(asked).toEqual(['/wt/feature/api', '/wt/feature/web']);
+        expect(stopped.kind).toBe('conflict');
+        expect(notMergedAfter(runs, stopped.worktree.path)).toEqual(['docs']);
     });
 });
 

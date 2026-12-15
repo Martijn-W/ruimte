@@ -1120,6 +1120,10 @@
             "remove": "Worktree verwijderen…",
             "view": "Alle wijzigingen bekijken"
         },
+        "set": {
+            "memberWork": "{{repo}} bevat {{work}}",
+            "notInIt": "niet in deze worktree"
+        },
         "verdict": {
             "inspecting": "Controleren…",
             "clean": "Er gaat niets verloren. Hij kan weg.",
