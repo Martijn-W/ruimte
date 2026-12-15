@@ -109,6 +109,14 @@ test('a repository a person added beside the project folder gets a worktree besi
     expect(await readFile(join(set.path, '..', 'shared', 'shared.md'), 'utf8')).toBe('shared\n');
     expect(set.members.map((member) => member.label)).toEqual(['api', 'web', 'shared']);
 
+    // Another project that added the same repository made this one; it is no worktree of this project's.
+    const elsewhere = await outside.add(shared, 'elsewhere', { madeBy: 'verb', projectId: 'project-2' });
+    const paths = await checkoutHost(outside, outsideSets).paths(plain);
+
+    expect(paths).toContain(set.members[2]?.path);
+    expect(paths).not.toContain(elsewhere.worktree.path);
+
+    await outside.remove(shared, elsewhere.worktree.path, { force: true });
     await outsideSets.remove(plain, set.path);
     expect(await fileExists(join(set.path, '..'))).toBe(false);
 });

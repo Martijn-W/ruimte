@@ -164,13 +164,24 @@ export class Worktrees {
      * repository. A check of where a write may go holds the two against each other, and asks this on every save.
      */
     async listedAndMade(folder: string): Promise<{ listed: string[]; made: string[] }> {
-        const repos = (await this.repos(folder)).map((repo) => repo.path);
+        const found = await this.repos(folder);
+        const repos = found.map((repo) => repo.path);
+        const outside = new Set(found.filter((repo) => repo.outside === true).map((repo) => repo.path));
+        const sets = await this.sets.read(folder);
+        const setMembers = new Set([...sets.values()].flatMap((record) => record.members.map((member) => member.path)));
         const lists = await Promise.all(
             (repos.length === 0 ? [folder] : repos).map(async (repo) => {
                 try {
                     const { main, entries } = await this.read(repo);
+                    const listedPaths = entries.map((entry) => entry.path);
+                    const madePaths = [...(await this.registerOf(main).read()).keys()];
 
-                    return { main, listed: entries.map((entry) => entry.path), made: [...(await this.registerOf(main).read()).keys()] };
+                    // A repository a person added outside the project is shared with every project that added it; only the worktrees of this folder's sets are its own.
+                    if (outside.has(repo)) {
+                        return { main, listed: listedPaths.filter((path) => setMembers.has(path)), made: madePaths.filter((path) => setMembers.has(path)) };
+                    }
+
+                    return { main, listed: listedPaths, made: madePaths };
                 } catch (error) {
                     if (error instanceof GitError && repos.length > 0) {
                         return null;
@@ -196,7 +207,7 @@ export class Worktrees {
         }
 
         // The folder a set's agent starts in is no checkout git lists, and the daemon made every one of them.
-        for (const path of (await this.sets.read(folder)).keys()) {
+        for (const path of sets.keys()) {
             listed.add(path);
             made.add(path);
         }
