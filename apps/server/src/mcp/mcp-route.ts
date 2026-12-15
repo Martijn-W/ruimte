@@ -28,16 +28,21 @@ interface McpDeps {
     shotFolders?: readonly string[];
 }
 
-/* The tools this caller sees: the chat tools only for an AI chat, computer use while it is on, databases where the project has a connection. */
+/*
+ * The tools this caller sees: the chat tools only for an AI chat, computer use while it is on, databases where the
+ * project has a connection, code hosts where a repository of the project is on one.
+ */
 export async function visibleTools(caller: string, host: AgentHost, tools: readonly Tool[]): Promise<Tool[]> {
     const place = host.projects.locate(caller);
     const kind = (place === null ? null : callerKind(await host.projects.read(place.projectId), caller)) ?? host.hiddenAgents?.get(caller)?.node.kind ?? null;
     const databases = place === null || host.databases === undefined ? [] : await host.databases.list(place).catch(() => []);
+    const onHost = place === null || host.hosts === undefined ? false : await host.hosts.registry.present(place.folder);
     const shown = {
         everyone: true,
         chat: kind === 'chat',
         computer: host.computer?.enabled === true,
-        database: databases.length > 0
+        database: databases.length > 0,
+        host: onHost
     };
 
     return tools.filter((tool) => shown[tool.audience]);

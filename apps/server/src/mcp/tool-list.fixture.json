@@ -13,7 +13,10 @@
             "browser_history",
             "browser_shot",
             "browser_state",
+            "change_list",
+            "change_read",
             "chat_attach",
+            "ci_logs",
             "computer_act",
             "computer_apps",
             "computer_menu",
@@ -45,6 +48,8 @@
             "device_state",
             "flag",
             "guide",
+            "issue_list",
+            "issue_read",
             "language_file",
             "language_lookup",
             "language_problems",
@@ -644,6 +649,66 @@
             "audience": "everyone"
         },
         {
+            "name": "change_list",
+            "description": "Lists a page of the project's pull requests, newest activity first.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "repo": {
+                        "type": "string",
+                        "description": "owner/name; absent lists every repository"
+                    },
+                    "assigned": {
+                        "type": "boolean",
+                        "description": "Only those assigned to you"
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "The host's search syntax"
+                    },
+                    "cursor": {
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "closed",
+                            "merged",
+                            "all"
+                        ]
+                    },
+                    "mine": {
+                        "type": "boolean",
+                        "description": "Only those you opened"
+                    }
+                }
+            },
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "audience": "host"
+        },
+        {
+            "name": "change_read",
+            "description": "Prints a pull request with its checks and unresolved review threads; without ref, the one of your branch.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "ref": {
+                        "type": "string"
+                    }
+                }
+            },
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "audience": "host"
+        },
+        {
             "name": "chat_attach",
             "description": "Attaches an image or 3D model to this chat, for Image, Gallery, Compare and Model.",
             "inputSchema": {
@@ -664,6 +729,30 @@
                 "destructiveHint": false
             },
             "audience": "chat"
+        },
+        {
+            "name": "ci_logs",
+            "description": "Prints the end of the logs of a pull request's failing checks, or of one check by name.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "ref": {
+                        "type": "string",
+                        "description": "Absent reads the pull request of your branch"
+                    },
+                    "check": {
+                        "type": "string"
+                    },
+                    "tail": {
+                        "type": "integer",
+                        "description": "Lines per check, 80 when absent, at most 2000"
+                    }
+                }
+            },
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "audience": "host"
         },
         {
             "name": "computer_act",
@@ -1762,6 +1851,68 @@
                 "readOnlyHint": true
             },
             "audience": "everyone"
+        },
+        {
+            "name": "issue_list",
+            "description": "Lists a page of the project's issues on its code hosts, newest activity first.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "repo": {
+                        "type": "string",
+                        "description": "owner/name; absent lists every repository"
+                    },
+                    "assigned": {
+                        "type": "boolean",
+                        "description": "Only those assigned to you"
+                    },
+                    "query": {
+                        "type": "string",
+                        "description": "The host's search syntax"
+                    },
+                    "cursor": {
+                        "type": "string"
+                    },
+                    "limit": {
+                        "type": "integer"
+                    },
+                    "state": {
+                        "type": "string",
+                        "enum": [
+                            "open",
+                            "closed",
+                            "all"
+                        ]
+                    }
+                }
+            },
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "audience": "host"
+        },
+        {
+            "name": "issue_read",
+            "description": "Prints one issue with its comments.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "ref": {
+                        "type": "string"
+                    },
+                    "comments": {
+                        "type": "integer",
+                        "description": "The last this many; 20 when absent"
+                    }
+                },
+                "required": [
+                    "ref"
+                ]
+            },
+            "annotations": {
+                "readOnlyHint": true
+            },
+            "audience": "host"
         },
         {
             "name": "language_file",

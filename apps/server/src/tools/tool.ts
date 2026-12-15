@@ -15,8 +15,11 @@ import type { ArtifactUploads } from '../agent-files/uploads.ts';
 import { countToolCall } from '../stats/usage-stats.ts';
 import { noteActivity } from '../telemetry/activity.ts';
 
-/* Who sees a tool: every caller, only an AI chat, only while computer use is on, only in a project with a database connection. */
-export type Audience = 'everyone' | 'chat' | 'computer' | 'database';
+/*
+ * Who sees a tool: every caller, only an AI chat, only while computer use is on, only in a project with a database
+ * connection, only in a project with a repository on a code host Ruimte reads.
+ */
+export type Audience = 'everyone' | 'chat' | 'computer' | 'database' | 'host';
 
 /* Who calls a tool: the caller and the daemon, and the files and uploads a tool that takes a path reads. */
 export interface ToolCaller extends AgentCall {

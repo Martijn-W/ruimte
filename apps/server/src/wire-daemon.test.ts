@@ -67,6 +67,7 @@ describe('wireDaemon', () => {
                 'extensions',
                 'forks',
                 'hiddenAgents',
+                'hosts',
                 'language',
                 'launches',
                 'lineage',
