@@ -488,7 +488,7 @@ function AccentSubmenu({ picked, onPick }: { picked: string | undefined; onPick(
             <ContextMenu.Popup className="flex min-w-44 flex-col overflow-hidden">
                 <ScrollArea viewportClassName="overscroll-contain">
                     {NODE_ACCENTS.map((accent) => (
-                        <ContextMenu.Item key={accent.id} onClick={() => onPick(accent.id)}>
+                        <ContextMenu.Item key={accent.id} closeOnClick={false} onClick={() => onPick(accent.id)}>
                             <ContextMenu.Check kind="radio" checked={picked === accent.id} />
                             <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: accent.color }} aria-hidden />
                             <span className="grow">{accentLabel(accent.id)}</span>
@@ -496,7 +496,7 @@ function AccentSubmenu({ picked, onPick }: { picked: string | undefined; onPick(
                     ))}
                 </ScrollArea>
                 <ContextMenu.Separator />
-                <ContextMenu.Item onClick={() => onPick(null)}>
+                <ContextMenu.Item closeOnClick={false} onClick={() => onPick(null)}>
                     <ContextMenu.Check kind="radio" checked={!picked} /> {t('menu.noAccent')}
                 </ContextMenu.Item>
             </ContextMenu.Popup>

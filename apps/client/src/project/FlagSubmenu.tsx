@@ -8,7 +8,7 @@ import { useDocument } from '@/state/document';
 
 function ColorItem({ ids, entry, picked }: { ids: readonly string[]; entry: (typeof NODE_ACCENTS)[number]; picked: boolean }) {
     return (
-        <Menu.Item onClick={() => flagAction(ids, entry.id)}>
+        <Menu.Item closeOnClick={false} onClick={() => flagAction(ids, entry.id)}>
             <Menu.Check kind="radio" checked={picked} />
             <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: entry.color }} aria-hidden />
             <span className="grow">{accentLabel(entry.id)}</span>
@@ -36,7 +36,7 @@ export function FlagSubmenu({ id }: { id: string }) {
                     ))}
                 </ScrollArea>
                 <Menu.Separator />
-                <Menu.Item disabled={flag === null} onClick={() => flagAction(ids, null)}>
+                <Menu.Item closeOnClick={false} disabled={flag === null} onClick={() => flagAction(ids, null)}>
                     <Icon icon={FlagOff} size={14} /> {t('flag.remove')}
                 </Menu.Item>
             </Menu.Popup>
