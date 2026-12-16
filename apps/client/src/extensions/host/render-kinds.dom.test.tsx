@@ -24,6 +24,7 @@ import { defaultCanvases } from '@/state/canvas';
 import { useDocument } from '@/state/document';
 import { defaultDrawings } from '@/state/drawing';
 import { useProject } from '@/state/project';
+import { TransportError } from '@/transport';
 import { mount, type Mounted } from '../../../testing/dom';
 import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
@@ -107,23 +108,39 @@ const MIXED_NODES: ProjectNode[] = [
     { id: 'talk', kind: 'chat', title: 'Talk', x: 500, y: 0, w: 400, h: 600 }
 ];
 
+/* A canvas of nodes the stage cannot draw beside one it can: each of them is its frame, the note is drawn. */
+const ODD_NODES: ProjectNode[] = [
+    { id: 'report', kind: 'file', title: 'report.pdf', x: 0, y: 0, w: 300, h: 200, path: 'report.pdf' },
+    { id: 'gone', kind: 'file', title: 'gone.md', x: 400, y: 0, w: 300, h: 200, path: 'gone.md' },
+    { id: 'outside', kind: 'file', title: 'notes.md', x: 800, y: 0, w: 300, h: 200, path: '/elsewhere/notes.md' },
+    { id: 'blob', kind: 'file', title: 'data.bin', x: 0, y: 300, w: 300, h: 200, path: 'data.bin' },
+    { id: 'badge', kind: 'note', title: 'Badge', x: 400, y: 300, w: 300, h: 200, body: 'Built.\n\n![Build](https://ci.example/badge.png)' },
+    { id: 'kept', kind: 'note', title: 'Kept', x: 800, y: 300, w: 300, h: 200, body: 'Still drawn.' }
+];
+
 const VIEWS: ProjectView[] = [
     { kind: 'canvas', id: 'board', name: 'Board', nodes: NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView,
     { kind: 'diagram', id: 'flow', name: 'Flow' },
     { kind: 'drawing', id: 'sketch', name: 'Sketch' },
     VECTORS,
     ANNOTATED,
-    { kind: 'canvas', id: 'mixed', name: 'Mixed', nodes: MIXED_NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView
+    { kind: 'canvas', id: 'mixed', name: 'Mixed', nodes: MIXED_NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView,
+    { kind: 'canvas', id: 'odd', name: 'Odd', nodes: ODD_NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView
 ];
 
 const FILES: Record<string, string> = { '/work/a/plan.md': '# Plan\n\nThe plan file.', '/work/a/readme.md': '# Readme\n\nThe readme file.' };
 
 function answerFile({ path, offset, length }: FsReadBytesPayload) {
+    if (path === '/work/a/gone.md') {
+        throw new TransportError('not-found', `${path} is not there`);
+    }
+
     const picture = path.endsWith('.png');
-    const bytes = picture ? pngOf(10, 10) : new TextEncoder().encode(FILES[path] ?? '');
+    const binary = path.endsWith('.bin');
+    const bytes = picture ? pngOf(10, 10) : binary ? new Uint8Array([0xff, 0xfe, 0x00, 0xc3]) : new TextEncoder().encode(FILES[path] ?? '');
 
     return {
-        mime: picture ? 'image/png' : 'text/markdown',
+        mime: picture ? 'image/png' : binary ? 'application/octet-stream' : 'text/markdown',
         size: bytes.byteLength,
         version: 'v1',
         offset,
@@ -755,6 +772,59 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         expect(mixedHtml).toContain('The readme file.');
         expect(mixedHtml).toContain('turn 1 of the thread.');
         expect(mixedHtml).toContain('turn 300 of the thread.');
+    });
+
+    test('draws a node it cannot draw as its frame, and the rest of the canvas around it', async () => {
+        const taken = camera();
+        const api = loaded(READS);
+
+        expect(await outsideAct(() => api.host.render({ view: { id: 'odd' } }, { format: 'png', scale: 1 }))).toEqual({ ok: true, value: PNG });
+
+        const html = taken[0]?.html ?? '';
+        const omitted = (id: string) => new RegExp(`data-scene-node="${id}"(?:(?!data-scene-node=).)*data-render-omitted="([a-z-]+)"`, 's').exec(html)?.[1];
+
+        expect(['report', 'gone', 'outside', 'blob', 'badge', 'kept'].map(omitted)).toEqual([
+            'unavailable',
+            'not-found',
+            'outside-project',
+            'unavailable',
+            'outside-project',
+            undefined
+        ]);
+        expect(html).toContain('Still drawn.');
+        expect(html).toContain('report.pdf');
+        expect(html).not.toContain('/elsewhere');
+        // A file the stage never draws is known by its name, so not a byte of it is read.
+        expect(machine.requests('fs.readBytes').map((read) => read.path)).not.toContain('/work/a/report.pdf');
+    });
+
+    test('draws a chat this machine keeps no thread of as its frame, and the rest of the canvas', async () => {
+        const taken = camera();
+        machine.answer('extension.chatRead', () => {
+            throw new TransportError('unreadable', 'talk is there, but there is nothing to read in it right now');
+        });
+        const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
+
+        expect(await outsideAct(() => api.host.render({ view: { id: 'mixed' } }, { format: 'png', scale: 1 }))).toEqual({ ok: true, value: PNG });
+        expect(taken[0]?.html).toMatch(/data-scene-node="talk"(?:(?!data-scene-node=).)*data-render-omitted="not-found"/s);
+        expect(taken[0]?.html).toContain('The readme file.');
+    });
+
+    test('still fails a canvas on a node past the read limit, which no frame stands in for', async () => {
+        camera();
+        machine.answer('fs.readBytes', (read) => ({ ...answerFile(read), size: 64 * 1024 * 1024 }));
+        const api = loaded(READS);
+        const answer = await outsideAct(() => api.host.render({ view: { id: 'odd' } }, { format: 'png', scale: 1 }));
+
+        expect(answer.ok ? null : answer.error.code).toBe('limit');
+    });
+
+    test('still fails a lone file it cannot draw, which is the whole of what was asked', async () => {
+        camera();
+        const api = loaded(READS);
+        const answer = await outsideAct(() => api.host.render({ node: { id: 'blob' } }, { format: 'png' }));
+
+        expect(answer.ok ? null : answer.error.code).toBe('unavailable');
     });
 
     test('captures the texts and lines drawn on a canvas, laid out with the box they widen', async () => {

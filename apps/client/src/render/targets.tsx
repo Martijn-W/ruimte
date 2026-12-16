@@ -9,6 +9,8 @@ import { basenameOf } from '@/paths/file-path';
 import type { RenderTarget, SceneBody, SceneNodePart, SceneTarget } from '@/render-port/render-port';
 import { drawsImageMime, extensionOf, isHtmlName, isMarkdownName } from '@/surface/panels/file-kind';
 import { StageImage } from './images';
+import { MemberBoundary, Omitted } from './member';
+import { useMemberOmits } from './member-failure';
 import { RENDER_ERROR, RENDER_ERROR_CODE, RENDER_PENDING } from './ready';
 import { failureOf, readStageFile, StageSourcesContext, type Failure } from './sources';
 
@@ -25,6 +27,12 @@ function drawStageImage(props: DocumentImageProps) {
 }
 
 function Failed({ failure }: { failure: Failure }) {
+    const omitted = useMemberOmits(failure);
+
+    if (omitted) {
+        return null;
+    }
+
     return <div {...{ [RENDER_ERROR]: failure.message, [RENDER_ERROR_CODE]: failure.code }} />;
 }
 
@@ -162,7 +170,7 @@ function SceneNodeBody({ body, title }: { body: SceneBody; title: string }) {
         );
     }
 
-    return null;
+    return body.omitted === undefined ? null : <Omitted code={body.omitted} />;
 }
 
 function SceneNode({ part, scene }: { part: SceneNodePart; scene: SceneTarget }) {
@@ -184,7 +192,9 @@ function SceneNode({ part, scene }: { part: SceneNodePart; scene: SceneTarget })
                 <span className="shrink-0 text-text-muted">{part.kind}</span>
             </div>
             <div className="min-h-0 grow overflow-hidden">
-                <SceneNodeBody body={part.body} title={part.title} />
+                <MemberBoundary>
+                    <SceneNodeBody body={part.body} title={part.title} />
+                </MemberBoundary>
             </div>
         </div>
     );

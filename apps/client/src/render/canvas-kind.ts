@@ -10,12 +10,16 @@ import {
 import { base64Of } from '@/base64';
 import { accentColor } from '@/canvas-model/accents';
 import { inTheme, readCanvasColors, readFontStacks, type CanvasColors } from '@/canvas-model/drawing-palette';
+import { basenameOf } from '@/paths/file-path';
 import { assertImageFits, exportKindRegistry, type ExportKindDefinition, type KindExportRequest } from '@/registry/export-kinds';
 import { RenderError, renderExport, type SceneBody, type SceneMark, type SceneNodePart } from '@/render-port/render-port';
 import { canvasEdges, canvasMarks, canvasMembers } from '@/state/canvas-members';
 import { textRect } from '@/state/edge-lines';
+import { extensionOf, isHtmlName } from '@/surface/panels/file-kind';
 import { readChatTranscript } from './export-kinds';
+import { omitsMember } from './member-failure';
 import { escapeXml, nestedSvg, prefixSvgIds, SCENE_TITLE_HEIGHT, sceneOf, textLines, type Scene } from './scene';
+import { failureOf } from './sources';
 
 /*
  * A canvas view, or some nodes of one, drawn whole in world units: every node where it stands, back to front, with the
@@ -26,6 +30,18 @@ import { escapeXml, nestedSvg, prefixSvgIds, SCENE_TITLE_HEIGHT, sceneOf, textLi
 
 /* What stands between a node's frame and a picture inside it, in world units. */
 const INSET = 8;
+
+/*
+ * Files the stage never draws, known by their name: a page, a PDF, an archive, sound, video or a model. Their bytes are
+ * not read for a frame, which could also run a large one into the read limit and fail the canvas around it.
+ */
+const UNDRAWN_EXTENSIONS = new Set(['pdf', 'zip', 'tar', 'gz', 'tgz', 'jar', 'mp3', 'wav', 'm4a', 'mp4', 'mov', 'webm', 'stl', 'usdz', 'glb']);
+
+function drawsFile(path: string): boolean {
+    const name = basenameOf(path);
+
+    return !isHtmlName(name) && !UNDRAWN_EXTENSIONS.has(extensionOf(name));
+}
 
 /* The kinds whose content is a picture of their own, drawn by their own export. */
 function isVector(node: ProjectNode): boolean {
@@ -165,7 +181,11 @@ async function bodyOf(request: KindExportRequest, node: ProjectNode): Promise<Sc
     if (node.kind === 'file') {
         const path = node.path === undefined ? null : resolveStoredPath(request.within, node.path);
 
-        return path === null ? { kind: 'frame' } : { kind: 'document', target: { kind: 'file', path } };
+        if (path === null) {
+            return { kind: 'frame' };
+        }
+
+        return drawsFile(path) ? { kind: 'document', target: { kind: 'file', path } } : { kind: 'frame', omitted: 'unavailable' };
     }
 
     if (node.kind === 'note') {
@@ -173,9 +193,20 @@ async function bodyOf(request: KindExportRequest, node: ProjectNode): Promise<Sc
     }
 
     if (node.kind === 'chat') {
-        const text = await readChatTranscript(request.link, request.projectId, node.id);
+        try {
+            const text = await readChatTranscript(request.link, request.projectId, node.id);
 
-        return { kind: 'document', target: { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md') } };
+            return { kind: 'document', target: { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md') } };
+        } catch (e) {
+            // A chat this machine keeps no thread of, such as one that ran on another machine, is its frame like any node it cannot draw.
+            const { code } = failureOf(e);
+
+            if (omitsMember(code)) {
+                return { kind: 'frame', omitted: code };
+            }
+
+            throw e;
+        }
     }
 
     return { kind: 'frame' };

@@ -521,7 +521,9 @@ export interface PickedFile {
  * and where they stand on it, with the lines between them, whatever part of it is in sight or selected. Either needs
  * `context.read` and what each node on it reads, so one file or note needs `files.read` and one chat `chats.read` and
  * `files.read`, asked before anything is drawn. A node of a kind that does not render, such as a terminal, is drawn as
- * its frame and title alone and asks nothing. It renders to `png`, laid out at its own width in world units, and to `svg`
+ * its frame and title alone and asks nothing, and so is a node it cannot draw, such as a PDF, a file outside the
+ * project or gone, or a note with a picture on the web, with a line that says why, so the rest is drawn; a missing
+ * permission, a limit or a timeout still fails the whole call. It renders to `png`, laid out at its own width in world units, and to `svg`
  * only while every node is a drawing, a diagram or a group, each in an `<svg>` of its own with its own `viewBox`; any
  * other node answers `unavailable`. A canvas `view` also draws the free texts and lines drawn on it, which `nodes`
  * leaves out, since it names nodes alone.
