@@ -45,7 +45,6 @@ function depsOf(overrides: Partial<SnapshotDeps> = {}): Partial<SnapshotDeps> & 
         styleSheets: () => [],
         fonts: () => [],
         pageBackground: () => '',
-        origin: 'app://ruimte',
         baseUrl: 'app://ruimte/index.html',
         ...overrides
     };
@@ -195,22 +194,13 @@ describe('a snapshot', () => {
         expect(doc.documentElement.getAttribute('lang')).toBe('nl');
         expect(doc.title).toBe('Plan <draft>');
         const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content');
-        expect(csp).toBe(cspFor('pdf', 'app://ruimte'));
+        expect(csp).toBe(cspFor());
         expect(csp).toContain("default-src 'none'");
         expect(csp).not.toContain('script-src');
     });
 
-    test('lets a print load from its own origin, and a saved file from nothing but itself', () => {
-        expect(cspFor('pdf', 'app://ruimte')).toBe(
-            "default-src 'none'; img-src data: app://ruimte; font-src data: app://ruimte; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
-        );
-        expect(cspFor('png', 'http://localhost:4212')).toContain('font-src data: http://localhost:4212;');
-        expect(cspFor('html', 'app://ruimte')).toBe(
-            "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
-        );
-        // An opaque origin, or one that would break out of the policy, adds nothing.
-        expect(cspFor('pdf', 'null')).toContain('img-src data:;');
-        expect(cspFor('pdf', "app://x; script-src 'unsafe-inline'")).toContain('img-src data:;');
+    test('lets the document load nothing but what it carries, whatever it is for', () => {
+        expect(cspFor()).toBe("default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'");
     });
 
     test('puts the client styles first, then the print rules and the page, then the extension css', async () => {

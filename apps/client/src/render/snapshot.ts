@@ -44,7 +44,6 @@ export interface SnapshotDeps {
     fonts: () => Iterable<SnapshotFontFace> | null;
     // The color of the theme's ground, for the margins of a page.
     pageBackground: (container: HTMLElement) => string;
-    origin: string;
     baseUrl: string;
 }
 
@@ -125,7 +124,7 @@ export async function snapshot(container: HTMLElement, options: SnapshotOptions,
         lang: options.lang ?? (doc.documentElement.lang || 'en'),
         theme: options.theme,
         title: options.title ?? '',
-        csp: cspFor(options.format, used.origin),
+        csp: cspFor(),
         styles: [appCss, `${printCss}\n${pageCss}`, options.css ?? ''],
         body: copy.outerHTML
     });
@@ -138,14 +137,11 @@ export async function snapshot(container: HTMLElement, options: SnapshotOptions,
 }
 
 /*
- * The CSP that travels with the document. A print or a capture may load what the client's own origin serves, in case a
- * font could not be embedded; a saved file opens anywhere, so it holds only what it carries.
+ * The CSP that travels with the document: it holds only what it carries, for a print, a capture and a saved file alike.
+ * The render window loads nothing but data URLs either, so a source anywhere else could never load there.
  */
-export function cspFor(format: SnapshotFormat, origin: string): string {
-    const own = format !== 'html' && /^[a-z][a-z0-9+.-]*:\/\/[^\s;']+$/i.test(origin) ? ` ${origin}` : '';
-    return ["default-src 'none'", `img-src data:${own}`, `font-src data:${own}`, "style-src 'unsafe-inline'", "base-uri 'none'", "form-action 'none'"].join(
-        '; '
-    );
+export function cspFor(): string {
+    return ["default-src 'none'", 'img-src data:', 'font-src data:', "style-src 'unsafe-inline'", "base-uri 'none'", "form-action 'none'"].join('; ');
 }
 
 function defaultDeps(doc: Document): SnapshotDeps {
@@ -162,7 +158,6 @@ function defaultDeps(doc: Document): SnapshotDeps {
         styleSheets: () => [...doc.styleSheets, ...(doc.adoptedStyleSheets ?? [])],
         fonts: () => (doc.fonts === undefined ? null : (doc.fonts as unknown as Iterable<FontFace>)),
         pageBackground: (container) => view?.getComputedStyle(container).getPropertyValue('--surface').trim() ?? '',
-        origin: view?.location.origin ?? '',
         baseUrl: doc.baseURI
     };
 }
@@ -451,8 +446,9 @@ function loadedFaces(fonts: Iterable<SnapshotFontFace> | null): LoadedFaces {
 
 /*
  * One `@font-face` of the client's: a loaded face comes along with its first source as a data URL, and a face nothing
- * used is left out. A face that cannot be fetched keeps its absolute URL for a print or a capture, which the CSP lets
- * load from the client's own origin, and is left out of a saved file. Without a font list nothing is known to be loaded.
+ * used is left out. A face that cannot be fetched keeps its absolute URL for a print or a capture: the render window
+ * loads only data URLs, so the face fails there and the render answers `failed` instead of printing in a fallback font.
+ * A saved file leaves it out. Without a font list nothing is known to be loaded.
  */
 async function fontFaceText(ruleText: string, deps: SnapshotDeps, format: SnapshotFormat, loaded: LoadedFaces, budget: { bytes: number }): Promise<string> {
     const descriptors = fontDescriptors(ruleText);
