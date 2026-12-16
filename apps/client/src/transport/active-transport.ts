@@ -1,6 +1,6 @@
-import type { BytesReadPayload, ReadEventMap, EventType, LiveFrameEvent, ReadRequestMap, RequestType } from '@ruimte/contracts';
+import type { BytesReadPayload, FsReadBytesPayload, ReadEventMap, EventType, LiveFrameEvent, ReadRequestMap, RequestType } from '@ruimte/contracts';
 import i18next from 'i18next';
-import { readPiece, type BytesPiece } from '../transport-api/piece';
+import { readFilePiece, readPiece, type BytesPiece } from '../transport-api/piece';
 import { TransportError, type ConnectionState, type LiveFrameHandler, type Transport, type TransportStatus } from '../transport-api/transport';
 
 /* What the facade needs of the pool: the socket of one endpoint, and word when any of them changes. */
@@ -102,6 +102,13 @@ export class ActiveTransport implements Transport {
             return notConnected();
         }
         return readPiece(this.bound, payload);
+    }
+
+    readFileBytes(payload: FsReadBytesPayload): Promise<BytesPiece> {
+        if (!this.bound) {
+            return notConnected();
+        }
+        return readFilePiece(this.bound, payload);
     }
 
     on<E extends EventType>(event: E, handler: (payload: ReadEventMap[E]) => void): () => void {

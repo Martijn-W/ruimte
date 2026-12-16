@@ -539,6 +539,17 @@ export interface FileEntry {
 export const files: {
     readText(path: string): Promise<Result<string>>;
     write(path: string, text: string): Promise<Result<void>>;
+    /**
+     * Every byte of a file, up to 32 MiB (`limit` past it), read the same way on a machine elsewhere. Needs `files.read`. A
+     * file that changes while it is read answers `refused`, as do `.git` and `.ruimte`. A machine from before it answers `unavailable`.
+     */
+    readBytes(path: string): Promise<Result<Uint8Array>>;
+    /**
+     * Makes a new file of `bytes`, up to 32 MiB (`limit` past it), with the folders it needs. Needs `files.write`. A file
+     * that is there answers `refused`, unless `replace` swaps it whole; one that changed while the bytes were on their way
+     * still answers `refused` and stays as it was. Only a whole file takes the name. A machine from before it answers `unavailable`.
+     */
+    writeBytes(path: string, bytes: Uint8Array, options?: { replace?: boolean }): Promise<Result<void>>;
     list(folder: string): Promise<Result<FileEntry[]>>;
     /** Calls back when the file or anything under the folder changes. Answers how to stop. */
     watch(path: string, listener: () => void): Result<() => void>;

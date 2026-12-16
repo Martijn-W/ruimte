@@ -491,7 +491,7 @@ describe('bytes within a project', () => {
             ...(options.replace === undefined ? {} : { replace: options.replace })
         });
 
-        if (!started.ok) {
+        if (!('ok' in started) || !started.ok) {
             return started;
         }
 
@@ -659,7 +659,7 @@ describe('bytes within a project', () => {
         };
 
         await askOnce(own, { id: 'leaving' }, 'fs.writePiece', { uploadId: started.result.uploadId, offset: 0, data: 'AQ==' });
-        area.closed?.('leaving');
+        await area.closed?.('leaving', { reachability: 'loopback', sessionId: null });
 
         expect(await askOnce(own, { id: 'leaving' }, 'fs.writeCommit', { uploadId: started.result.uploadId })).toMatchObject({
             ok: false,

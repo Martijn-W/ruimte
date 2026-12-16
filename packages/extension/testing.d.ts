@@ -117,6 +117,10 @@ export interface TestHostAnswers {
     'files.readText'?(path: string): Answer<string>;
     'files.write'?(path: string, text: string): Answer<void>;
     'files.list'?(folder: string): Answer<FileEntry[]>;
+    /** The bytes of the file; more than 32 MiB answers `limit`. */
+    'files.readBytes'?(path: string): Answer<Uint8Array>;
+    /** A copy of the bytes as they were handed over. More than 32 MiB answers `limit` before it is asked. */
+    'files.writeBytes'?(path: string, bytes: Uint8Array, options: { replace: boolean }): Answer<void>;
     'git.status'?(options: { repository?: string }): Answer<GitStatus>;
     'git.diff'?(options: { path: string; repository?: string; staged?: boolean }): Answer<GitFileDiff>;
     'git.log'?(options: { repository?: string; limit?: number }): Answer<GitCommit[]>;

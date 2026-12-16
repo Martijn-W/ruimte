@@ -1,11 +1,8 @@
-import { FS_READ_MAX_TEXT_BYTES, FS_WRITE_MAX_BYTES, FS_WRITE_PIECE_BYTES, type FsWriteResult } from '@ruimte/contracts';
+import { FS_READ_MAX_TEXT_BYTES, FS_WRITE_MAX_BYTES, type FsWriteResult } from '@ruimte/contracts';
 import i18next from 'i18next';
-import { base64Of } from '@/base64';
-import { TransportError, type Transport, fireAndForget } from '@/transport-api/transport';
+import { TransportError, type Transport } from '@/transport-api/transport';
 import { machineAnswers } from '@/transport/features';
-
-// As many as `bytes.read` has on their way: enough to fill a slow line, and never a queue a terminal waits behind.
-const PIECES_IN_FLIGHT = 2;
+import { uploadPieces } from '@/transport/upload-pieces';
 
 type WritingTransport = Pick<Transport, 'request' | 'connection'>;
 
@@ -26,24 +23,8 @@ export async function writeMachineText(transport: WritingTransport, path: string
     }
 
     const { uploadId } = await transport.request('fs.writeStart', { path, size: encoded.byteLength, expectedMtime });
-    let next = 0;
 
-    const sendPieces = async (): Promise<void> => {
-        while (next < encoded.byteLength) {
-            const offset = next;
-
-            next += FS_WRITE_PIECE_BYTES;
-            await transport.request('fs.writePiece', { uploadId, offset, data: base64Of(encoded.subarray(offset, offset + FS_WRITE_PIECE_BYTES)) });
-        }
-    };
-
-    try {
-        await Promise.all(Array.from({ length: PIECES_IN_FLIGHT }, sendPieces));
-    } catch (error) {
-        void fireAndForget('fs.writeAbort', transport.request('fs.writeAbort', { uploadId }));
-
-        throw error;
-    }
+    await uploadPieces(transport, uploadId, encoded);
 
     return transport.request('fs.writeCommit', { uploadId });
 }

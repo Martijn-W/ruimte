@@ -84,6 +84,30 @@ describe('LinkTransport', () => {
         expect(await read).toEqual({ ...piece, bytes: new Uint8Array([7, 8, 9]), binary: true });
     });
 
+    test('readFileBytes asks fs.readBytes for a binary reply and resolves with the bytes it carries', async () => {
+        const { transport, links } = setup();
+        await tick();
+        open(links[0]!);
+        const read = transport.readFileBytes({ path: '/work/a/report.pdf', within: '/work/a', offset: 0, length: 3, version: '1-3' });
+        const frame = JSON.parse(links[0]!.sent[0]!) as { id: string; type: string; payload: object };
+        expect(frame).toMatchObject({
+            type: 'fs.readBytes',
+            payload: { path: '/work/a/report.pdf', within: '/work/a', version: '1-3', binary: true, acceptEncoding: 'deflate-raw' }
+        });
+        links[0]!.events.message(encodeBytesReply(frame.id, piece, new Uint8Array([7, 8, 9])));
+        expect(await read).toEqual({ ...piece, bytes: new Uint8Array([7, 8, 9]), binary: true });
+    });
+
+    test('readFileBytes rejects a JSON answer, as readBytes does', async () => {
+        const { transport, links } = setup();
+        await tick();
+        open(links[0]!);
+        const read = transport.readFileBytes({ path: '/work/a/report.pdf', within: '/work/a', offset: 0, length: 3 });
+        const frame = JSON.parse(links[0]!.sent[0]!) as { id: string };
+        links[0]!.events.message(JSON.stringify({ id: frame.id, ok: true, result: { ...piece, data: 'BwgJ' } }));
+        await expect(read).rejects.toMatchObject({ code: 'bad-reply' });
+    });
+
     test('readBytes omits acceptEncoding when DecompressionStream is unavailable', async () => {
         const original = globalThis.DecompressionStream;
         // @ts-expect-error simulating an environment without DecompressionStream

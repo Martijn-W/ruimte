@@ -3,6 +3,7 @@ import { useChats, useProvidersStore } from '@adecore/agents-react/state';
 import { ErrorBoundary } from '@adecore/ui';
 import * as format from '@adecore/ui/format';
 import {
+    BYTES_CHUNK_MAX,
     EXTENSION_FILE_MAX_BYTES,
     extensionActionCall,
     extensionAgentStatus,
@@ -12,6 +13,7 @@ import {
     extensionProjectPath,
     extensionWord,
     wordsOver,
+    writeBytesProblem,
     type ExtensionWords,
     isArgumentErrorCode,
     lazyComponentProblem,
@@ -87,8 +89,10 @@ import { useUi } from '@/state/ui';
 import { IS_STATION } from '@/station';
 import { openFileLink } from '@/surface/panels/file-links';
 import { machineTransport, TransportError, type Transport } from '@/transport';
+import { readFilePiece } from '@/transport-api/piece';
 import { fireAndForget, orNull } from '@/transport-api/transport';
 import { machineAnswers } from '@/transport/features';
+import { uploadPieces } from '@/transport/upload-pieces';
 import { useFocusedMachine } from '@/workspace/connections';
 import type * as PublicClient from '../../../../../packages/extension/client';
 
@@ -423,6 +427,55 @@ function assertBoundedFiles(link: Transport): void {
     if (!machineAnswers(link.connection, 'extension.call')) {
         throw new Refused('unavailable', 'This machine cannot keep a file request inside the project folder');
     }
+}
+
+/*
+ * A request that came after `within` was there names itself in `features`, so a machine from before it says no here rather
+ * than answer `unknown-request`, which an extension would read as nothing more than `unavailable` anyway.
+ */
+function assertAnswers(link: Transport, request: 'fs.readBytes' | 'fs.writeBytesStart'): void {
+    if (!machineAnswers(link.connection, request)) {
+        throw new Refused('unavailable', 'This machine cannot read or write bytes of a project file');
+    }
+}
+
+/* A file past what one read or upload holds is `limit` to an extension, whichever end found it. */
+function overLimit(e: unknown): unknown {
+    return e instanceof TransportError && e.code === 'too-large' ? new Refused('limit', e.message) : e;
+}
+
+/*
+ * Every byte of a file inside the project, in pieces that each name the version of the first, so the machine refuses a
+ * piece of a file that changed in between rather than hand back a mix of two. `between` runs after every piece.
+ */
+async function readWholeFile(link: Transport, read: { path: string; within: string }, between: () => void): Promise<Uint8Array> {
+    let whole: Uint8Array | null = null;
+    let version: string | undefined;
+    let offset = 0;
+
+    do {
+        const piece = await readFilePiece(link, { ...read, offset, length: BYTES_CHUNK_MAX, ...(version === undefined ? {} : { version }) });
+
+        between();
+
+        if (whole === null) {
+            if (piece.size > EXTENSION_FILE_MAX_BYTES) {
+                throw new Refused('limit', `${read.path} is larger than ${EXTENSION_FILE_MAX_BYTES} bytes`);
+            }
+
+            whole = new Uint8Array(piece.size);
+            version = piece.version;
+        }
+
+        if (piece.offset !== offset || (piece.bytes.byteLength === 0 && offset < whole.byteLength) || offset + piece.bytes.byteLength > whole.byteLength) {
+            throw new Refused('failed', `The machine answered a piece of ${read.path} that does not fit`);
+        }
+
+        whole.set(piece.bytes, offset);
+        offset += piece.bytes.byteLength;
+    } while (offset < whole.byteLength);
+
+    return whole;
 }
 
 /* The canvas a new node goes on. A view that is no canvas reads a blank store without a view, which saves nothing. */
@@ -1527,6 +1580,72 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                         await scope.link.request('fs.write', { path: full, text, expectedMtime: existing.mtime, within });
                     }
                 }),
+            readBytes: (path: string) =>
+                settle('files.readBytes', async () => {
+                    const scope = callScope();
+                    const read = readInProject(path);
+
+                    assertAnswers(scope.link, 'fs.readBytes');
+
+                    try {
+                        // Every piece goes to the machine the call began on, and a window that moved meanwhile ends it.
+                        return await readWholeFile(scope.link, read, () => {
+                            assertScope(scope);
+                            assertLive();
+                        });
+                    } catch (e) {
+                        throw overLimit(e);
+                    }
+                }),
+            writeBytes: (path: string, bytes: Uint8Array, options?: { replace?: boolean }) => {
+                const problem = writeBytesProblem(bytes, options);
+
+                if (problem !== null) {
+                    throw new TypeError(problem);
+                }
+
+                // Taken now, so what the extension changes in its array while the pieces go is not what lands.
+                const held = bytes.slice();
+
+                return settle('files.writeBytes', async () => {
+                    const scope = callScope();
+                    const full = inProject(path);
+                    const within = projectFolder();
+
+                    if (held.byteLength > EXTENSION_FILE_MAX_BYTES) {
+                        throw new Refused('limit', `${path} would be larger than ${EXTENSION_FILE_MAX_BYTES} bytes`);
+                    }
+
+                    assertAnswers(scope.link, 'fs.writeBytesStart');
+
+                    const between = (): void => {
+                        assertScope(scope);
+                        assertLive();
+                    };
+
+                    try {
+                        const { uploadId } = await scope.link.request('fs.writeBytesStart', {
+                            path: full,
+                            within,
+                            size: held.byteLength,
+                            ...(options?.replace === true ? { replace: true } : {})
+                        });
+
+                        await uploadPieces(scope.link, uploadId, held, between);
+
+                        try {
+                            between();
+                        } catch (e) {
+                            void fireAndForget('fs.writeAbort', scope.link.request('fs.writeAbort', { uploadId }));
+                            throw e;
+                        }
+
+                        await scope.link.request('fs.writeCommit', { uploadId });
+                    } catch (e) {
+                        throw overLimit(e);
+                    }
+                });
+            },
             list: (folder: string) =>
                 settle('files.list', async () => {
                     const { link } = callScope();

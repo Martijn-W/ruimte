@@ -178,6 +178,8 @@ const ANSWERS = Object.keys({
     'files.readText': true,
     'files.write': true,
     'files.list': true,
+    'files.readBytes': true,
+    'files.writeBytes': true,
     'git.status': true,
     'git.diff': true,
     'git.log': true,

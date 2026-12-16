@@ -4,7 +4,7 @@
  * Each world seeds `SEED` and gives the API of `poc.contract` with the permissions a scenario asks for.
  */
 import { describe, expect, test } from 'bun:test';
-import { EXTENSION_CLIENT_PERMISSIONS } from '@ruimte/contracts/extension-client';
+import { EXTENSION_CLIENT_PERMISSIONS, EXTENSION_FILE_MAX_BYTES } from '@ruimte/contracts/extension-client';
 import { NODE_ACCENT_COLORS } from '@ruimte/contracts/node-accents';
 import { act } from 'react';
 import type * as Client from '../../../../packages/extension/client';
@@ -131,6 +131,8 @@ const CALLS: Readonly<Record<string, (api: typeof Client) => unknown>> = {
     'files.write': (api) => api.files.write('notes.md', 'Hi'),
     'files.list': (api) => api.files.list('.'),
     'files.watch': (api) => api.files.watch('notes.md', () => undefined),
+    'files.readBytes': (api) => api.files.readBytes('report.pdf'),
+    'files.writeBytes': (api) => api.files.writeBytes('report.pdf', Uint8Array.from([1])),
     'git.status': (api) => api.git.status(),
     'git.diff': (api) => api.git.diff({ path: 'notes.md' }),
     'git.log': (api) => api.git.log(),
@@ -993,6 +995,19 @@ export function clientContract(open: OpenClientWorld): void {
             });
             expect(await world.api.host.pickFile()).toStrictEqual({ ok: true, value: null });
             expect(world.saved()).toEqual([]);
+        });
+
+        test('holds bytes to the project folder and to what one read or write carries, and throws on what is no bytes', async () => {
+            const world = await open({ 'files.read': 'Reads', 'files.write': 'Writes' });
+
+            expect(await world.api.files.readBytes('../elsewhere.pdf')).toMatchObject({ ok: false, error: { code: 'outside-project' } });
+            expect(await world.api.files.writeBytes('../elsewhere.pdf', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'outside-project' } });
+            expect(await world.api.files.writeBytes('huge.bin', new Uint8Array(EXTENSION_FILE_MAX_BYTES + 1))).toMatchObject({
+                ok: false,
+                error: { code: 'limit' }
+            });
+            expect(() => world.api.files.writeBytes('text.bin', 'text' as never)).toThrow(TypeError);
+            expect(() => world.api.files.writeBytes('text.bin', Uint8Array.from([1]), { replace: 'yes' } as never)).toThrow(TypeError);
         });
 
         test('says nothing when it opens the view in front, and shows no failure for an action a person stopped', async () => {

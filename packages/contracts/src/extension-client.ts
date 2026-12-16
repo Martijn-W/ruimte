@@ -40,6 +40,8 @@ export const EXTENSION_CLIENT_PERMISSIONS: Readonly<Record<string, string>> = {
     'files.write': 'files.write',
     'files.list': 'files.read',
     'files.watch': 'files.read',
+    'files.readBytes': 'files.read',
+    'files.writeBytes': 'files.write',
     'git.status': 'git.read',
     'git.diff': 'git.read',
     'git.log': 'git.read',
@@ -115,6 +117,25 @@ export function extensionCallPermission(call: string): string | null {
     return Object.hasOwn(EXTENSION_CLIENT_PERMISSIONS, call) ? (EXTENSION_CLIENT_PERMISSIONS[call] ?? null) : null;
 }
 
+/* Why `files.writeBytes` was handed something other than bytes and its options, or null. A `Uint8Array` of another realm counts. */
+export function writeBytesProblem(bytes: unknown, options: unknown): string | null {
+    if (Object.prototype.toString.call(bytes) !== '[object Uint8Array]') {
+        return 'files.writeBytes: bytes must be a Uint8Array';
+    }
+
+    if (options === undefined) {
+        return null;
+    }
+
+    if (typeof options !== 'object' || options === null) {
+        return 'files.writeBytes: options must be an object';
+    }
+
+    const { replace } = options as { replace?: unknown };
+
+    return replace === undefined || typeof replace === 'boolean' ? null : 'files.writeBytes: replace must be a boolean';
+}
+
 /* What an extension reads when its manifest does not ask for a permission, on the client and on the machine alike. */
 export function missingPermissionMessage(extension: string, permission: string): string {
     return `${extension} did not ask for the permission ${permission} in its manifest`;
@@ -186,7 +207,7 @@ export function extensionProjectPath(folder: string, path: string): string | nul
     return joined;
 }
 
-/* The most `host.saveFile` writes and `host.pickFile` reads, the bound of one read or write of a machine's file. */
+/* The most `host.saveFile` and `files.writeBytes` write and `host.pickFile` and `files.readBytes` read, the bound of one read or write of a machine's file. */
 export const EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;
 
 const FILE_NAME_MAX_LENGTH = 255;

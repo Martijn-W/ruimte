@@ -10,7 +10,8 @@ import {
     lazyComponentProblem,
     pickFileProblem,
     saveFileProblem,
-    shortcutProblem
+    shortcutProblem,
+    writeBytesProblem
 } from '@ruimte/contracts/extension-client';
 import { contextSelection } from '@ruimte/contracts/extension-context';
 import { NODE_ACCENT_COLORS } from '@ruimte/contracts/node-accents';
@@ -758,6 +759,55 @@ export function clientApi(host: TestHost) {
                     host.inProject(path);
                     await host.scripted<void>('files.write', [path, text]);
                 }),
+            // Bytes cross as they are, never as JSON, and each side gets a copy of its own as it would from the machine.
+            readBytes: (path: string) =>
+                host.settle('files.readBytes', [path], async () => {
+                    host.inProject(path);
+
+                    const answer = host.answers['files.readBytes'];
+
+                    if (answer === undefined) {
+                        throw new Refused('unavailable', 'Nothing answers files.readBytes in this test. Give it under answers');
+                    }
+
+                    const bytes: unknown = await answer(path);
+
+                    if (Object.prototype.toString.call(bytes) !== '[object Uint8Array]') {
+                        throw new Refused('failed', 'files.readBytes under answers has to give a Uint8Array');
+                    }
+
+                    if ((bytes as Uint8Array).byteLength > EXTENSION_FILE_MAX_BYTES) {
+                        throw new Refused('limit', `${path} is larger than ${EXTENSION_FILE_MAX_BYTES} bytes`);
+                    }
+
+                    return new Uint8Array(bytes as Uint8Array);
+                }),
+            writeBytes: (path: string, bytes: Uint8Array, options?: { replace?: boolean }) => {
+                const problem = writeBytesProblem(bytes, options);
+
+                if (problem !== null) {
+                    throw new TypeError(problem);
+                }
+
+                const held = bytes.slice();
+                const replace = options?.replace === true;
+
+                return host.settle('files.writeBytes', [path, held, { replace }], async () => {
+                    host.inProject(path);
+
+                    if (held.byteLength > EXTENSION_FILE_MAX_BYTES) {
+                        throw new Refused('limit', `${path} would be larger than ${EXTENSION_FILE_MAX_BYTES} bytes`);
+                    }
+
+                    const answer = host.answers['files.writeBytes'];
+
+                    if (answer === undefined) {
+                        throw new Refused('unavailable', 'Nothing answers files.writeBytes in this test. Give it under answers');
+                    }
+
+                    await answer(path, held.slice(), { replace });
+                });
+            },
             list: (folder: string) => inFolder<PublicClient.FileEntry[]>('files.list', folder, [folder]),
             // Called back by `changeFile` of the test host, for this path or anything under it.
             watch: (path: string, listener: () => void) =>

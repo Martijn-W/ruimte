@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { ExtensionManifest, ProjectSummary } from '@ruimte/contracts';
+import { BYTES_CHUNK_MAX, EXTENSION_FILE_MAX_BYTES, type ExtensionManifest, type ProjectSummary } from '@ruimte/contracts';
 import { act, createElement, type ComponentType } from 'react';
+import { base64Of } from '@/base64';
 import { folderWatches } from '@/controllers/fs-watch';
 import type { OpenedFile } from '@/desktop/bridge';
 import { clientApiFor, type LoadedExtension } from '@/extensions/host/client-api';
@@ -1018,5 +1019,216 @@ describe('saving and picking a file on this computer', () => {
         });
 
         expect(await api.host.pickFile()).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+    });
+});
+
+describe('bytes of a project file', () => {
+    // No UTF-8, and past one piece, so a read in pieces and a write in pieces both show.
+    const FILE = Uint8Array.from({ length: BYTES_CHUNK_MAX + 5 }, (_, i) => (i * 7 + 0x80) % 256);
+
+    /* A machine that serves `bytes` in the pieces asked for, as `version` until `changeAfter` pieces went out. */
+    function servesFile(machine: FakeMachine, bytes: Uint8Array, changeAfter = Infinity): void {
+        let served = 0;
+
+        machine.answer('fs.readBytes', ({ offset, length, version }) => {
+            const current = served < changeAfter ? 'v1' : 'v2';
+
+            served += 1;
+
+            if (version !== undefined && version !== current) {
+                throw new TransportError('conflict', 'The file changed while it was read');
+            }
+
+            return { mime: 'application/pdf', size: bytes.byteLength, version: current, offset, data: base64Of(bytes.subarray(offset, offset + length)) };
+        });
+    }
+
+    /* A machine that takes uploads and keeps the bytes each commit would have written. */
+    function takesUploads(machine: FakeMachine): Uint8Array[] {
+        const written: Uint8Array[] = [];
+        const pending = new Map<string, Uint8Array>();
+        let uploads = 0;
+
+        machine.answer('fs.writeBytesStart', ({ size }) => {
+            const uploadId = `upload-${++uploads}`;
+
+            pending.set(uploadId, new Uint8Array(size));
+
+            return { uploadId };
+        });
+        machine.answer('fs.writePiece', ({ uploadId, offset, data }) => {
+            pending.get(uploadId)!.set(
+                Uint8Array.from(atob(data), (char) => char.charCodeAt(0)),
+                offset
+            );
+
+            return {};
+        });
+        machine.answer('fs.writeCommit', ({ uploadId }) => {
+            const bytes = pending.get(uploadId)!;
+
+            written.push(bytes);
+
+            return { size: bytes.byteLength, mtime: 1 };
+        });
+
+        return written;
+    }
+
+    test('reads a file in pieces held to the version of the first, inside the project folder', async () => {
+        const machine = new FakeMachine();
+        const { api } = loaded({ 'files.read': 'Reads exports' });
+
+        servesFile(machine, FILE);
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+
+        const read = await api.files.readBytes('export/report.pdf');
+
+        expect(read.ok).toBe(true);
+        expect(read.ok ? read.value : null).toEqual(FILE);
+        expect(machine.requests('fs.readBytes').map(({ path, within, offset, version }) => ({ path, within, offset, version }))).toEqual([
+            { path: '/work/a/export/report.pdf', within: '/work/a', offset: 0, version: undefined },
+            { path: '/work/a/export/report.pdf', within: '/work/a', offset: BYTES_CHUNK_MAX, version: 'v1' }
+        ]);
+    });
+
+    test('answers refused for a file that changed between two pieces, and limit for one past what a read holds', async () => {
+        const machine = new FakeMachine();
+        const { api } = loaded({ 'files.read': 'Reads exports' });
+
+        servesFile(machine, FILE, 1);
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+
+        expect(await api.files.readBytes('moving.pdf')).toMatchObject({ ok: false, error: { code: 'refused' } });
+
+        machine.answer('fs.readBytes', () => {
+            throw new TransportError('too-large', 'Too large');
+        });
+
+        expect(await api.files.readBytes('huge.pdf')).toMatchObject({ ok: false, error: { code: 'limit' } });
+    });
+
+    test('writes bytes in pieces as a new file, and replaces only when asked', async () => {
+        const machine = new FakeMachine();
+        const { api } = loaded({ 'files.write': 'Writes exports' });
+        const written = takesUploads(machine);
+        const bytes = FILE.slice();
+
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+
+        const first = api.files.writeBytes('export/report.pdf', bytes);
+
+        // What the extension does with its array once it handed it over is not what lands.
+        bytes.fill(0);
+
+        expect(await first).toEqual({ ok: true, value: undefined });
+        expect(await api.files.writeBytes('export/report.pdf', new Uint8Array(), { replace: true })).toEqual({ ok: true, value: undefined });
+        expect(written).toEqual([FILE, new Uint8Array()]);
+        expect(machine.requests('fs.writeBytesStart')).toEqual([
+            { path: '/work/a/export/report.pdf', within: '/work/a', size: FILE.byteLength },
+            { path: '/work/a/export/report.pdf', within: '/work/a', size: 0, replace: true }
+        ]);
+    });
+
+    test('answers limit past 32 MiB before it asks the machine, refused for a file that is there, and throws on what is no bytes', async () => {
+        const machine = new FakeMachine();
+        const { api } = loaded({ 'files.write': 'Writes exports' });
+
+        machine.answer('fs.writeBytesStart', () => {
+            throw new TransportError('exists', 'Already there');
+        });
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+
+        expect(await api.files.writeBytes('big.bin', new Uint8Array(EXTENSION_FILE_MAX_BYTES + 1))).toMatchObject({ ok: false, error: { code: 'limit' } });
+        expect(machine.requests('fs.writeBytesStart')).toEqual([]);
+        expect(await api.files.writeBytes('taken.bin', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'refused' } });
+        expect(() => api.files.writeBytes('text.bin', 'text' as never)).toThrow(TypeError);
+        expect(await api.files.writeBytes('../out.bin', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'outside-project' } });
+    });
+
+    test('asks a machine from before the byte requests nothing, and answers unavailable', async () => {
+        const machine = new FakeMachine();
+        const { api } = loaded({ 'files.read': 'Reads', 'files.write': 'Writes' });
+
+        disconnect = connectFakeMachine(machine);
+        machine.answersOnly(['extension.call', 'fs.read', 'fs.list', 'fs.write', 'fs.create', 'fs.writePiece', 'fs.writeCommit', 'fs.writeAbort']);
+        useProject.setState({ current: PROJECT });
+
+        expect(await api.files.readBytes('a.pdf')).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+        expect(await api.files.writeBytes('a.pdf', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+        expect(machine.sent.filter((request) => request.type.startsWith('fs.'))).toEqual([]);
+    });
+
+    test('needs files.read to read bytes and files.write to write them', async () => {
+        const machine = new FakeMachine();
+        const { api } = loaded({});
+
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+
+        expect(await api.files.readBytes('a.pdf')).toMatchObject({ ok: false, error: { code: 'permission-denied' } });
+        expect(await api.files.writeBytes('a.pdf', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'permission-denied' } });
+        expect(machine.sent).toEqual([]);
+    });
+
+    test('ends an upload on the machine it began on once the window moves, and commits nothing', async () => {
+        const first = new FakeMachine();
+        const second = new FakeMachine();
+        const { api } = loaded({ 'files.write': 'Writes exports' });
+        let letStart = (): void => undefined;
+
+        first.answer('fs.writeBytesStart', () => new Promise((resolve) => (letStart = () => resolve({ uploadId: 'upload-1' }))));
+        disconnect = twoMachines(first, second);
+        useProject.setState({ current: PROJECT });
+
+        const written = api.files.writeBytes('export/report.pdf', FILE);
+
+        await until(() => first.requests('fs.writeBytesStart').length === 1);
+        useEndpoints.getState().setActive(SECOND.id);
+        letStart();
+
+        expect(await written).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+        await until(() => first.requests('fs.writeAbort').length === 1);
+        expect(first.requests('fs.writeAbort')).toEqual([{ uploadId: 'upload-1' }]);
+        expect(first.requests('fs.writeCommit')).toEqual([]);
+        expect(second.sent.filter((request) => request.type.startsWith('fs.'))).toEqual([]);
+    });
+
+    test('reads nothing more once the extension goes during a read', async () => {
+        const machine = new FakeMachine();
+        const manifest: ExtensionManifest = { id: 'acme.probe', name: 'Probe', version: '0.1.0', api: 1, permissions: { 'files.read': 'Reads exports' } };
+        const extension: LoadedExtension = { manifest, base: '/', disposers: [], settings: null };
+        const api = clientApiFor(extension, registerExtension(extension));
+        let answer = (): void => undefined;
+
+        machine.answer(
+            'fs.readBytes',
+            ({ offset, length }) =>
+                new Promise((resolve) => {
+                    answer = () =>
+                        resolve({
+                            mime: 'application/pdf',
+                            size: FILE.byteLength,
+                            version: 'v1',
+                            offset,
+                            data: base64Of(FILE.subarray(offset, offset + length))
+                        });
+                })
+        );
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+
+        const read = api.files.readBytes('report.pdf');
+
+        await until(() => machine.requests('fs.readBytes').length === 1);
+        forgetExtension('acme.probe');
+        answer();
+
+        expect(await read).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+        expect(machine.requests('fs.readBytes')).toHaveLength(1);
     });
 });
