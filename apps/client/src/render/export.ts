@@ -19,6 +19,7 @@ export async function exportDocument(request: ExportRequest): Promise<Uint8Array
             link: request.link,
             theme: request.theme,
             width: image?.width ?? layout.contentWidthPx,
+            ...(image?.frame === undefined ? {} : { frame: image.frame }),
             ...(request.deadlineMs === undefined ? {} : { deadlineMs: request.deadlineMs }),
             ...(request.clock === undefined ? {} : { clock: request.clock })
         },

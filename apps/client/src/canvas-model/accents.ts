@@ -71,6 +71,16 @@ const PAPER_CLASSES: Record<NotePaper, string> = {
     neutral: 'bg-paper-neutral'
 };
 
+/*
+ * What a note is painted with, in the theme it stands in: a colored paper is its color over the raised surface, the way a
+ * colored node's header is, and the neutral one a sheet of its own. A PNG of a note wears the same.
+ */
+export function notePaperFill(paper: NotePaper | null): string {
+    const color = accentColor(paper ?? 'yellow');
+
+    return color === undefined ? 'var(--paper-neutral)' : `color-mix(in srgb, ${color} 20%, var(--surface-raised))`;
+}
+
 export function notePaperClass(paper: NotePaper | null): string {
     return PAPER_CLASSES[paper ?? 'yellow'];
 }

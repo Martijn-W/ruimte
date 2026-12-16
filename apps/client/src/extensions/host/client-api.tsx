@@ -77,7 +77,7 @@ import { focusView } from '@/extensions/view-focus';
 import { sanitizeForeignHtml } from '@/foreign-html';
 import { basenameOf, isUnderFolder } from '@/paths/file-path';
 import { revealNode } from '@/project/views';
-import { exportKindRegistry, filePathOf, type ExportSubject } from '@/registry/export-kinds';
+import { exportKindRegistry, filePathOf, type ExportSubject, type KindExportRequest } from '@/registry/export-kinds';
 import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
 import { canvasOfNode, focusedCanvas, useCanvas, useCanvasStore, type CanvasState } from '@/state/canvas';
 import { currentEndpointId, useEndpointId } from '@/state/current-endpoint';
@@ -395,6 +395,33 @@ interface PublicRenderOptions {
     title?: string;
     width?: number;
     scale?: number;
+}
+
+/*
+ * The shell's print or capture, or null without the desktop app. A shell from before PNGs names no `renderFormats` and
+ * would answer a png `failed`, so a format it does not name is `unavailable` before anything is drawn for it.
+ */
+function shellPrint(): KindExportRequest['print'] {
+    const shell = desktop();
+    const print = shell?.renderDocument;
+
+    if (shell === null || print === undefined) {
+        return null;
+    }
+
+    return (request) => {
+        assertPrints(request.format);
+
+        return print(request);
+    };
+}
+
+function assertPrints(format: string): void {
+    const formats: readonly string[] = desktop()?.renderFormats ?? ['pdf'];
+
+    if (!formats.includes(format)) {
+        throw new RenderError('unavailable', `This desktop app cannot render to ${format.toUpperCase()}; update Ruimte to render one`);
+    }
 }
 
 /* A PNG is twice as sharp as its layout unless the call says otherwise, so it still reads dropped into a document. */
@@ -1735,7 +1762,7 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                         throw new Refused('unavailable', unavailable);
                     }
 
-                    const print = desktop()?.renderDocument ?? null;
+                    const print = shellPrint();
                     const folder = useProject.getState().current?.folder ?? null;
                     const theme = options.theme ?? useUiTheme.getState().resolved;
                     // A window that moved to another machine or project, or an extension that went, gets no document.
@@ -1783,6 +1810,8 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                         if (print === null) {
                             throw new Refused('unavailable', `Rendering to ${options.format.toUpperCase()} needs the desktop app`);
                         }
+
+                        assertPrints(options.format);
 
                         let staged: RenderTarget;
 

@@ -260,9 +260,11 @@ export interface DesktopBridge {
        client saves only what fits in memory. */
     saveFileStream?: SaveFileStreamBridge;
     /* Prints a whole static html document the page made to a PDF or a PNG, in a hidden window without
-       scripts, and answers the bytes, or why not. Without it a page has no PDF or PNG of its own content.
-       A shell from before PNGs answers a `png` request with `failed`. */
+       scripts, and answers the bytes, or why not. Without it a page has no PDF or PNG of its own content. */
     renderDocument?(request: RenderDocumentRequest): Promise<RenderDocumentResult>;
+    /* The formats `renderDocument` makes. A shell from before PNGs names none and prints only a `pdf`; it would answer
+       a `png` request with `failed`, so the page asks it nothing it does not name. */
+    renderFormats?: readonly RenderDocumentRequest['format'][];
     /* Opens a temporary image copy in the system viewer; older shells fall back to a download. */
     openImage?(suggestedName: string, bytes: Uint8Array, mime: string): Promise<void>;
     /* A native save dialog that writes nothing itself. Without it a database offers no export. */

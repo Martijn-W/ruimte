@@ -14,7 +14,7 @@ import { UnseenMark } from '@/attention/UnseenMark';
 import { ChildWaitLabel } from '@/attention/WaitLabel';
 import { WorkingMark } from '@/attention/WorkingMark';
 import { useBrowserDisplayTitle } from '@/browser/title';
-import { accentColor, accentHeaderStyle, accentShades, notePaperClass } from '@/canvas-model/accents';
+import { accentColor, accentHeaderStyle, accentShades, notePaperClass, notePaperFill } from '@/canvas-model/accents';
 import type { Point } from '@/canvas-model/math';
 import { useHeldWhileVisible, useNodeInViewport, useRenderZoom } from '@/canvas/culling';
 import { deleteSelectionAsking } from '@/canvas/delete-selection';
@@ -394,7 +394,7 @@ function NodeFrameContent({ id, z }: { id: string; z: number }) {
                     ...maximizedPlace,
                     zIndex: z,
                     ...(borderAccent ? { borderColor: accentShades(borderAccent).frameBorder } : {}),
-                    ...(noteAccent ? { backgroundColor: `color-mix(in srgb, ${noteAccent} 20%, var(--surface-raised))` } : {}),
+                    ...(noteAccent ? { backgroundColor: notePaperFill(notePaperOf(node)) } : {}),
                     ...(isGroup && accent ? { '--group-accent': accent } : {})
                 }}
                 tabIndex={0}

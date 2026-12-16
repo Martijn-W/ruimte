@@ -1,14 +1,19 @@
-import { absoluteOf, resolveStoredPath } from '@ruimte/contracts';
+import { absoluteOf, notePaperOf, resolveStoredPath } from '@ruimte/contracts';
+import { notePaperFill } from '@/canvas-model/accents';
 import { basenameOf } from '@/paths/file-path';
 import { filePathOf, type ExportKindDefinition, type KindExportRequest } from '@/registry/export-kinds';
-import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
+import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type ImageFrame, type RenderTarget } from '@/render-port/render-port';
 
 /*
  * The kinds drawn on the stage as a document: a file as it is saved and a note's markdown. Both go the way of a file an
  * extension renders, so a PDF or a PNG of a node is the same as one of its file, and both need the shell.
  */
 
-async function staged(request: KindExportRequest, target: RenderTarget, title: string | undefined): Promise<Uint8Array> {
+// A PNG keeps the padding the node draws its text in: a file's markdown (`px-4 py-3`, `MarkdownFile`), a note's (`px-3 py-2.5`, `NoteNode`).
+const FILE_PADDING = { x: 16, y: 12 };
+const NOTE_PADDING = { x: 12, y: 10 };
+
+async function staged(request: KindExportRequest, target: RenderTarget, title: string | undefined, frame: ImageFrame): Promise<Uint8Array> {
     const print = request.print;
 
     if (print === null) {
@@ -28,7 +33,7 @@ async function staged(request: KindExportRequest, target: RenderTarget, title: s
         privatePaths: request.privatePaths,
         print,
         between: request.between,
-        ...(request.format === 'png' ? { image: { width, scale: request.scale } } : {}),
+        ...(request.format === 'png' ? { image: { width, scale: request.scale, frame } } : {}),
         ...(request.css === undefined ? {} : { css: request.css }),
         ...(named === undefined ? {} : { title: named })
     });
@@ -44,7 +49,7 @@ export const fileExportKind: ExportKindDefinition = {
             throw new RenderError('not-found', 'This file node shows no file');
         }
 
-        return staged(request, { kind: 'file', path }, basenameOf(path));
+        return staged(request, { kind: 'file', path }, basenameOf(path), { padding: FILE_PADDING });
     }
 };
 
@@ -59,6 +64,9 @@ export const noteExportKind: ExportKindDefinition = {
         // Its links and pictures count from the project folder, where a note's markdown is written for.
         const path = absoluteOf(request.within, 'note.md');
 
-        return staged(request, { kind: 'markdown', text: node.body ?? '', path }, node.title || undefined);
+        return staged(request, { kind: 'markdown', text: node.body ?? '', path }, node.title || undefined, {
+            padding: NOTE_PADDING,
+            ground: notePaperFill(notePaperOf(node))
+        });
     }
 };

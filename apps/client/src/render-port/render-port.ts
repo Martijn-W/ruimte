@@ -39,6 +39,8 @@ export interface StageRequest {
     theme: RenderTheme;
     /* The width of what is drawn in CSS pixels, such as the width of a page's content. */
     width: number;
+    /* The padding and ground of a PNG of a node, inside `width`. */
+    frame?: ImageFrame;
     /* How long the stage waits for what it draws to settle; 30 seconds by default. */
     deadlineMs?: number;
     /* The page's own by default. */
@@ -52,6 +54,14 @@ export const RENDER_IMAGE_WIDTH = 800;
 export interface ImageOutput {
     width: number;
     scale: number;
+    frame?: ImageFrame;
+}
+
+/* What a PNG of a node wears around what it draws, so it looks like the node: its padding inside the width, and its ground. */
+export interface ImageFrame {
+    padding: { x: number; y: number };
+    /* A CSS color, read in the theme of the render; the theme's surface without it. */
+    ground?: string;
 }
 
 /* A whole export: drawn on the stage, taken as one document and printed by the shell, as a PDF or with `image` a PNG. */

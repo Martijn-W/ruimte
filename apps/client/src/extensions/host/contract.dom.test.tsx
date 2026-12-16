@@ -430,6 +430,7 @@ clientContract(async (permissions, seed = {}) => {
 
             return 'fails' in printer ? { ok: false, ...printer.fails } : { ok: true, bytes: printer.pdf };
         };
+        shell.renderFormats = ['pdf', 'png'];
         // The stage hangs in the workspace, out of view, and waits on a clock that turns with the event loop.
         mounts.push(mount());
         await mounts.at(-1)?.render(createElement(RenderStage));

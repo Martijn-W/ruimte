@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
+    NODE_ACCENT_COLORS,
     pngSize,
     type DiagramDocument,
     type DrawingElement,
@@ -10,6 +11,7 @@ import {
 } from '@ruimte/contracts';
 import type { RenderDocumentRequest } from '@ruimte/desktop-bridge';
 import { createElement } from 'react';
+import { base64Of } from '@/base64';
 import { inTheme } from '@/canvas-model/drawing-palette';
 import { paintDrawingSvg } from '@/drawing/export';
 import { clientApiFor } from '@/extensions/host/client-api';
@@ -55,6 +57,7 @@ const RING: DrawingElement = { kind: 'ellipse', id: 'ring', x: 300, y: 200, w: 8
 const NODES: ProjectNode[] = [
     { id: 'plan-file', kind: 'file', title: 'plan.md', x: 0, y: 0, w: 480, h: 320, path: 'plan.md' },
     { id: 'idea', kind: 'note', title: 'Idea', x: 600, y: 0, w: 360, h: 200, body: '# Idea\n\nShip it.' },
+    { id: 'chart-note', kind: 'note', title: 'Chart', x: 1000, y: 0, w: 360, h: 200, accent: 'teal', body: '![Chart](img/chart.png)' },
     { id: 'sketch-node', kind: 'drawing', title: 'Sketch', x: 0, y: 400, w: 400, h: 300, viewId: 'sketch' },
     { id: 'shell', kind: 'terminal', title: 'Shell', x: 600, y: 400, w: 400, h: 300 }
 ];
@@ -290,6 +293,18 @@ describe('the permissions of a render of a node or a view', () => {
         expect(machine.requests('fs.readBytes')).toEqual([]);
     });
 
+    test('asks files.read for a note, whose markdown may show a picture of the project, before it reads one', async () => {
+        const api = loaded({ 'context.read': 'Reads the canvas' });
+
+        installDesktop({ renderDocument: async () => ({ ok: true, bytes: new Uint8Array() }), renderFormats: ['pdf', 'png'] });
+
+        expect(await api.host.render({ node: { id: 'chart-note' } }, { format: 'png' })).toEqual({
+            ok: false,
+            error: { code: 'permission-denied', message: 'Render did not ask for the permission files.read in its manifest' }
+        });
+        expect(machine.requests('fs.readBytes')).toEqual([]);
+    });
+
     test('renders a drawing or a diagram with context.read alone', async () => {
         const api = loaded({ 'context.read': 'Reads the canvas' });
 
@@ -338,10 +353,16 @@ describe('a render of a file or a note, which the desktop app captures', () => {
                 taken.push(request);
 
                 return { ok: true, bytes: PNG };
-            }
+            },
+            renderFormats: ['pdf', 'png']
         });
 
         return taken;
+    }
+
+    /* The root the snapshot copied, with the style the stage gave it. */
+    function rootStyle(html: string | undefined): string {
+        return /<main data-render-root><div data-theme="[a-z]+" style="([^"]*)"/.exec(html ?? '')?.[1] ?? '';
     }
 
     test('lays a note out at its own width, or the one asked, and captures it at the scale asked', async () => {
@@ -357,6 +378,70 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         ]);
         expect(taken[0]?.html).toContain('Ship it.');
         expect(taken[0]?.html).toContain('data-theme="light"');
+    });
+
+    test('gives a PNG of a note its padding and its own paper, in the theme asked', async () => {
+        const taken = camera();
+        const api = loaded(READS);
+
+        expect(await outsideAct(() => api.host.render({ node: { id: 'idea' } }, { format: 'png', theme: 'dark' }))).toEqual({ ok: true, value: PNG });
+
+        const style = rootStyle(taken[0]?.html);
+
+        expect(style).toContain('width: 360px');
+        expect(style).toContain('box-sizing: border-box');
+        expect(style).toContain('padding: 10px 12px');
+        // A note without a color is yellow, painted the way the canvas paints it, from the raised surface of the dark theme.
+        expect(style).toContain(`--render-ground: color-mix(in srgb, ${NODE_ACCENT_COLORS.yellow} 20%, var(--surface-raised))`);
+        expect(style).toContain('background-color: var(--render-ground)');
+        expect(taken[0]?.html).toContain('data-theme="dark"');
+    });
+
+    test('gives a PNG of a file node the padding the node draws its markdown in, on the theme ground', async () => {
+        const taken = camera();
+        const api = loaded(READS);
+        const bytes = new TextEncoder().encode('# Plan\n\nStep one.');
+
+        machine.answer('fs.readBytes', ({ offset, length }) => ({
+            mime: 'text/markdown',
+            size: bytes.byteLength,
+            version: 'v1',
+            offset,
+            data: base64Of(bytes.subarray(offset, offset + length))
+        }));
+
+        expect(await outsideAct(() => api.host.render({ node: { id: 'plan-file' } }, { format: 'png' }))).toEqual({ ok: true, value: PNG });
+
+        const style = rootStyle(taken[0]?.html);
+
+        expect(taken[0]?.html).toContain('Step one.');
+        expect(style).toContain('width: 480px');
+        expect(style).toContain('padding: 12px 16px');
+        expect(style).not.toContain('background');
+    });
+
+    test('answers unavailable for a PNG from a desktop app from before PNGs, and still prints its PDF', async () => {
+        const taken: RenderDocumentRequest[] = [];
+        const api = loaded(READS);
+
+        installDesktop({
+            renderDocument: async (request) => {
+                taken.push(request);
+
+                return { ok: true, bytes: PNG };
+            }
+        });
+
+        expect(await outsideAct(() => api.host.render({ html: '<p>Hi</p>' }, { format: 'png' }))).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'This desktop app cannot render to PNG; update Ruimte to render one' }
+        });
+        expect(await outsideAct(() => api.host.render({ node: { id: 'idea' } }, { format: 'png' }))).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'This desktop app cannot render to PNG; update Ruimte to render one' }
+        });
+        expect(await outsideAct(() => api.host.render({ node: { id: 'idea' } }, { format: 'pdf' }))).toEqual({ ok: true, value: PNG });
+        expect(taken.map((request) => request.format)).toEqual(['pdf']);
     });
 
     test('answers unavailable for a note in a browser, which cannot capture it', async () => {
