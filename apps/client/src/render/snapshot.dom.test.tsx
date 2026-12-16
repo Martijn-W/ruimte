@@ -256,7 +256,19 @@ describe('a snapshot', () => {
 
         expect(html).not.toContain('.app-rule');
         expect(html).not.toContain('display: none');
-        expect(html).toContain('@page { size: 210mm 297mm; margin: 15mm; }');
+    });
+
+    test('gives a PNG no page, so content wider than a page keeps its own width and place', async () => {
+        const wide = containerOf('<div style="width: 3824px">Wide</div>');
+
+        const png = await snapshot(wide, { format: 'png', theme: 'light' }, depsOf());
+        const pdf = await snapshot(containerOf('<p>Paged</p>'), { format: 'pdf', theme: 'light' }, depsOf());
+
+        // A page's content width would center the root at 680 pixels and push a wide scene off to the right.
+        expect(png).not.toContain('--render-page-content-width:');
+        expect(png).not.toContain('@page { size');
+        expect(pdf).toContain('@page { size: 210mm 297mm; margin: 15mm; }');
+        expect(pdf).toContain('--render-page-content-width: 680px;');
     });
 
     test('lays out on the page it is given', async () => {
