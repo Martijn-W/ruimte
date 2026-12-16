@@ -273,13 +273,13 @@ if (pdf.ok) {
 
 The target is one of three:
 
-- `{ file }` is a file of the project as it is saved, drawn the way Ruimte shows it: markdown with its frontmatter, pictures and diagrams, code as a code block, or a picture. It needs `files.read`. Every picture the file names has to be inside the project as well. If the person has changes they haven't saved, Ruimte tells them the PDF leaves those out.
+- `{ file }` is a file of the project as it is saved, drawn the way Ruimte shows it: markdown with its frontmatter, pictures and diagrams, code as a code block, or a picture. An HTML file or a file that isn't text answers `unavailable`. It needs `files.read`. Every picture the file names has to be inside the project as well, so a picture on the web, such as `![logo](https://…)`, fails the render. If the person has changes they haven't saved, Ruimte tells them the PDF leaves those out.
 - `{ component, props }` is a component of your own, a lazy import like any surface. While it still loads something, put `data-render-pending` on an element and remove it once the content is there.
-- `{ html }` is markup. Scripts, handlers, frames and anything it would fetch are removed before it is drawn.
+- `{ html }` is markup. Scripts, handlers, frames and anything it would fetch are removed before it is drawn. Its styles apply to the markup alone, with `html` and `body` meaning the markup's own box, and rules that would apply everywhere, such as `@font-face` and `@page`, are left out.
 
 `theme` is the window's own unless you set it, and the window keeps its theme while the PDF is drawn. `page` is A4 portrait with margins unless you choose `A3`, `Letter` or `Legal`, `landscape`, or `margins: 'none'`. `css` comes after Ruimte's print rules, so your rules win. `title` names the document, and for a file it defaults to the file's name.
 
-The render waits until fonts, pictures and diagrams are drawn. It answers `timeout` when that takes longer than 30 seconds, `failed` for content that broke, such as a diagram that cannot be drawn or a component that throws, `outside-project` for a file or picture outside the project, and `limit` for a document past 32 MiB. Only the desktop app prints. In a browser, or in a desktop app from before it, the call answers `unavailable`. A target or option of the wrong shape throws.
+The render waits until fonts, pictures and diagrams are drawn. It answers `timeout` when that takes longer than 30 seconds, or when printing takes 30 seconds more, so a call ends within about a minute. It answers `failed` for content that broke, such as a diagram that cannot be drawn or a component that throws, `outside-project` for a file or picture outside the project or on the web, and `limit` for a document past 32 MiB. A window prints three documents at a time at most, and a render past that also answers `limit`, so render a batch one file after another. Only the desktop app prints. In a browser, or in a desktop app from before it, the call answers `unavailable`. A target or option of the wrong shape throws.
 
 ## Usage
 

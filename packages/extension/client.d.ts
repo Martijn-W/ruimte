@@ -501,10 +501,12 @@ export interface PickedFile {
 
 /**
  * What `host.render` draws. `file` is a file of the project, as it is saved, drawn as Ruimte shows it: markdown with its
- * frontmatter, pictures and diagrams, code as a code block, or a picture. Needs `files.read`, which covers every picture
- * the file names, and each of those must be inside the project too. `component` is a component of the extension's own,
- * drawn with `props`; it signals what it still waits on with `data-render-pending` on an element. `html` is markup,
- * cleaned of scripts, handlers, frames and anything it would fetch before it is drawn.
+ * frontmatter, pictures and diagrams, code as a code block, or a picture; an HTML file or one that is no text is not
+ * drawn. Needs `files.read`, which covers every picture the file names, and each of those must be inside the project
+ * too, so a picture on the web fails the render. `component` is a component of the extension's own, drawn with `props`;
+ * it signals what it still waits on with `data-render-pending` on an element. `html` is markup, cleaned of scripts,
+ * handlers, frames and anything it would fetch before it is drawn; its styles hold only for itself, and global rules
+ * such as `@font-face` and `@page` are left out.
  */
 export type RenderTarget<Props = {}> = { file: string } | { component: LazyComponent<Props>; props?: Props } | { html: string };
 
@@ -552,10 +554,12 @@ export const host: {
     /**
      * Draws `target` out of view in this window, waits until it settled (pictures, fonts, diagrams and whatever the
      * component marks `data-render-pending`) and answers the bytes of the PDF, writing nothing. A file outside the project,
-     * or one that names a picture outside it, answers `outside-project`; what does not settle within 30 seconds `timeout`;
-     * content that failed, such as a diagram that cannot be drawn or a component that throws, `failed`; and a document past
-     * 32 MiB `limit`. Only the desktop app prints: in a browser it answers `unavailable`. Throws for a target or options of
-     * the wrong shape.
+     * or one that names a picture outside it or on the web, answers `outside-project`; a file that is HTML or no text
+     * `unavailable`; what does not settle within 30 seconds, or does not print within 30 more, `timeout`, so a call takes
+     * at most about a minute; content that failed, such as a diagram that cannot be drawn or a component that throws,
+     * `failed`; and a document past 32 MiB `limit`, as does a render while this window already prints three, so render a
+     * batch one after another. Only the desktop app prints: in a browser it answers `unavailable`. Throws for a target or
+     * options of the wrong shape.
      */
     render<Props = {}>(target: RenderTarget<Props>, options: RenderOptions): Promise<Result<Uint8Array>>;
     openSettings(): void;
