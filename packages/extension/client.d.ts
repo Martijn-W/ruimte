@@ -514,7 +514,9 @@ export interface PickedFile {
  * `permission-denied` before anything is drawn. A file or a note renders to `pdf` and `png`, a drawing or a diagram to
  * `png` and `svg`, and a chat, a node or a view of its own, to `pdf` and `png` with `chats.read` and `files.read`: its
  * whole thread as the machine keeps it, with its plans first as lists of their steps, never only what its view shows,
- * and without the line of model and context use an agent that reads the chat gets first. Every other kind answers
+ * and without the line of model and context use an agent that reads the chat gets first. A picture in a chat on the web
+ * or outside the project is a placeholder, "Image not included" with its alt text, where a file or a note answers
+ * `outside-project`. Every other kind answers
  * `unavailable`, naming it. A PNG of a file, a note or a chat wears the node's padding, and a PNG or a PDF of a note
  * lies on its own paper in the theme asked, the margins of each page too.
  *
@@ -591,7 +593,7 @@ export const host: {
     /**
      * Draws `target` out of view in this window, waits until it settled (pictures, fonts, diagrams and whatever the
      * component marks `data-render-pending`) and answers the bytes of the PDF, PNG or SVG, writing nothing. A file outside
-     * the project, or one that names a picture outside it or on the web, answers `outside-project`; a file that is HTML or
+     * the project, or one that names a picture outside it or on the web, answers `outside-project` (in a chat it is a placeholder); a file that is HTML or
      * no text `unavailable`; a node or view not in the open project `not-found`; what does not settle within 30 seconds,
      * or does not print within 30 more, `timeout`, so a call takes at most about a minute; content that failed, such as a
      * diagram that cannot be drawn or a component that throws, `failed`; and a document past 32 MiB, or a PNG past 32

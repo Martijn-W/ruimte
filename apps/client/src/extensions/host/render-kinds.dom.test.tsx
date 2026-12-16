@@ -862,6 +862,30 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         expect(taken[0]?.html).not.toContain('Usage');
     });
 
+    test('draws a picture on the web or outside the project in a chat as a placeholder, where a note fails on one', async () => {
+        const taken = camera();
+        const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
+
+        machine.answer('extension.chatDocument', () => ({
+            text: 'Here.\n\n![Build badge](https://ci.example/badge.png)\n\n![](/home/me/.ruimte/chats/talk.visuals/shot.png)\n\n![Chart](img/chart.png)'
+        }));
+
+        const restore = fetchableBlobs();
+        const chat = await outsideAct(() => api.host.render({ node: { id: 'talk' } }, { format: 'pdf' })).finally(restore);
+        const note = await outsideAct(() => api.host.render({ node: { id: 'badge' } }, { format: 'pdf' }));
+        const html = taken[0]?.html ?? '';
+
+        expect(chat).toEqual({ ok: true, value: PNG });
+        expect(html.match(/data-render-placeholder=""[^>]*>[^<]*/g)?.map((tag) => tag.replace(/^.*>/, ''))).toEqual([
+            'Image not included: Build badge',
+            'Image not included'
+        ]);
+        expect(html).toContain('data:image/png;base64,');
+        expect(html).not.toContain('ci.example');
+        expect(html).not.toContain('/home/me');
+        expect(note.ok ? null : note.error.code).toBe('outside-project');
+    });
+
     test('draws the plans of a chat as lists, a step on a line of its own', async () => {
         const taken = camera();
         const api = loaded({ ...READS, 'chats.read': 'Reads chats' });

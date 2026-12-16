@@ -208,7 +208,7 @@ async function bodyOf(request: KindExportRequest, node: ProjectNode): Promise<Sc
             // The end of the thread, as the chat node shows it on the canvas, never the whole of it for one frame.
             const text = await readChatTranscript(request.link, request.projectId, node.id, chatTail(node));
 
-            return { kind: 'document', target: { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md') }, end: true };
+            return { kind: 'document', target: { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md'), foreign: 'placeholder' }, end: true };
         } catch (e) {
             // A chat this machine keeps no thread of, such as one that ran on another machine, is its frame like any node it cannot draw.
             const { code } = failureOf(e);

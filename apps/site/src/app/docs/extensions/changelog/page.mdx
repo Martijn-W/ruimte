@@ -11,7 +11,7 @@ API version `1` is a preview. It goes to a small group of invited developers fir
 - `host.render` takes `{ nodes }`, some nodes of one canvas such as a selection, and renders a canvas view. Either is drawn whole in the order its nodes are stacked, with the lines between them, whatever is in sight or selected. It needs `context.read` and what each node on it needs, and renders to PNG, and to SVG while every node is a drawing, a diagram or a group.
 - A canvas view also draws the text and lines written on it; `{ nodes }` draws the nodes named alone.
 - A node of a canvas that cannot be drawn, such as a PDF, a file outside the project or a note with a picture on the web, is drawn as its frame with a line that says why, and the rest of the canvas is drawn.
-- A chat node or view renders to PDF and PNG with `chats.read` and `files.read`, as its whole thread with its plans first as lists of their steps, without the line of model and context use an agent reads. A chat on a canvas shows the end of its thread, as much as its frame holds.
+- A chat node or view renders to PDF and PNG with `chats.read` and `files.read`, as its whole thread with its plans first as lists of their steps, without the line of model and context use an agent reads. A chat on a canvas shows the end of its thread, as much as its frame holds. A picture in a chat on the web or outside the project is a placeholder with its alt text; in a file or a note it still answers `outside-project`.
 - A PDF of a note lies on its paper, the margins of every page too, as its PNG does.
 - A canvas view used to answer `unavailable`, and now renders. A chat did too.
 - In the test host, a canvas and `nodes` ask the permissions of every node on it before `answers.render` is asked.

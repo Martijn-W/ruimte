@@ -26,6 +26,10 @@ function drawStageImage(props: DocumentImageProps) {
     return <StageImage {...props} />;
 }
 
+function drawForeignAsPlaceholder(props: DocumentImageProps) {
+    return <StageImage {...props} foreign="placeholder" />;
+}
+
 function Failed({ failure }: { failure: Failure }) {
     const omitted = useMemberOmits(failure);
 
@@ -286,7 +290,7 @@ function TargetBody({ target }: { target: RenderTarget }) {
 
     if (target.kind === 'markdown') {
         return (
-            <DocumentImageContext.Provider value={drawStageImage}>
+            <DocumentImageContext.Provider value={target.foreign === 'placeholder' ? drawForeignAsPlaceholder : drawStageImage}>
                 <MarkdownDocument path={target.path} text={target.text} />
             </DocumentImageContext.Provider>
         );

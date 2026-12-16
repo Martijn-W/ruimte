@@ -121,6 +121,8 @@ export const chatExportKind: ExportKindDefinition = {
         request.between();
 
         // Its links count from the project folder, where the chat works.
-        return staged(request, { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md') }, title || undefined, { padding: FILE_PADDING });
+        return staged(request, { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md'), foreign: 'placeholder' }, title || undefined, {
+            padding: FILE_PADDING
+        });
     }
 };

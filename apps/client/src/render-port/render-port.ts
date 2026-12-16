@@ -19,7 +19,9 @@ export type RenderTheme = 'light' | 'dark';
  */
 export type RenderTarget =
     | { kind: 'file'; path: string }
-    | { kind: 'markdown'; text: string; path: string }
+    // `foreign: 'placeholder'` draws a picture on the web or outside the project as a placeholder with its alt text, for a
+    // chat whose text an agent wrote, where a file or a note fails on one.
+    | { kind: 'markdown'; text: string; path: string; foreign?: 'placeholder' }
     | { kind: 'component'; load: () => Promise<{ default: ComponentType<object> }>; props?: object }
     | { kind: 'html'; html: string }
     | SceneTarget;

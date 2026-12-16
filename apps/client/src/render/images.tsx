@@ -12,6 +12,9 @@ type ImageState = { status: 'reading' } | { status: 'ready'; url: string } | ({ 
  * long as the stage stands; an image written into the document as a data URL is drawn as it is. Anything else, a path
  * outside the project or an address on the web, is a failure: an export loads nothing from outside the project.
  */
+/* Marks a picture an export leaves out on purpose, in its place. */
+const RENDER_PLACEHOLDER = 'data-render-placeholder';
+
 function useStageImage(src: string, path: string | null): ImageState {
     const sources = useStageSources();
     const [state, setState] = useState<ImageState>(() => immediateImage(src, path));
@@ -68,14 +71,26 @@ function immediateImage(src: string, path: string | null): ImageState {
         : { status: 'failed', code: 'outside-project', message: `${src} is not a file of the project, and an export loads nothing from outside it` };
 }
 
-/* Eager from its first render, and marked while it reads or once it failed, so the stage can tell the two apart. */
-export function StageImage({ src, path, alt, title, width, height, style }: DocumentImageProps) {
+/*
+ * Eager from its first render, and marked while it reads or once it failed, so the stage can tell the two apart. With
+ * `foreign`, a picture on the web or outside the project is a placeholder that names it by its alt text, never a failure.
+ */
+export function StageImage({ src, path, alt, title, width, height, style, foreign }: DocumentImageProps & { foreign?: 'placeholder' }) {
     const state = useStageImage(src ?? '', path);
     const props = { alt, title, width, height, style };
-    const omitted = useMemberOmits(state.status === 'failed' ? state : null);
+    const placeholder = foreign === 'placeholder' && state.status === 'failed' && state.code === 'outside-project';
+    const omitted = useMemberOmits(state.status === 'failed' && !placeholder ? state : null);
 
     if (omitted) {
         return null;
+    }
+
+    if (placeholder) {
+        return (
+            <span {...{ [RENDER_PLACEHOLDER]: '' }} className="inline-block rounded-sm border border-dashed border-separator px-2 py-1 text-xs text-text-muted">
+                {alt ? `Image not included: ${alt}` : 'Image not included'}
+            </span>
+        );
     }
 
     if (state.status === 'failed') {
