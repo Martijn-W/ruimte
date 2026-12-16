@@ -162,12 +162,18 @@ export function pngLayout(width: number, height: number, scale: number, deviceSc
     const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale / deviceScale));
     const windowWidth = Math.max(1, Math.ceil(width * zoom));
     const windowHeight = Math.max(1, Math.ceil(height * zoom));
-    const edge = Math.max(windowWidth, windowHeight) * deviceScale;
-    if (edge > limits.maxEdge) {
+    if (windowWidth * deviceScale > limits.maxEdge) {
         return {
             ok: false,
             code: 'limit',
-            message: `the document is ${Math.ceil(height)} pixels high, more than one capture of ${limits.maxEdge} device pixels holds at this scale`
+            message: `a width of ${width} pixels at scale ${scale} is wider than one capture of ${limits.maxEdge} device pixels`
+        };
+    }
+    if (windowHeight * deviceScale > limits.maxEdge) {
+        return {
+            ok: false,
+            code: 'limit',
+            message: `the document is ${Math.ceil(height)} pixels high, higher than one capture of ${limits.maxEdge} device pixels holds at scale ${scale}`
         };
     }
     return { ok: true, value: { width: outWidth, height: outHeight, zoom, windowWidth, windowHeight } };

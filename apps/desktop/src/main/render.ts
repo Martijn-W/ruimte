@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { DESKTOP_APP_ORIGIN, DESKTOP_APP_SCHEME } from '@ruimte/contracts';
-import { RENDER_HOST_PATH } from '@ruimte/csp';
+import { DESKTOP_APP_SCHEME } from '@ruimte/contracts';
 import type { RenderDocumentRequest, RenderDocumentResult, RenderPage, RenderPngRequest } from '@ruimte/desktop-bridge';
 import { electron } from '../electron';
 import { createRenderJobs, parseRenderRequest, pngCapture, pngLayout, RenderFailure, type PngLayout, type RenderJob } from '../render-jobs';
-import { RENDER_PARTITION, renderRequestAllowed } from '../web-guards';
+import { RENDER_PARTITION, renderJobUrl, renderRequestAllowed } from '../web-guards';
 import type { DesktopIpc } from './ipc';
 
 const { BrowserWindow, screen, session } = electron;
@@ -105,7 +104,8 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
 
     const jobs = createRenderJobs({
         run: print,
-        newToken: () => randomBytes(24).toString('base64url'),
+        // Hex, since the token is a host and a host has one case.
+        newToken: () => randomBytes(24).toString('hex'),
         setTimer: (fire, ms) => {
             const timer = setTimeout(fire, ms);
             return () => clearTimeout(timer);
@@ -159,7 +159,8 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
         const png = request.format === 'png' ? pngStart(request) : null;
         const window = new BrowserWindow({
             show: false,
-            ...(png === null ? { width: 794, height: 1123 } : { width: png.layout.windowWidth, height: 600, x: png.area.x, y: png.area.y }),
+            // A PNG's window starts one point high: the document's height is read as its scroll height, which is never less than the window.
+            ...(png === null ? { width: 794, height: 1123 } : { width: png.layout.windowWidth, height: 1, x: png.area.x, y: png.area.y }),
             useContentSize: true,
             enableLargerThanScreen: true,
             paintWhenInitiallyHidden: true,
@@ -176,7 +177,7 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
                 disableDialogs: true,
                 navigateOnDragDrop: false,
                 backgroundThrottling: false,
-                // The zoom of this window alone, never of the origin, since jobs of other scales share the session.
+                // Chromium keeps a zoom per host, and each job is a host of its own (`renderJobUrl`).
                 zoomFactor: png?.layout.zoom ?? 1
             }
         });
@@ -198,7 +199,7 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
         stopped.catch(() => undefined);
         const step = <T>(work: Promise<T>): Promise<T> => Promise.race([work, stopped]);
         try {
-            await step(contents.loadURL(`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${job.token}`));
+            await step(contents.loadURL(renderJobUrl(job.token)));
             if (!served.delete(job.token)) {
                 throw new RenderFailure('failed', 'the document was not served');
             }

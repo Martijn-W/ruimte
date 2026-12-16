@@ -3,6 +3,7 @@ import { DESKTOP_APP_ORIGIN, DESKTOP_APP_SCHEME } from '@ruimte/contracts';
 import { cspString, EXTENSION_FILES_PATH, RENDER_HOST_HEADERS, RENDER_HOST_PATH } from '@ruimte/csp';
 import { VISUAL_HOST, visualHostResponse } from '@ruimte/csp/visual-host';
 import type { ClientExtensions } from './main/extensions';
+import { renderJobToken } from './web-guards';
 
 export const STORAGE_MOVE_PATH = '/__ruimte-storage';
 
@@ -46,18 +47,12 @@ function notFound(): Response {
 }
 
 /*
- * The scheme on the render session answers one thing: the document of a running job, once, under its
- * token. Nothing of the client is there, since a document carries its images and fonts inside it.
+ * The scheme on the render session answers one thing: the document of a running job, once, on its
+ * job's host (`renderJobUrl`). Nothing of the client is there, since a document carries its images
+ * and fonts inside it.
  */
-export function answerRenderRequest(scheme: AppScheme, request: Request, take: (token: string) => string | null): Response {
-    if (request.method !== 'GET' || scheme.originOf(request.url) !== DESKTOP_APP_ORIGIN) {
-        return notFound();
-    }
-    const { pathname, search } = new URL(request.url);
-    const token = pathname.startsWith(RENDER_HOST_PATH) ? pathname.slice(RENDER_HOST_PATH.length) : '';
-    if (search !== '' || !/^[\w-]{16,}$/.test(token)) {
-        return notFound();
-    }
-    const html = take(token);
+export function answerRenderRequest(request: Request, take: (token: string) => string | null): Response {
+    const token = request.method === 'GET' ? renderJobToken(request.url) : null;
+    const html = token === null ? null : take(token);
     return html === null ? notFound() : new Response(html, { headers: RENDER_HOST_HEADERS });
 }

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { DESKTOP_APP_ORIGIN, VISUAL_HOST_PAGE } from '@ruimte/contracts';
 import { RENDER_HOST_CSP, RENDER_HOST_PATH, VISUAL_HOST_CSP, VISUAL_HOST_PATH } from '@ruimte/csp';
 import { answerAppRequest, answerRenderRequest, createDesktopAppScheme, STORAGE_MOVE_PATH } from './app-scheme';
+import { renderJobUrl } from './web-guards';
 
 let root: string;
 let scheme: ReturnType<typeof createDesktopAppScheme>;
@@ -127,7 +128,7 @@ describe('the shared app scheme in Ruimte', () => {
     });
 });
 
-const TOKEN = 'Ab3_-xYz0123456789abcdef';
+const TOKEN = '0123456789abcdef0123456789abcdef0123456789abcdef';
 
 /* A job store that hands out one document under one token, once, the way `render-jobs.ts` does. */
 function onceStore(token: string, html: string): { take: (token: string) => string | null; asked: string[] } {
@@ -148,10 +149,10 @@ function onceStore(token: string, html: string): { take: (token: string) => stri
 }
 
 describe('the document of a render job on the app scheme', () => {
-    test('is served once under its token, under the render policy without scripts', async () => {
+    test('is served once on its job host, under the render policy without scripts', async () => {
         const store = onceStore(TOKEN, '<!doctype html><p>synthetic</p>');
-        const url = `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`;
-        const first = answerRenderRequest(scheme, new Request(url), store.take);
+        const url = renderJobUrl(TOKEN);
+        const first = answerRenderRequest(new Request(url), store.take);
         expect(first.status).toBe(200);
         expect(await first.text()).toBe('<!doctype html><p>synthetic</p>');
         expect(first.headers.get('content-type')).toBe('text/html; charset=utf-8');
@@ -159,34 +160,38 @@ describe('the document of a render job on the app scheme', () => {
         expect(first.headers.get('content-security-policy')).not.toContain('script-src');
         expect(first.headers.get('cache-control')).toBe('no-store');
         expect(first.headers.get('x-content-type-options')).toBe('nosniff');
-        expect(answerRenderRequest(scheme, new Request(url), store.take).status).toBe(404);
+        expect(answerRenderRequest(new Request(url), store.take).status).toBe(404);
     });
 
-    test('answers nothing else on the render session: no client, no other origin, path, query or method, and no short token', async () => {
+    test('answers nothing else on the render session: no client, no other host, path, query or method, and no short token', async () => {
         const store = onceStore(TOKEN, '<p>x</p>');
         for (const url of [
             `${DESKTOP_APP_ORIGIN}/`,
             `${DESKTOP_APP_ORIGIN}/assets/app.js`,
             `${DESKTOP_APP_ORIGIN}${VISUAL_HOST_PATH}`,
-            `app://elsewhere${RENDER_HOST_PATH}${TOKEN}`,
-            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}?again=1`,
-            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}/more`,
-            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}`,
-            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}short`
+            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`,
+            `app://${TOKEN}.elsewhere${RENDER_HOST_PATH}`,
+            `app://${TOKEN}.render.ruimte${RENDER_HOST_PATH}`,
+            `app://${TOKEN}.render:8080${RENDER_HOST_PATH}`,
+            `https://${TOKEN}.render${RENDER_HOST_PATH}`,
+            `${renderJobUrl(TOKEN)}?again=1`,
+            `${renderJobUrl(TOKEN)}#again`,
+            `${renderJobUrl(TOKEN)}more`,
+            `app://${TOKEN}.render/`,
+            renderJobUrl('0123456789abcdef'),
+            renderJobUrl(`${TOKEN}_`)
         ]) {
-            expect(answerRenderRequest(scheme, new Request(url), store.take).status).toBe(404);
+            expect(answerRenderRequest(new Request(url), store.take).status).toBe(404);
         }
-        expect(
-            answerRenderRequest(scheme, new Request(`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`, { method: 'POST', body: 'x' }), store.take).status
-        ).toBe(404);
+        expect(answerRenderRequest(new Request(renderJobUrl(TOKEN), { method: 'POST', body: 'x' }), store.take).status).toBe(404);
         // Only a well-formed token reached the store, and it is still unspent.
         expect(store.asked).toEqual([]);
-        expect(answerRenderRequest(scheme, new Request(`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`), store.take).status).toBe(200);
+        expect(answerRenderRequest(new Request(renderJobUrl(TOKEN)), store.take).status).toBe(200);
     });
 
     test('is never answered to the app page, not even as the client page a route without an extension would be', async () => {
-        for (const path of [`${RENDER_HOST_PATH}${TOKEN}`, RENDER_HOST_PATH, `${RENDER_HOST_PATH}x/y`]) {
-            const response = await request(`${DESKTOP_APP_ORIGIN}${path}`);
+        for (const url of [`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`, `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}`, renderJobUrl(TOKEN)]) {
+            const response = await request(url);
             expect(response.status).toBe(404);
             expect(await response.text()).not.toContain('<title>Ruimte</title>');
         }

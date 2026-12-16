@@ -369,7 +369,7 @@ const guests = installGuests(ipc, { windowOf: (contents) => windows.fromContents
 installDialogs(ipc, () => interfaceLanguage.current() ?? undefined);
 installExtensions(ipc, clientExtensions);
 const render = installRender(ipc, {
-    answer: (request, take) => answerRenderRequest(scheme, request, take),
+    answer: answerRenderRequest,
     projectOf: (window) => windows.keyOf(window)
 });
 const secrets = installSecrets(
