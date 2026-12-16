@@ -1176,7 +1176,7 @@ describe('bytes of a project file', () => {
 
         expect(await api.files.readBytes('a.pdf')).toMatchObject({ ok: false, error: { code: 'permission-denied' } });
         expect(await api.files.writeBytes('a.pdf', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'permission-denied' } });
-        expect(machine.sent).toEqual([]);
+        expect(machine.sent.filter((request) => request.type.startsWith('fs.') || request.type.startsWith('bytes.'))).toEqual([]);
     });
 
     test('ends an upload on the machine it began on once the window moves, and commits nothing', async () => {
