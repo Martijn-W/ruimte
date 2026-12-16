@@ -1,0 +1,129 @@
+/*
+ * The rules every rendered document starts from, after the client's own styles and before an extension's `css`. The
+ * `@page` rule and the content box come from `page.ts`, so this file names no paper size. Plain CSS, read as text by the
+ * snapshot and never loaded into the client's own page.
+ */
+
+/*
+ * The theme's ground under the content and printing keeps every color. The ground of the margins is the `@page` rule the
+ * snapshot writes with the theme's color, since a custom property does not reach the page box.
+ */
+html {
+    background: var(--surface);
+    color: var(--text);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    height: auto;
+    overflow: visible;
+}
+
+body {
+    background: var(--surface);
+}
+
+/*
+ * Nothing moves: an entrance animation starts over in the print window, so a block that fades in from opacity 0 would
+ * print empty.
+ */
+*,
+*::before,
+*::after {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+    animation: none !important;
+    transition: none !important;
+}
+
+/* The content box of the page, which the stage laid the content out in. */
+[data-render-root] {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: var(--render-page-content-width, none);
+    margin: 0 auto;
+}
+
+/* What only scrolled on screen shows whole: a code block and a scroller of the client's or ADE CORE's utilities. */
+pre,
+[data-render-root] [class*='overflow-auto'],
+[data-render-root] [class*='overflow-scroll'],
+[data-render-root] [class*='overflow-x-auto'],
+[data-render-root] [class*='overflow-y-auto'] {
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+/* A picture or a diagram fits the width, and one taller than a page shrinks to the page with its proportions. */
+img,
+svg,
+canvas,
+video {
+    max-width: 100%;
+    height: auto;
+}
+
+img,
+[data-render-root] svg {
+    max-height: var(--render-page-content-height, none);
+    object-fit: contain;
+}
+
+/* A long line of code breaks instead of running past the margin. */
+pre,
+code,
+kbd,
+samp {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+/* What reads as one piece stays on one page when it fits there. */
+img,
+svg,
+figure,
+picture,
+pre,
+blockquote,
+tr,
+li,
+[data-diagram-state],
+.mermaid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+/* A heading stays with what follows it. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+    break-after: avoid;
+    page-break-after: avoid;
+    break-inside: avoid;
+}
+
+/* A table's head comes back on every page it runs onto. */
+thead {
+    display: table-header-group;
+}
+
+tfoot {
+    display: table-footer-group;
+}
+
+table {
+    break-inside: auto;
+}
+
+p {
+    orphans: 3;
+    widows: 3;
+}
