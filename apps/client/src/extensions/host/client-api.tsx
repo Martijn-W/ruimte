@@ -3,6 +3,7 @@ import { useChats, useProvidersStore } from '@adecore/agents-react/state';
 import { ErrorBoundary } from '@adecore/ui';
 import * as format from '@adecore/ui/format';
 import {
+    EXTENSION_FILE_MAX_BYTES,
     extensionActionCall,
     extensionAgentStatus,
     extensionCallPermission,
@@ -15,6 +16,8 @@ import {
     isArgumentErrorCode,
     lazyComponentProblem,
     missingPermissionMessage,
+    pickFileProblem,
+    saveFileProblem,
     type ExtensionActionInput,
     type ExtensionActionName,
     type ExtensionActionOutput,
@@ -274,6 +277,83 @@ class Refused extends Error {
         super(message);
         this.code = code;
     }
+}
+
+/* An argument of the wrong shape, the one thing a call of the API throws for. */
+function assertShape(problem: string | null): void {
+    if (problem !== null) {
+        throw new TypeError(problem);
+    }
+}
+
+/* The most the shell takes of a save stream at once. */
+const SAVE_PIECE_BYTES = 1024 * 1024;
+const FILE_LIMIT_TEXT = `${EXTENSION_FILE_MAX_BYTES / 1024 / 1024} MiB`;
+
+/*
+ * Bytes an extension made, written where a person points the save dialog, on this computer. The shell writes them beside
+ * the target and takes its name only at `end`, so a save that breaks off, or whose extension goes meanwhile, leaves the
+ * file that was there as it was. Null when the person cancelled.
+ */
+async function savedFile(file: { name: string; bytes: Uint8Array; mime: string }, assertLive: () => void): Promise<string | null> {
+    if (file.bytes.length > EXTENSION_FILE_MAX_BYTES) {
+        throw new Refused('limit', `${file.name} is larger than ${FILE_LIMIT_TEXT}`);
+    }
+
+    const stream = desktop()?.saveFileStream;
+
+    if (stream === undefined) {
+        throw new Refused('unavailable', 'Saving a file needs the desktop app');
+    }
+
+    // Taken before the first await, so what the extension changes in its array meanwhile is not what lands on disk.
+    const bytes = file.bytes.slice();
+    const id = await stream.begin(file.name, file.mime);
+
+    if (id === null) {
+        return null;
+    }
+
+    try {
+        for (let offset = 0; offset < bytes.length; offset += SAVE_PIECE_BYTES) {
+            assertLive();
+            // A copy per piece: a view would carry its whole buffer across to the shell.
+            await stream.write(id, bytes.slice(offset, offset + SAVE_PIECE_BYTES));
+        }
+
+        assertLive();
+
+        return await stream.end(id);
+    } catch (e) {
+        await fireAndForget('save-stream:abort', stream.abort(id));
+
+        throw e;
+    }
+}
+
+/* The file a person picks in the open dialog, read once by the shell; no lasting access to its path. Null when they cancelled. */
+async function pickedFile(extensions: readonly string[]): Promise<{ name: string; bytes: Uint8Array; path: string } | null> {
+    const bridge = desktop();
+
+    if (bridge?.openFile === undefined) {
+        throw new Refused('unavailable', 'Picking a file needs the desktop app');
+    }
+
+    const opened = await bridge.openFile({ extensions: [...extensions] });
+
+    if (opened === null) {
+        return null;
+    }
+
+    if (opened.kind === 'too-large') {
+        throw new Refused('limit', `${opened.name} is larger than ${FILE_LIMIT_TEXT}`);
+    }
+
+    if (opened.kind === 'not-a-file') {
+        throw new Refused('refused', `${opened.name} is not a regular file`);
+    }
+
+    return { name: opened.name, bytes: opened.bytes, path: opened.path };
 }
 
 /*
@@ -1379,6 +1459,16 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                 });
             }),
             pickFolder: (initial?: string) => (live() ? (desktop()?.pickFolder?.(initial) ?? Promise.resolve(null)) : Promise.resolve(null)),
+            saveFile: (file: { name: string; bytes: Uint8Array; mime: string }) => {
+                assertShape(saveFileProblem(file));
+
+                return settle('host.saveFile', () => savedFile(file, assertLive));
+            },
+            pickFile: (options?: { extensions?: string[] }) => {
+                assertShape(pickFileProblem(options));
+
+                return settle('host.pickFile', () => pickedFile(options?.extensions ?? []));
+            },
             openSettings: whileLive(() => {
                 const own = useContributions.getState().settingsSections.some((section) => section.id === id);
 

@@ -16,6 +16,7 @@ export type {
     MachineStopPreview,
     OpenAiCredentialStatus,
     OpenAiLivePreferences,
+    OpenedFile,
     Release,
     ReleaseNotesState,
     SaveFileStreamBridge,

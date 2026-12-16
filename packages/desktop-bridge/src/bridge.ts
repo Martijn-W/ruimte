@@ -7,6 +7,7 @@ import type { MachinePortsOpened, MachinePortsRequest, MachinePortsToPage, Machi
 import type { MachineModeBridge } from './machine.ts';
 import type { MenuSpec } from './menu.ts';
 import type { MicrophoneBridge } from './microphone.ts';
+import type { OpenedFile, OpenFileRequest } from './open-file.ts';
 import type { KeepAwakeRequest, SystemIdleState } from './power.ts';
 import type { BackgroundServiceState } from './service.ts';
 import type { SpeechBridge } from './speech.ts';
@@ -263,6 +264,9 @@ export interface DesktopBridge {
     chooseSavePath?(request: SavePathRequest): Promise<string | null>;
     /* A native open dialog that reads nothing. Without it a database offers no import and no browse button. */
     chooseOpenPath?(request: OpenPathRequest): Promise<string | null>;
+    /* A native open dialog whose file the shell reads for the page, and only that file, once. Null when the person
+       cancelled. Without it an extension's `host.pickFile` answers unavailable. */
+    openFile?(request: OpenFileRequest): Promise<OpenedFile | null>;
     /* Puts files on the clipboard the way the file manager pastes them, with the paths as text beside
        them. False when a path is not absolute or no longer exists. Absent on a platform the shell has
        no format for. */

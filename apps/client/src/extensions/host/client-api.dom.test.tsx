@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from 'bun:test';
 import type { ExtensionManifest, ProjectSummary } from '@ruimte/contracts';
 import { act, createElement, type ComponentType } from 'react';
 import { folderWatches } from '@/controllers/fs-watch';
+import type { OpenedFile } from '@/desktop/bridge';
 import { clientApiFor, type LoadedExtension } from '@/extensions/host/client-api';
 import { useHostDialog } from '@/extensions/host/host-dialog-state';
 import { forgetExtension, registerExtension } from '@/extensions/host/runtime';
@@ -17,6 +18,7 @@ import { useToasts } from '@/state/toasts';
 import { useUi } from '@/state/ui';
 import { TransportError } from '@/transport';
 import { clickOn, mount, until, type Mounted } from '../../../testing/dom';
+import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
 
 const PROJECT: ProjectSummary = {
@@ -74,6 +76,7 @@ afterEach(async () => {
     disconnect?.();
     disconnect = null;
     forgetExtension('acme.probe');
+    removeDesktop();
     useHostDialog.getState().request?.answer(null);
     useProject.setState({ current: null });
 });
@@ -774,5 +777,246 @@ describe('the client API', () => {
         await until(() => mounted?.host.textContent === 'FOO-1Save');
 
         expect(machine.requests('extension.call').map(({ method }) => method)).toEqual(['tickets', 'saveKey', 'tickets']);
+    });
+});
+
+/* The shell's save stream as a page sees it: what was written, piece by piece, and how it ended. */
+function fakeSaveStream(answer: string | null = '/Users/someone/Desktop/report.pdf') {
+    const stream = {
+        begun: [] as { name: string; mime: string }[],
+        pieces: [] as Uint8Array[],
+        ended: false,
+        aborted: false,
+        failAt: null as number | null,
+        // Runs as a piece lands, before the write answers.
+        onWrite: (): void => undefined,
+        bridge: {
+            begin: async (name: string, mime: string) => {
+                stream.begun.push({ name, mime });
+
+                return answer;
+            },
+            write: async (_id: string, bytes: Uint8Array) => {
+                if (stream.failAt === stream.pieces.length) {
+                    throw new Error('The disk is full');
+                }
+
+                stream.pieces.push(bytes);
+                stream.onWrite();
+            },
+            end: async () => {
+                stream.ended = true;
+
+                return answer ?? '';
+            },
+            abort: async () => {
+                stream.aborted = true;
+            }
+        }
+    };
+
+    return stream;
+}
+
+function joined(pieces: readonly Uint8Array[]): Uint8Array {
+    const whole = new Uint8Array(pieces.reduce((size, piece) => size + piece.length, 0));
+    let offset = 0;
+
+    for (const piece of pieces) {
+        whole.set(piece, offset);
+        offset += piece.length;
+    }
+
+    return whole;
+}
+
+describe('saving and picking a file on this computer', () => {
+    const MIB = 1024 * 1024;
+
+    test('saves every byte where the person pointed the dialog, in pieces the shell takes, and answers the path', async () => {
+        const stream = fakeSaveStream();
+        const { api } = loaded();
+        const bytes = new Uint8Array(2 * MIB + 5).map((_, index) => index % 251);
+
+        installDesktop({ saveFileStream: stream.bridge });
+
+        expect(await api.host.saveFile({ name: 'report.pdf', bytes, mime: 'application/pdf' })).toEqual({
+            ok: true,
+            value: '/Users/someone/Desktop/report.pdf'
+        });
+        expect(stream.begun).toEqual([{ name: 'report.pdf', mime: 'application/pdf' }]);
+        expect(stream.pieces.map((piece) => piece.length)).toEqual([MIB, MIB, 5]);
+        expect(stream.pieces.every((piece) => piece.byteOffset === 0 && piece.buffer.byteLength === piece.length)).toBe(true);
+        expect(joined(stream.pieces)).toEqual(bytes);
+        expect(stream.ended).toBe(true);
+        expect(stream.aborted).toBe(false);
+    });
+
+    test('saves what the extension handed it, also when it changes its array during the save', async () => {
+        const stream = fakeSaveStream();
+        const { api } = loaded();
+        const bytes = new Uint8Array(MIB + 1).fill(7);
+
+        stream.onWrite = () => bytes.fill(9);
+        installDesktop({ saveFileStream: stream.bridge });
+
+        expect(await api.host.saveFile({ name: 'a.bin', bytes, mime: 'application/octet-stream' })).toMatchObject({ ok: true });
+        expect(joined(stream.pieces).every((byte) => byte === 7)).toBe(true);
+    });
+
+    test('saves an empty file as one that is there with nothing in it', async () => {
+        const stream = fakeSaveStream();
+        const { api } = loaded();
+
+        installDesktop({ saveFileStream: stream.bridge });
+
+        expect(await api.host.saveFile({ name: 'empty.txt', bytes: new Uint8Array(), mime: 'text/plain' })).toMatchObject({ ok: true });
+        expect(stream.pieces).toEqual([]);
+        expect(stream.ended).toBe(true);
+    });
+
+    test('answers null and writes nothing when the person cancels the dialog', async () => {
+        const stream = fakeSaveStream(null);
+        const { api } = loaded();
+
+        installDesktop({ saveFileStream: stream.bridge });
+
+        expect(await api.host.saveFile({ name: 'report.pdf', bytes: new Uint8Array([1]), mime: 'application/pdf' })).toEqual({ ok: true, value: null });
+        expect(stream.pieces).toEqual([]);
+        expect(stream.ended).toBe(false);
+    });
+
+    test('breaks off before the file takes its name when a piece fails, and answers the failure', async () => {
+        const stream = fakeSaveStream();
+        const { api } = loaded();
+
+        stream.failAt = 1;
+        installDesktop({ saveFileStream: stream.bridge });
+
+        expect(await api.host.saveFile({ name: 'report.pdf', bytes: new Uint8Array(3 * MIB), mime: 'application/pdf' })).toEqual({
+            ok: false,
+            error: { code: 'failed', message: 'The disk is full' }
+        });
+        expect(stream.aborted).toBe(true);
+        expect(stream.ended).toBe(false);
+    });
+
+    test('breaks off a save whose extension went meanwhile, and answers it nothing', async () => {
+        const stream = fakeSaveStream();
+        const manifest: ExtensionManifest = { id: 'acme.probe', name: 'Probe', version: '0.1.0', api: 1, permissions: {} };
+        const extension: LoadedExtension = { manifest, base: '/', disposers: [], settings: null };
+        const api = clientApiFor(extension, registerExtension(extension));
+
+        stream.onWrite = () => forgetExtension('acme.probe');
+        installDesktop({ saveFileStream: stream.bridge });
+
+        expect(await api.host.saveFile({ name: 'report.pdf', bytes: new Uint8Array(2 * MIB), mime: 'application/pdf' })).toMatchObject({
+            ok: false,
+            error: { code: 'unavailable' }
+        });
+        expect(stream.pieces).toHaveLength(1);
+        expect(stream.aborted).toBe(true);
+        expect(stream.ended).toBe(false);
+    });
+
+    test('answers limit past 32 MiB, before any dialog', async () => {
+        const stream = fakeSaveStream();
+        const { api } = loaded();
+
+        installDesktop({ saveFileStream: stream.bridge });
+
+        expect(await api.host.saveFile({ name: 'huge.bin', bytes: new Uint8Array(32 * MIB + 1), mime: 'application/octet-stream' })).toEqual({
+            ok: false,
+            error: { code: 'limit', message: 'huge.bin is larger than 32 MiB' }
+        });
+        expect(stream.begun).toEqual([]);
+    });
+
+    test('throws for a name that is a path, and for bytes that are no Uint8Array', () => {
+        const { api } = loaded();
+
+        installDesktop({ saveFileStream: fakeSaveStream().bridge });
+
+        expect(() => api.host.saveFile({ name: '../report.pdf', bytes: new Uint8Array(), mime: 'application/pdf' })).toThrow(TypeError);
+        expect(() => api.host.saveFile({ name: 'report.pdf', bytes: [1] as unknown as Uint8Array, mime: 'application/pdf' })).toThrow(TypeError);
+        expect(() => api.host.pickFile({ extensions: ['.md'] })).toThrow(TypeError);
+    });
+
+    test('answers unavailable in a browser and on a shell from before the dialogs, with no download and no file input', async () => {
+        const { api } = loaded();
+        const file = { name: 'report.pdf', bytes: new Uint8Array([1]), mime: 'application/pdf' };
+
+        expect(await api.host.saveFile(file)).toEqual({ ok: false, error: { code: 'unavailable', message: 'Saving a file needs the desktop app' } });
+        expect(await api.host.pickFile()).toEqual({ ok: false, error: { code: 'unavailable', message: 'Picking a file needs the desktop app' } });
+
+        installDesktop();
+
+        expect(await api.host.saveFile(file)).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+        expect(await api.host.pickFile()).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+        expect(document.querySelector('input[type="file"], a[download]')).toBeNull();
+    });
+
+    test('reads the file the person picked, of the extensions asked for, and answers null when they cancel', async () => {
+        const { api } = loaded();
+        const asked: unknown[] = [];
+        const bytes = new Uint8Array([0, 255, 128]);
+        let answer: OpenedFile | null = {
+            kind: 'file',
+            name: 'notes.md',
+            path: '/Users/someone/notes.md',
+            bytes
+        };
+
+        installDesktop({
+            openFile: async (request) => {
+                asked.push(request);
+
+                return answer;
+            }
+        });
+
+        expect(await api.host.pickFile({ extensions: ['md', 'markdown'] })).toEqual({
+            ok: true,
+            value: { name: 'notes.md', path: '/Users/someone/notes.md', bytes }
+        });
+        expect(asked).toEqual([{ extensions: ['md', 'markdown'] }]);
+
+        answer = null;
+
+        expect(await api.host.pickFile()).toEqual({ ok: true, value: null });
+        expect(asked.at(-1)).toEqual({ extensions: [] });
+    });
+
+    test('answers limit for a file past 32 MiB and refused for what is no regular file', async () => {
+        const { api } = loaded();
+        let answer: OpenedFile = {
+            kind: 'too-large',
+            name: 'movie.mov',
+            limit: 32 * MIB
+        };
+
+        installDesktop({ openFile: async () => answer });
+
+        expect(await api.host.pickFile()).toEqual({ ok: false, error: { code: 'limit', message: 'movie.mov is larger than 32 MiB' } });
+
+        answer = { kind: 'not-a-file', name: 'link.md' };
+
+        expect(await api.host.pickFile()).toEqual({ ok: false, error: { code: 'refused', message: 'link.md is not a regular file' } });
+    });
+
+    test('answers nothing to an extension that went while the dialog was up', async () => {
+        const manifest: ExtensionManifest = { id: 'acme.probe', name: 'Probe', version: '0.1.0', api: 1, permissions: {} };
+        const extension: LoadedExtension = { manifest, base: '/', disposers: [], settings: null };
+        const api = clientApiFor(extension, registerExtension(extension));
+
+        installDesktop({
+            openFile: async () => {
+                forgetExtension('acme.probe');
+
+                return { kind: 'file', name: 'notes.md', path: '/Users/someone/notes.md', bytes: new Uint8Array([1]) };
+            }
+        });
+
+        expect(await api.host.pickFile()).toMatchObject({ ok: false, error: { code: 'unavailable' } });
     });
 });

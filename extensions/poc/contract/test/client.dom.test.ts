@@ -58,6 +58,7 @@ clientContract(async (permissions, seed = {}) => {
         ...(seed.visible === undefined ? {} : { canvas: { visible: seed.visible } }),
         answers: {
             ...(seed.server === undefined ? {} : { server: seed.server }),
+            ...(seed.dialogs === undefined ? {} : { saveFile: seed.dialogs.save, pickFile: seed.dialogs.pick }),
             ...(seed.stream === undefined
                 ? {}
                 : {
@@ -113,7 +114,8 @@ clientContract(async (permissions, seed = {}) => {
         failures: () => host.notifications.flatMap(({ text, detail }) => (detail === undefined ? [] : [{ text, detail }])),
         focused: () => [...host.focused],
         // An extension under test is never one Ruimte ships, which alone gets a section of its own.
-        settingsSections: () => []
+        settingsSections: () => [],
+        saved: () => host.saved.map(({ path, bytes }) => ({ path, bytes }))
     };
 });
 

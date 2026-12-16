@@ -128,6 +128,7 @@ function publicHost(host: TestHost, api: ClientApi): PublicTesting.TestHost {
         opened: host.opened,
         panels: host.panels,
         copied: host.copied,
+        saved: host.saved,
         server: {
             get calls() {
                 return host.calls.filter((call) => call.method.startsWith('server '));
@@ -165,6 +166,8 @@ const ANSWERS = Object.keys({
     prompt: true,
     pick: true,
     pickFolder: true,
+    saveFile: true,
+    pickFile: true,
     overlays: true,
     server: true,
     'agents.run': true,

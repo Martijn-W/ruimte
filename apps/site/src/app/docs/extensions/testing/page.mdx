@@ -49,7 +49,7 @@ test('summarize writes a note linked to each node', async () => {
 - `slot(definition, place, extra)` answers how a definition shows at a place, or null where it does not. It fills in the project, view, machine and theme, and the selection where the place tells it. A `{ id }` of a node you seeded becomes its full `NodeInfo`, and a place that does not exist throws.
 - `menuItems(menu, place, extra)` answers the rows of a menu, each with its own `run`.
 - `fire(name, payload)` hands a client event to `useEvent` and `onEvent`, and `select(ids)` selects as a person does.
-- `host.canvas`, `notifications`, `dialogs`, `opened`, `panels`, `calls` and `logs` record what your extension did.
+- `host.canvas`, `notifications`, `dialogs`, `opened`, `panels`, `saved`, `calls` and `logs` record what your extension did.
 
 The person answers through `answers` too. `confirm` is yes unless you say otherwise, and `prompt` and `pick` are dismissed:
 
@@ -59,6 +59,20 @@ const host = await createTestHost({
         confirm: false,
         prompt: 'Roadmap',
         pick: 'Pear'
+    }
+});
+```
+
+The save and open dialogs answer through `answers` as well. `saveFile` is the path the person saves at and `pickFile` the file they pick, and `null` is a cancelled dialog. Without either, the call answers `unavailable`, as it does in a browser. `host.saved` lists each file your extension saved, with its bytes:
+
+```ts
+const host = await createTestHost({
+    answers: {
+        saveFile: '/Users/someone/notes.pdf',
+        pickFile: {
+            name: 'notes.md',
+            bytes: new TextEncoder().encode('# Notes')
+        }
     }
 });
 ```

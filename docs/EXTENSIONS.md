@@ -137,6 +137,8 @@ The host makes one change to what an extension runs at a time: turning it on or 
 
 `terminals.read(node)` returns a terminal's screen and `terminals.open()` opens a shell. Nothing types into one.
 
+`host.saveFile` and `host.pickFile` reach a file on this computer only through the system's dialog, which is the person's consent, so neither needs a permission. Both answer a `Result` with `null` for a cancelled dialog, and `unavailable` without the desktop app or on a shell from before them: no download and no file input in a browser, unlike `saveBlob`. A save goes over `saveFileStream` (`apps/desktop/src/save-streams.ts`) in pieces of 1 MiB to a hidden file beside the target, which takes the target's name only at `end`. The client breaks it off before `end` when a piece fails or the extension goes. A pick goes over the bridge's `openFile` (`dialog:open-file`), whose handler reads only the path the same dialog gave, a regular file and never through a link, with its size checked before and while it reads (`apps/desktop/src/open-file.ts`). Both are bound to 32 MiB (`EXTENSION_FILE_MAX_BYTES`) and answer `limit` past it. The rules of their arguments (`saveFileProblem`, `pickFileProblem` in `extension-client.ts`) hold in the client host, the test host and the shell alike. Bytes stay bytes, so a project on another machine saves and picks the same way.
+
 `defineLanguageServer` in `server/` adds a server like one a person added, and it starts without asking: installing the extension was the approval. The same name changes it, and removing the extension removes it, unless a person edited it in Settings.
 
 ## Station

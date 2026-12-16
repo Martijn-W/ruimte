@@ -15,6 +15,7 @@ import type { InstalledClientExtension } from './extensions.ts';
 import type { MachinePortsOpened, MachinePortsRequest, MachinePortsToPage, MachinePortsToShell } from './machine-ports.ts';
 import type { MachineStopPreview } from './machine.ts';
 import type { MenuSpec } from './menu.ts';
+import type { OpenedFile, OpenFileRequest } from './open-file.ts';
 import type { KeepAwakeRequest, SystemIdleState } from './power.ts';
 import type { BackgroundServiceState } from './service.ts';
 import type { SpeechEvent, SpeechState } from './speech.ts';
@@ -79,6 +80,7 @@ export const IPC_INVOKE = {
     'dialog:save-file': invoke<[suggestedName: string, bytes: Uint8Array, mime: string], string | null>(),
     'dialog:choose-save-path': invoke<[request: SavePathRequest], string | null>(),
     'dialog:choose-open-path': invoke<[request: OpenPathRequest], string | null>(),
+    'dialog:open-file': invoke<[request: OpenFileRequest], OpenedFile | null>(),
     'shell:open-external': invoke<[url: string]>(),
     'shell:open-system-settings': invoke<[url: string]>(),
     'image:open': invoke<[suggestedName: string, bytes: Uint8Array, mime: string]>(),

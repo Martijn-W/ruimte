@@ -131,6 +131,7 @@ const bridge = {
     openImage: (suggestedName, bytes, mime) => invoke('image:open', suggestedName, bytes, mime),
     chooseSavePath: (request) => invoke('dialog:choose-save-path', request),
     chooseOpenPath: (request) => invoke('dialog:choose-open-path', request),
+    openFile: (request) => invoke('dialog:open-file', request),
     /* Only where the shell knows how to reach the file manager's clipboard (`file-clipboard.ts`), so elsewhere the client offers no copy. */
     copyFiles:
         process.platform === 'darwin' || process.platform === 'linux' || process.platform === 'win32'

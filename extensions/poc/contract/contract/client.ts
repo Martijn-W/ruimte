@@ -73,6 +73,11 @@ export interface WorldSeed {
     providers?: { id: string; name: string }[];
     /* What is on screen of the canvas in front, at 100%; 1280 by 800 from its origin by default. */
     visible?: Client.CanvasArea;
+    /*
+     * The save and open dialogs of the desktop app, answered as the person does: where they save, the file they pick, or
+     * null for a cancelled dialog. Without them the world has no dialog to save or pick with, as in a browser.
+     */
+    dialogs?: { save: string | null; pick: Client.PickedFile | null };
 }
 
 export interface ClientWorld {
@@ -111,6 +116,8 @@ export interface ClientWorld {
     focused(): string[];
     /* The sections of their own this extension has in the settings navigation. */
     settingsSections(): string[];
+    /* Each file `host.saveFile` wrote, where the person saved it, in order. */
+    saved(): { path: string; bytes: Uint8Array }[];
 }
 
 export type OpenClientWorld = (permissions: Record<string, string>, seed?: WorldSeed) => Promise<ClientWorld>;
@@ -939,6 +946,53 @@ export function clientContract(open: OpenClientWorld): void {
             await world.fileChanged('notes/today.md');
 
             expect(heard).toBe(1);
+        });
+
+        test('saves and picks no file where no dialog can, and throws for a name that is a path', async () => {
+            const world = await open({});
+            const file = { name: 'report.bin', bytes: new Uint8Array([1, 2]), mime: 'application/octet-stream' };
+
+            expect(await world.api.host.saveFile(file)).toStrictEqual({
+                ok: false,
+                error: { code: 'unavailable', message: 'Saving a file needs the desktop app' }
+            });
+            expect(await world.api.host.pickFile({ extensions: ['bin'] })).toStrictEqual({
+                ok: false,
+                error: { code: 'unavailable', message: 'Picking a file needs the desktop app' }
+            });
+            expect(() => world.api.host.saveFile({ ...file, name: 'out/report.bin' })).toThrow(TypeError);
+            expect(() => world.api.host.saveFile({ ...file, mime: 'binary' })).toThrow(TypeError);
+            expect(() => world.api.host.pickFile({ extensions: ['.bin'] })).toThrow(TypeError);
+            expect(world.saved()).toEqual([]);
+        });
+
+        test('saves bytes where the person points the dialog, and picks a file back as it was', async () => {
+            const bytes = new Uint8Array([0, 255, 0x25, 0x50, 0x44, 0x46, 10, 13]);
+            const world = await open(
+                {},
+                { dialogs: { save: '/Users/someone/report.pdf', pick: { name: 'report.pdf', path: '/Users/someone/report.pdf', bytes } } }
+            );
+
+            expect(await world.api.host.saveFile({ name: 'report.pdf', bytes, mime: 'application/pdf' })).toStrictEqual({
+                ok: true,
+                value: '/Users/someone/report.pdf'
+            });
+            expect(world.saved()).toEqual([{ path: '/Users/someone/report.pdf', bytes }]);
+
+            const picked = await world.api.host.pickFile({ extensions: ['pdf'] });
+
+            expect(picked).toStrictEqual({ ok: true, value: { name: 'report.pdf', path: '/Users/someone/report.pdf', bytes } });
+        });
+
+        test('answers null and saves nothing when the person cancels a dialog', async () => {
+            const world = await open({}, { dialogs: { save: null, pick: null } });
+
+            expect(await world.api.host.saveFile({ name: 'report.pdf', bytes: new Uint8Array([1]), mime: 'application/pdf' })).toStrictEqual({
+                ok: true,
+                value: null
+            });
+            expect(await world.api.host.pickFile()).toStrictEqual({ ok: true, value: null });
+            expect(world.saved()).toEqual([]);
         });
 
         test('says nothing when it opens the view in front, and shows no failure for an action a person stopped', async () => {

@@ -83,6 +83,7 @@ var EXTENSION_CLIENT_PERMISSIONS = {
   Chat: "agents.start",
   ...Object.fromEntries(Object.entries(EXTENSION_ACTIONS).map(([action, permission]) => [extensionActionCall(action), permission]))
 };
+var EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;
 
 // apps/server/src/extensions/policy.ts
 var STORAGE_ASKS = new Set(["storage.get", "storage.set", "storage.delete"]);

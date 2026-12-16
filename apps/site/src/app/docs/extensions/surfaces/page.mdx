@@ -138,7 +138,7 @@ const rename = defineOverlay<{ name: string }, string>({
 const name = await rename.open({ name: 'Draft' });
 ```
 
-For a plain question, `host.confirm`, `host.prompt` and `host.pick` ask through Ruimte's own dialogs.
+For a plain question, `host.confirm`, `host.prompt` and `host.pick` ask through Ruimte's own dialogs. To save a file or read one the person picks, `host.saveFile` and `host.pickFile` open the system's dialogs ([Files on this computer](/docs/extensions/machine#files-on-this-computer)).
 
 `defineCanvasOverlay` draws over the whole canvas, under Ruimte's own controls. It lets clicks through; set `pointer-events: auto` on what should take them. No kind draws while a node is maximized.
 

@@ -492,12 +492,33 @@ export function useProviders(): { id: string; name: string }[];
 /** Needs the permission `usage.read`. `used` runs from 0 to 1. */
 export function useUsageLimits(): { provider: string; plan: string | null; windows: { label: string; used: number; resetsAt: number | null }[] }[];
 
+/** A file the person picked with `host.pickFile`: its name, its bytes and, where the dialog says, its path. */
+export interface PickedFile {
+    name: string;
+    bytes: Uint8Array;
+    path?: string;
+}
+
 export const host: {
     /** Marks work that is no action as busy: a spinner on `nodes` until it is done, which also stops it through the signal. */
     busy<Value>(work: { title: string; nodes?: NodeRef[] }, run: (signal: AbortSignal) => Value | Promise<Value>): Promise<Value>;
     notify(text: string, options?: { tone?: 'neutral' | 'error'; action?: { title: string; run(): void } }): void;
     /** Null when the person closed the picker. */
     pickFolder(initial?: string): Promise<string | null>;
+    /**
+     * Writes `bytes` to a file on this computer, where the person points the save dialog that suggests `name`, and
+     * answers its path, or null when they cancelled. The file takes its name only once every byte is written, so a save
+     * that breaks off leaves a file that was there as it was. At most 32 MiB, past which it answers `limit`. Only the
+     * desktop app has the dialog: in a browser it answers `unavailable`. Throws for a `name` that is a path.
+     */
+    saveFile(file: { name: string; bytes: Uint8Array; mime: string }): Promise<Result<string | null>>;
+    /**
+     * Reads a file the person picks in the open dialog, of these `extensions` (without a dot) or any, once, with no
+     * lasting access to it. Null when they cancelled. Only a regular file, never through a link, and at most 32 MiB, past
+     * which it answers `limit`. `path` is where it lies on this computer, for what a person reads only. Only the desktop
+     * app has the dialog: in a browser it answers `unavailable`.
+     */
+    pickFile(options?: { extensions?: string[] }): Promise<Result<PickedFile | null>>;
     openSettings(): void;
     confirm(options: { title: string; body: string; danger?: boolean }): Promise<boolean>;
     /** Null when the person dismissed it. */

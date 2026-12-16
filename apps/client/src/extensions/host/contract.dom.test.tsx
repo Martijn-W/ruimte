@@ -24,6 +24,7 @@ import { TransportError } from '@/transport';
 import { clientContract, NAME, SEED, type ContractScreen, type SeedNode } from '../../../../../extensions/poc/contract/contract/client';
 import { chatInfoOf } from '../../../testing/chat-info';
 import { clickOn, mount, until, type Mounted } from '../../../testing/dom';
+import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
 import { fakeProvider } from '../../../testing/fake-provider';
 import { emptyCanvas } from '../../../testing/project-fixtures';
@@ -44,6 +45,7 @@ afterEach(async () => {
     stopAnswering?.();
     stopAnswering = null;
     forgetExtension(ID);
+    removeDesktop();
     delete document.documentElement.dataset.theme;
     useChats.setState({ byKey: {}, statusByKey: {} });
     useSessions.setState({ byKey: {} });
@@ -339,6 +341,28 @@ clientContract(async (permissions, seed = {}) => {
         );
     }
 
+    const saved: { path: string; bytes: Uint8Array }[] = [];
+
+    if (seed.dialogs !== undefined) {
+        const { save, pick } = seed.dialogs;
+        const pieces: Uint8Array[] = [];
+
+        // The shell's save stream and open dialog, which take a file only once it is whole.
+        installDesktop({
+            saveFileStream: {
+                begin: async () => save,
+                write: async (_id, bytes) => void pieces.push(bytes),
+                end: async () => {
+                    saved.push({ path: save ?? '', bytes: new Uint8Array(pieces.flatMap((piece) => [...piece])) });
+
+                    return save ?? '';
+                },
+                abort: async () => void pieces.splice(0)
+            },
+            openFile: async () => (pick === null ? null : { kind: 'file', name: pick.name, path: pick.path ?? '', bytes: pick.bytes })
+        });
+    }
+
     const api = clientApiFor(extension);
     const draw = async (element: ReactElement): Promise<ContractScreen> => {
         const mounted = mount();
@@ -432,6 +456,7 @@ clientContract(async (permissions, seed = {}) => {
                 .getState()
                 .edges.map((edge) => ({ from: edge.from, to: edge.to })),
         focused: () => [...focused],
+        saved: () => [...saved],
         settingsSections: () =>
             useContributions
                 .getState()

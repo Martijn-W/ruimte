@@ -84,6 +84,9 @@ export const EXTENSION_CALLS_WITHOUT_PERMISSION: readonly string[] = [
     'host.busy',
     'host.notify',
     'host.pickFolder',
+    // The dialog is the person's consent, and it reaches only the file they chose.
+    'host.saveFile',
+    'host.pickFile',
     'host.openSettings',
     'host.confirm',
     'host.prompt',
@@ -181,6 +184,56 @@ export function extensionProjectPath(folder: string, path: string): string | nul
     }
 
     return joined;
+}
+
+/* The most `host.saveFile` writes and `host.pickFile` reads, the bound of one read or write of a machine's file. */
+export const EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;
+
+const FILE_NAME_MAX_LENGTH = 255;
+const PICK_EXTENSIONS_MAX = 16;
+const PICK_EXTENSION = /^[a-z0-9]{1,10}$/i;
+const MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
+
+/*
+ * Why the file `host.saveFile` is handed is of the wrong shape, or null when it is right: a name a save dialog can suggest,
+ * never a path, a MIME type and bytes. Its size is no question of shape: past the bound the call answers `limit`.
+ */
+export function saveFileProblem(file: unknown): string | null {
+    const { name, bytes, mime } = (typeof file === 'object' && file !== null ? file : {}) as { name?: unknown; bytes?: unknown; mime?: unknown };
+
+    if (typeof name !== 'string' || name.trim() === '' || name === '.' || name === '..' || name.length > FILE_NAME_MAX_LENGTH || /[/\\\0]/.test(name)) {
+        return 'saveFile: name is a file name, not a path';
+    }
+
+    if (!(bytes instanceof Uint8Array)) {
+        return 'saveFile: bytes is a Uint8Array';
+    }
+
+    if (typeof mime !== 'string' || !MIME.test(mime)) {
+        return 'saveFile: mime is a MIME type, such as application/pdf';
+    }
+
+    return null;
+}
+
+/* Why what `host.pickFile` is handed is of the wrong shape, or null when it is right: at most 16 extensions, each without a dot. */
+export function pickFileProblem(options: unknown): string | null {
+    if (options === undefined) {
+        return null;
+    }
+
+    const extensions = typeof options === 'object' && options !== null ? (options as { extensions?: unknown }).extensions : null;
+
+    if (
+        extensions !== undefined &&
+        (!Array.isArray(extensions) ||
+            extensions.length > PICK_EXTENSIONS_MAX ||
+            !extensions.every((extension) => typeof extension === 'string' && PICK_EXTENSION.test(extension)))
+    ) {
+        return `pickFile: extensions are at most ${PICK_EXTENSIONS_MAX} of a few letters or digits without a dot, such as md`;
+    }
+
+    return null;
 }
 
 /* What an extension's `locales/<language>.json` holds: words, by key, nested as deep as it likes. */

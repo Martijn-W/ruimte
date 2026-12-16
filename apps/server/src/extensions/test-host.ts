@@ -171,6 +171,7 @@ export class TestHost {
     readonly opened: PublicTesting.TestHost['opened'] = [];
     readonly panels: PublicTesting.TestHost['panels'] = {};
     readonly copied: string[] = [];
+    readonly saved: PublicTesting.TestHost['saved'] = [];
     readonly calls: PublicTesting.TestCall[] = [];
     readonly logs: string[] = [];
     readonly storage: { computer: Record<string, Json>; project: Record<string, Json>; machine: Record<string, Json> };
@@ -973,7 +974,7 @@ export class TestHost {
         });
     }
 
-    ask<Value>(kind: 'confirm' | 'prompt' | 'pick' | 'folder', title: string, answer: Value, body?: string): Value {
+    ask<Value>(kind: PublicTesting.TestHost['dialogs'][number]['kind'], title: string, answer: Value, body?: string): Value {
         this.dialogs.push({ kind, title, ...(body === undefined ? {} : { body }), answer });
 
         return answer;

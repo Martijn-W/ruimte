@@ -206,6 +206,30 @@ const confirmed = await host.confirm({
 
 `host.prompt`, `host.pick`, `host.pickFolder`, `host.openUrl`, `host.copy` and `host.openSettings` do what their names say.
 
+## Files on this computer
+
+`host.saveFile` writes bytes your extension made to a file where the person points the save dialog. `host.pickFile` reads a file the person picks in the open dialog. The dialog is the permission, so neither needs one in the manifest, and neither reaches any file besides the one the person chose:
+
+```ts
+const saved = await host.saveFile({
+    name: 'notes.pdf',
+    bytes: pdf,
+    mime: 'application/pdf'
+});
+
+const picked = await host.pickFile({
+    extensions: ['md', 'markdown']
+});
+
+if (picked.ok && picked.value !== null) {
+    const text = new TextDecoder().decode(picked.value.bytes);
+}
+```
+
+Both answer a `Result`, with `value: null` when the person cancels. `saveFile` answers the path it wrote. The file gets its name only once every byte is written, so a save that breaks off leaves the old file as it was. `pickFile` answers the file's `name`, its `bytes` and its `path`. The path is only something to show the person: it gives you no later access to the file. It reads only a regular file, never through a link.
+
+Each call takes at most 32 MiB and answers `limit` past that. A `name` that is a path, or an extension with a dot, throws. These calls work only in the desktop app. In a browser, or in a desktop app from before them, they answer `unavailable`, so show the person why instead of trying something else.
+
 ## Usage
 
 With `usage.read`, `useUsageLimits()` reads how much of each plan window the person used, from 0 to 1.

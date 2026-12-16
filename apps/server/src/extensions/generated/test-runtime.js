@@ -6188,6 +6188,34 @@ function extensionProjectPath(folder, path) {
   }
   return joined;
 }
+var EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;
+var FILE_NAME_MAX_LENGTH = 255;
+var PICK_EXTENSIONS_MAX = 16;
+var PICK_EXTENSION = /^[a-z0-9]{1,10}$/i;
+var MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
+function saveFileProblem(file) {
+  const { name, bytes, mime } = typeof file === "object" && file !== null ? file : {};
+  if (typeof name !== "string" || name.trim() === "" || name === "." || name === ".." || name.length > FILE_NAME_MAX_LENGTH || /[/\\\0]/.test(name)) {
+    return "saveFile: name is a file name, not a path";
+  }
+  if (!(bytes instanceof Uint8Array)) {
+    return "saveFile: bytes is a Uint8Array";
+  }
+  if (typeof mime !== "string" || !MIME.test(mime)) {
+    return "saveFile: mime is a MIME type, such as application/pdf";
+  }
+  return null;
+}
+function pickFileProblem(options) {
+  if (options === undefined) {
+    return null;
+  }
+  const extensions = typeof options === "object" && options !== null ? options.extensions : null;
+  if (extensions !== undefined && (!Array.isArray(extensions) || extensions.length > PICK_EXTENSIONS_MAX || !extensions.every((extension) => typeof extension === "string" && PICK_EXTENSION.test(extension)))) {
+    return `pickFile: extensions are at most ${PICK_EXTENSIONS_MAX} of a few letters or digits without a dot, such as md`;
+  }
+  return null;
+}
 function wordsOver(english, own) {
   const merged = { ...english };
   for (const [key, value] of Object.entries(own)) {
@@ -6968,6 +6996,7 @@ class TestHost {
   opened = [];
   panels = {};
   copied = [];
+  saved = [];
   calls = [];
   logs = [];
   storage;
@@ -7550,6 +7579,12 @@ class TestHost {
 
 // apps/server/src/extensions/test-client.ts
 var ARRANGE_GAP = 40;
+var FILE_LIMIT_TEXT = `${EXTENSION_FILE_MAX_BYTES / 1024 / 1024} MiB`;
+function assertShape(problem) {
+  if (problem !== null) {
+    throw new TypeError(problem);
+  }
+}
 function assertLazy(surface, what) {
   const problem = lazyComponentProblem(surface, what);
   if (problem !== null) {
@@ -8036,6 +8071,43 @@ function clientApi(host) {
         host.notifications.push({ text, tone: options?.tone ?? "neutral", ...options?.action === undefined ? {} : { action: options.action.title } });
       },
       pickFolder: async (initial) => host.ask("folder", initial ?? "", host.answers.pickFolder ?? null),
+      saveFile: (file) => {
+        assertShape(saveFileProblem(file));
+        return host.settle("host.saveFile", [file], () => {
+          if (file.bytes.length > EXTENSION_FILE_MAX_BYTES) {
+            throw new Refused("limit", `${file.name} is larger than ${FILE_LIMIT_TEXT}`);
+          }
+          const answer = host.answers.saveFile;
+          if (answer === undefined) {
+            throw new Refused("unavailable", "Saving a file needs the desktop app");
+          }
+          const bytes = file.bytes.slice();
+          const path = host.ask("save", file.name, typeof answer === "function" ? answer({ name: file.name, mime: file.mime, size: bytes.length }) : answer);
+          if (path !== null) {
+            host.saved.push({ name: file.name, mime: file.mime, bytes, path });
+          }
+          return path;
+        });
+      },
+      pickFile: (options) => {
+        assertShape(pickFileProblem(options));
+        const extensions = [...options?.extensions ?? []];
+        return host.settle("host.pickFile", options === undefined ? [] : [options], () => {
+          const answer = host.answers.pickFile;
+          if (answer === undefined) {
+            throw new Refused("unavailable", "Picking a file needs the desktop app");
+          }
+          const picked = typeof answer === "function" ? answer({ extensions }) : answer;
+          host.ask("file", extensions.join(", "), picked === null ? null : picked.name);
+          if (picked === null) {
+            return null;
+          }
+          if (picked.bytes.length > EXTENSION_FILE_MAX_BYTES) {
+            throw new Refused("limit", `${picked.name} is larger than ${FILE_LIMIT_TEXT}`);
+          }
+          return { name: picked.name, bytes: picked.bytes.slice(), ...picked.path === undefined ? {} : { path: picked.path } };
+        });
+      },
       openSettings() {
         host.opened.push({ kind: "settings" });
       },
@@ -8449,6 +8521,7 @@ function publicHost(host, api) {
     opened: host.opened,
     panels: host.panels,
     copied: host.copied,
+    saved: host.saved,
     server: {
       get calls() {
         return host.calls.filter((call) => call.method.startsWith("server "));
@@ -8484,6 +8557,8 @@ var ANSWERS = Object.keys({
   prompt: true,
   pick: true,
   pickFolder: true,
+  saveFile: true,
+  pickFile: true,
   overlays: true,
   server: true,
   "agents.run": true,

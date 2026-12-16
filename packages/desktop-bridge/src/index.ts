@@ -14,6 +14,7 @@ export * from './power.ts';
 export * from './window.ts';
 export * from './window-controls.ts';
 export * from './database.ts';
+export * from './open-file.ts';
 export * from './machine.ts';
 export * from './browser.ts';
 export * from './machine-ports.ts';

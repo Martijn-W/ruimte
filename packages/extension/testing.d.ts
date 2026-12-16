@@ -14,6 +14,7 @@ import type {
     GitStatus,
     NodeColor,
     NodeInfo,
+    PickedFile,
     Returned,
     SlotContexts,
     SlotName,
@@ -81,6 +82,13 @@ export interface TestHostAnswers {
     /** The label of the item the person picks, as `label` wrote it. Null, by default, is a dismissed picker. */
     pick?: string | null | ((options: { title: string; labels: string[] }) => string | null);
     pickFolder?: string | null;
+    /**
+     * Where the person saves what `host.saveFile` hands the dialog, as a path; null is a cancelled dialog. Unanswered, it
+     * answers `unavailable`, as in a browser.
+     */
+    saveFile?: string | null | ((file: { name: string; mime: string; size: number }) => string | null);
+    /** The file the person picks in the dialog of `host.pickFile`; null is a cancelled dialog. Unanswered, it answers `unavailable`, as in a browser. */
+    pickFile?: PickedFile | null | ((options: { extensions: string[] }) => PickedFile | null);
     /** What an overlay closes with, by the id it gave `defineOverlay`. Null, by default, is a dismissed one. */
     overlays?: Record<string, (params: never) => unknown>;
     /**
@@ -265,13 +273,15 @@ export interface TestHost {
     views(): { id: string; kind: string; name: string; active: boolean }[];
     /** What `host.notify` said, and each failure a person was shown. */
     notifications: { text: string; detail?: string; tone: 'neutral' | 'error'; action?: string }[];
-    /** Each question the person was asked, with their answer. */
-    dialogs: { kind: 'confirm' | 'prompt' | 'pick' | 'folder'; title: string; body?: string; answer: unknown }[];
+    /** Each question the person was asked, with their answer. A save or file dialog is titled by the name it suggests or the extensions it shows. */
+    dialogs: { kind: 'confirm' | 'prompt' | 'pick' | 'folder' | 'save' | 'file'; title: string; body?: string; answer: unknown }[];
     /** What opened: a panel, view or overlay of the extension by its id, a file by its path, a url, or settings. */
     opened: { kind: 'panel' | 'view' | 'overlay' | 'file' | 'url' | 'settings'; id?: string; params?: unknown }[];
     /** Each panel's state, by the id it gave `definePanel`. */
     panels: Record<string, { title: string; badge: string | null; open: boolean; params: unknown }>;
     copied: string[];
+    /** Each file `host.saveFile` wrote, where the person saved it, in order. */
+    saved: { name: string; mime: string; bytes: Uint8Array; path: string }[];
     server: { calls: TestCall[] };
     agents: { calls: TestCall[] };
     /** Every call that answered a Result, in order. */
