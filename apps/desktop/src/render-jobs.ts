@@ -1,10 +1,13 @@
-import { EXTENSION_IMAGE_MAX_PIXELS } from '@ruimte/contracts/extension-client';
+import {
+    EXTENSION_IMAGE_MAX_PIXELS,
+    RENDER_PNG_MAX_EDGE,
+    RENDER_PNG_MAX_SCALE,
+    RENDER_PNG_MAX_WIDTH,
+    RENDER_PNG_MIN_SCALE
+} from '@ruimte/contracts/extension-client';
 import {
     RENDER_DOCUMENT_MAX_BYTES,
     RENDER_PAPER_SIZES,
-    RENDER_PNG_MAX_SCALE,
-    RENDER_PNG_MAX_WIDTH,
-    RENDER_PNG_MIN_SCALE,
     type RenderDocumentRequest,
     type RenderDocumentResult,
     type RenderErrorCode,
@@ -114,9 +117,6 @@ export function parseRenderRequest(value: unknown): RenderDocumentRequest | null
     return { format: 'pdf', html: value.html, page: { size: size as RenderPaperSize, landscape, margins } };
 }
 
-/* The largest side of a capture, in device pixels, that the shell asks of Chromium; a taller document is refused, never cut. */
-export const RENDER_PNG_MAX_EDGE = 16384;
-
 /* Chromium's page zoom goes from a quarter to five times. */
 const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 5;
@@ -126,6 +126,7 @@ export interface PngLimits {
     maxEdge: number;
 }
 
+/* A capture's side past `RENDER_PNG_MAX_EDGE` device pixels is refused, never cut. */
 const PNG_LIMITS: PngLimits = { maxPixels: EXTENSION_IMAGE_MAX_PIXELS, maxEdge: RENDER_PNG_MAX_EDGE };
 
 export interface PngLayout {

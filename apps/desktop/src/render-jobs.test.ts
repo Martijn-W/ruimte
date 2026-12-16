@@ -1,15 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { RENDER_PNG_MAX_EDGE } from '@ruimte/contracts/extension-client';
 import type { RenderPdfRequest, RenderPngRequest } from '@ruimte/desktop-bridge';
-import {
-    createRenderJobs,
-    parseRenderRequest,
-    pngCapture,
-    pngLayout,
-    RENDER_PNG_MAX_EDGE,
-    RenderFailure,
-    type RenderJob,
-    type RenderJobsOptions
-} from './render-jobs';
+import { createRenderJobs, parseRenderRequest, pngCapture, pngLayout, RenderFailure, type RenderJob, type RenderJobsOptions } from './render-jobs';
 
 const PAGE = { size: 'A4', landscape: false, margins: 'default' } as const;
 

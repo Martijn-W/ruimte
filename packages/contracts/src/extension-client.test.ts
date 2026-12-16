@@ -224,7 +224,8 @@ describe('what an extension renders', () => {
         [{ html: 3 }, { format: 'pdf' }, 'html'],
         [{ html: '<p>' }, undefined, 'options'],
         [{ html: '<p>' }, {}, 'format'],
-        [{ html: '<p>' }, { format: 'jpeg' }, 'format'],
+        [{ html: '<p>' }, { format: 3 }, 'format'],
+        [{ html: '<p>' }, { format: '' }, 'format'],
         [{ node: 'a' }, { format: 'png' }, 'node'],
         [{ view: {} }, { format: 'png' }, 'view'],
         [{ node: { id: 'a' }, view: { id: 'b' } }, { format: 'png' }, 'target'],
@@ -252,6 +253,13 @@ describe('what an extension renders', () => {
         expect(renderProblem({ view: { id: 'diagram-1' } }, { format: 'png', scale: 0.5 })).toBeNull();
     });
 
+    test('takes a format this Ruimte does not know as a shape, and answers it unavailable', () => {
+        expect(renderProblem({ html: '<p>' }, { format: 'jpeg', scale: 2, page: { size: 'A4' } })).toBeNull();
+        expect(renderProblem({ html: '<p>' }, { format: 'jpeg', scale: 9 })).toContain('scale');
+        expect(renderUnavailable(null, 'jpeg')).toBe('This Ruimte cannot render to jpeg');
+        expect(renderUnavailable('drawing', 'jpeg')).toBe('This Ruimte cannot render to jpeg');
+    });
+
     test('asks files.read for a file, context.read for a node or a view and nothing for a component or HTML', () => {
         expect(renderPermissions({ file: 'notes.md' })).toEqual(['files.read']);
         expect(renderPermissions({ node: { id: 'a' } })).toEqual(['context.read']);
@@ -262,6 +270,7 @@ describe('what an extension renders', () => {
 
     test('asks what the kind reads on top, and says which kinds and formats render', () => {
         expect(renderKindPermissions('file')).toEqual(['files.read']);
+        expect(renderKindPermissions('note')).toEqual(['files.read']);
         expect(renderKindPermissions('drawing')).toEqual([]);
         expect(renderKindPermissions('terminal')).toBeNull();
         expect(renderKindPermissions('toString')).toBeNull();

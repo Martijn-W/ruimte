@@ -32,13 +32,9 @@ export interface RenderPngRequest {
 
 export type RenderDocumentRequest = RenderPdfRequest | RenderPngRequest;
 
-export const RENDER_PNG_MIN_SCALE = 0.5;
-export const RENDER_PNG_MAX_SCALE = 4;
-/* The widest layout a PNG takes, in CSS pixels. */
-export const RENDER_PNG_MAX_WIDTH = 8192;
 /*
- * An image larger than `EXTENSION_IMAGE_MAX_PIXELS` (`@ruimte/contracts/extension-client`), in pixels of the result,
- * answers `limit`: one bound for a picture Ruimte renders and one an extension copies.
+ * The bounds of a PNG's width, scale, longest side and area are `RENDER_PNG_*` and `EXTENSION_IMAGE_MAX_PIXELS` in
+ * `@ruimte/contracts/extension-client`, one source for the client and the shell; past one the shell answers `limit`.
  */
 
 /* `limit`: the document, the image or the queue is too large. `timeout`: not printed within the deadline. `failed`: anything else, with why. */

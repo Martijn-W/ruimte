@@ -1,4 +1,11 @@
-import { EXTENSION_IMAGE_MAX_PIXELS, type ExtensionRenderFormat, type ExtensionRenderPage, type ProjectNode, type ProjectView } from '@ruimte/contracts';
+import {
+    EXTENSION_IMAGE_MAX_PIXELS,
+    RENDER_PNG_MAX_EDGE,
+    type ExtensionRenderFormat,
+    type ExtensionRenderPage,
+    type ProjectNode,
+    type ProjectView
+} from '@ruimte/contracts';
 import type { RenderDocumentRequest, RenderDocumentResult } from '@ruimte/desktop-bridge';
 import { RenderError, type RenderTheme } from '@/render-port/render-port';
 import type { Transport } from '@/transport-api/transport';
@@ -48,8 +55,12 @@ export function mirroredViewId(subject: ExportSubject): string | null {
     return subject.from === 'view' ? subject.view.id : (subject.node.viewId ?? null);
 }
 
-/* Throws `limit` for a PNG past the one bound of a picture Ruimte renders, before a canvas of it is made. */
+/* Throws `limit` for a PNG past the bounds of a picture Ruimte renders, a side or its area, before a canvas of it is made. */
 export function assertImageFits(width: number, height: number): void {
+    if (Math.max(width, height) > RENDER_PNG_MAX_EDGE) {
+        throw new RenderError('limit', `The png would be ${width} by ${height}, longer than ${RENDER_PNG_MAX_EDGE} pixels on a side`);
+    }
+
     if (width * height > EXTENSION_IMAGE_MAX_PIXELS) {
         throw new RenderError('limit', `The png would be ${width} by ${height}, more than ${EXTENSION_IMAGE_MAX_PIXELS} pixels`);
     }

@@ -382,10 +382,14 @@ export const RENDER_FORMATS = ['pdf', 'png', 'svg'] as const;
 export type ExtensionRenderFormat = (typeof RENDER_FORMATS)[number];
 const RENDER_THEMES = ['light', 'dark'];
 const RENDER_TARGET_KEYS = ['file', 'component', 'html', 'node', 'view'];
-/* The bounds of a PNG's layout width and scale, the same as the shell's (`RENDER_PNG_MAX_WIDTH`, `@ruimte/desktop-bridge`). */
+/*
+ * The bounds of a PNG, for the client and the shell alike: its layout width in CSS pixels, its scale, and its longest
+ * side in pixels of the result, beside `EXTENSION_IMAGE_MAX_PIXELS` for its area. Past the side or the area it is `limit`.
+ */
 export const RENDER_PNG_MAX_WIDTH = 8192;
 export const RENDER_PNG_MIN_SCALE = 0.5;
 export const RENDER_PNG_MAX_SCALE = 4;
+export const RENDER_PNG_MAX_EDGE = 16384;
 
 /*
  * What a node or a view of each kind renders to, and the permissions it asks beside `context.read`. Every other kind
@@ -393,11 +397,15 @@ export const RENDER_PNG_MAX_SCALE = 4;
  */
 export const RENDER_KINDS: Readonly<Record<string, { formats: readonly ExtensionRenderFormat[]; permissions: readonly string[] }>> = {
     file: { formats: ['pdf', 'png'], permissions: ['files.read'] },
-    note: { formats: ['pdf', 'png'], permissions: [] },
+    note: { formats: ['pdf', 'png'], permissions: ['files.read'] },
     drawing: { formats: ['png', 'svg'], permissions: [] },
     diagram: { formats: ['png', 'svg'], permissions: [] }
 };
 const DIRECT_RENDER_FORMATS: readonly ExtensionRenderFormat[] = ['pdf', 'png'];
+
+function isRenderFormat(format: string): format is ExtensionRenderFormat {
+    return (RENDER_FORMATS as readonly string[]).includes(format);
+}
 
 export interface ExtensionRenderPage {
     size?: (typeof RENDER_PAPER_SIZES)[number];
@@ -411,8 +419,9 @@ function oneOf(value: unknown, allowed: readonly string[]): boolean {
 
 /*
  * Why what `host.render` is handed is of the wrong shape, or null when it is right: one target, a file by its path, a
- * lazy component with its props or HTML, and options with a format it makes. Whether the file is inside the project is
- * no question of shape: outside it the call answers `outside-project`.
+ * lazy component with its props or HTML, and options that name a format. Whether the file is inside the project is no
+ * question of shape: outside it the call answers `outside-project`. Nor is a format this Ruimte does not know, which
+ * answers `unavailable` (`renderUnavailable`), so an extension can ask for what a later Ruimte adds and hear it is missing.
  */
 export function renderProblem(target: unknown, options: unknown): string | null {
     const named = typeof target === 'object' && target !== null ? RENDER_TARGET_KEYS.filter((key) => key in target) : [];
@@ -461,15 +470,17 @@ export function renderProblem(target: unknown, options: unknown): string | null 
 
     const { format, theme, page, css, title, width, scale } = options as Record<string, unknown>;
 
-    if (format === undefined || !oneOf(format, RENDER_FORMATS)) {
+    if (typeof format !== 'string' || format === '') {
         return `render: format is one of ${RENDER_FORMATS.join(', ')}`;
     }
 
-    if (page !== undefined && format !== 'pdf') {
+    const known = isRenderFormat(format);
+
+    if (known && page !== undefined && format !== 'pdf') {
         return 'render: page is for a pdf';
     }
 
-    if ((width !== undefined || scale !== undefined) && format !== 'png') {
+    if (known && (width !== undefined || scale !== undefined) && format !== 'png') {
         return 'render: width and scale are for a png';
     }
 
@@ -534,10 +545,15 @@ export function renderKindPermissions(kind: string): readonly string[] | null {
 }
 
 /*
- * Why a render to `format` is unavailable for what it draws, or null when it renders: a node or a view by its kind, or
- * null for a file, a component or HTML handed in directly. SVG is only for a drawing or a diagram, which are vectors.
+ * Why a render to `format` is unavailable for what it draws, or null when it renders: a format this Ruimte does not
+ * know, or a node or a view by its kind, or null for a file, a component or HTML handed in directly. SVG is only for a
+ * drawing or a diagram, which are vectors.
  */
-export function renderUnavailable(kind: string | null, format: ExtensionRenderFormat): string | null {
+export function renderUnavailable(kind: string | null, format: string): string | null {
+    if (!isRenderFormat(format)) {
+        return `This Ruimte cannot render to ${format}`;
+    }
+
     if (kind === null) {
         return DIRECT_RENDER_FORMATS.includes(format) ? null : `Only a drawing or a diagram renders to ${format}`;
     }

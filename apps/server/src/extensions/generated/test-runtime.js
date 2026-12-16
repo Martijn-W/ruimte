@@ -6307,11 +6307,14 @@ var RENDER_PNG_MIN_SCALE = 0.5;
 var RENDER_PNG_MAX_SCALE = 4;
 var RENDER_KINDS = {
   file: { formats: ["pdf", "png"], permissions: ["files.read"] },
-  note: { formats: ["pdf", "png"], permissions: [] },
+  note: { formats: ["pdf", "png"], permissions: ["files.read"] },
   drawing: { formats: ["png", "svg"], permissions: [] },
   diagram: { formats: ["png", "svg"], permissions: [] }
 };
 var DIRECT_RENDER_FORMATS = ["pdf", "png"];
+function isRenderFormat(format) {
+  return RENDER_FORMATS.includes(format);
+}
 function oneOf(value, allowed) {
   return value === undefined || allowed.includes(value);
 }
@@ -6348,13 +6351,14 @@ function renderProblem(target, options) {
     return `render: options name a format, one of ${RENDER_FORMATS.join(", ")}`;
   }
   const { format, theme, page, css, title, width, scale } = options;
-  if (format === undefined || !oneOf(format, RENDER_FORMATS)) {
+  if (typeof format !== "string" || format === "") {
     return `render: format is one of ${RENDER_FORMATS.join(", ")}`;
   }
-  if (page !== undefined && format !== "pdf") {
+  const known = isRenderFormat(format);
+  if (known && page !== undefined && format !== "pdf") {
     return "render: page is for a pdf";
   }
-  if ((width !== undefined || scale !== undefined) && format !== "png") {
+  if (known && (width !== undefined || scale !== undefined) && format !== "png") {
     return "render: width and scale are for a png";
   }
   if (width !== undefined && (typeof width !== "number" || !Number.isInteger(width) || width < 1 || width > RENDER_PNG_MAX_WIDTH)) {
@@ -6399,6 +6403,9 @@ function renderKindPermissions(kind) {
   return Object.hasOwn(RENDER_KINDS, kind) ? RENDER_KINDS[kind].permissions : null;
 }
 function renderUnavailable(kind, format) {
+  if (!isRenderFormat(format)) {
+    return `This Ruimte cannot render to ${format}`;
+  }
   if (kind === null) {
     return DIRECT_RENDER_FORMATS.includes(format) ? null : `Only a drawing or a diagram renders to ${format}`;
   }
