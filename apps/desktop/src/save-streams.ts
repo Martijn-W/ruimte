@@ -140,6 +140,19 @@ interface SavePage {
     once(event: 'destroyed', listener: () => void): void;
 }
 
+/* The last part of a name after a dot with something before it, of a few letters or digits: what a save dialog can filter on. */
+const SAVE_EXTENSION = /[^.]\.([a-z0-9]{1,10})$/i;
+
+/*
+ * The save dialog's filter for a suggested name: its own extension, or none. A filter of a name without one would have
+ * macOS append the whole name, so `README` would land as `README.README`.
+ */
+export function saveDialogFilters(suggestedName: string, mime: string): { name: string; extensions: string[] }[] {
+    const extension = SAVE_EXTENSION.exec(suggestedName)?.[1];
+
+    return extension === undefined ? [] : [{ name: mime, extensions: [extension] }];
+}
+
 /* A reload keeps the window but loses the caller, even while the dialog is up. */
 export function createSaveDialog(streams: SaveStreams) {
     const pages = new Map<number, symbol>();

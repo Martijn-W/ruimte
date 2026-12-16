@@ -9,7 +9,7 @@ import { electron } from '../electron';
 import { copyablePaths, copyFilesOnWindows, fileClipboard, osClipboardFormat } from '../file-clipboard';
 import { openFileFilters, parseOpenFileRequest, readPickedFile } from '../open-file';
 import { openImageCopy } from '../open-image';
-import { createSaveDialog, SaveStreams } from '../save-streams';
+import { createSaveDialog, saveDialogFilters, SaveStreams } from '../save-streams';
 import { isSystemSettingsPane } from '../web-guards';
 import type { DesktopIpc } from './ipc';
 
@@ -24,14 +24,9 @@ function openedPath(result: Electron.OpenDialogReturnValue): string | null {
 }
 
 async function askSavePath(window: Electron.BrowserWindow, suggestedName: string, mime: string): Promise<string | null> {
-    const extension = suggestedName.split('.').pop() ?? '';
+    const filters = saveDialogFilters(suggestedName, mime);
 
-    return savedPath(
-        await dialog.showSaveDialog(window, {
-            defaultPath: suggestedName,
-            ...(extension ? { filters: [{ name: mime, extensions: [extension] }] } : {})
-        })
-    );
+    return savedPath(await dialog.showSaveDialog(window, { defaultPath: suggestedName, ...(filters.length === 0 ? {} : { filters }) }));
 }
 
 export function installDialogs(ipc: DesktopIpc, language: () => string | undefined): void {

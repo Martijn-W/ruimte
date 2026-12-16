@@ -353,6 +353,10 @@ async function pickedFile(extensions: readonly string[]): Promise<{ name: string
         throw new Refused('refused', `${opened.name} is not a regular file`);
     }
 
+    if (opened.kind === 'unreadable') {
+        throw new Refused('refused', `${opened.name} could not be read`);
+    }
+
     return { name: opened.name, bytes: opened.bytes, path: opened.path };
 }
 

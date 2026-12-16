@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { EventEmitter } from 'node:events';
 import { mkdtemp, open, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createSaveDialog, SAVE_STREAM_PIECE_MAX, SaveStreams } from './save-streams';
+import { basename, join } from 'node:path';
+import { SAVE_FILE_NAME_MAX_BYTES } from '@ruimte/contracts/extension-client';
+import { createSaveDialog, SAVE_STREAM_PIECE_MAX, saveDialogFilters, SaveStreams } from './save-streams';
 
 const WINDOW = 1;
 const OTHER_WINDOW = 2;
@@ -176,5 +177,34 @@ describe('a save in pieces', () => {
         await expect(streams.write(WINDOW, id, new Uint8Array(SAVE_STREAM_PIECE_MAX + 1))).rejects.toThrow('at most');
         expect(await readdir(folder)).toEqual([]);
         expect(() => streams.write(WINDOW, id, bytes('more'))).toThrow('No such save');
+    });
+});
+
+describe('the hidden file of a save', () => {
+    test('stays within a name of 255 bytes for the longest name an extension may suggest', async () => {
+        const created: string[] = [];
+        const hidden = new SaveStreams(async (path) => {
+            created.push(path);
+
+            return { close: async () => {}, writeFile: async () => {} };
+        });
+        const name = `${'é'.repeat((SAVE_FILE_NAME_MAX_BYTES - 4) / 2)}.txt`;
+        expect(new TextEncoder().encode(name).length).toBe(SAVE_FILE_NAME_MAX_BYTES);
+
+        await hidden.begin(WINDOW, join(folder, name));
+
+        expect(created).toHaveLength(1);
+        expect(new TextEncoder().encode(basename(created[0] ?? '')).length).toBeLessThanOrEqual(255);
+    });
+});
+
+describe('the filter of a save dialog', () => {
+    test('filters on the extension of the suggested name', () => {
+        expect(saveDialogFilters('drawing.svg', 'image/svg+xml')).toEqual([{ name: 'image/svg+xml', extensions: ['svg'] }]);
+        expect(saveDialogFilters('archive.tar.gz', 'application/gzip')).toEqual([{ name: 'application/gzip', extensions: ['gz'] }]);
+    });
+
+    test.each([['README'], ['Notes v1.2 final'], ['.bashrc'], ['report.'], ['data.not-an-ext']])('has no filter for %p, which has no extension', (name) => {
+        expect(saveDialogFilters(name, 'text/plain')).toEqual([]);
     });
 });

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openFileFilters, parseOpenFileRequest, readPickedFile } from './open-file';
@@ -88,5 +88,17 @@ describe('the file a person picked', () => {
         await mkdir(join(folder, 'docs'));
 
         expect(await readPickedFile(join(folder, 'docs'), 1024)).toEqual({ kind: 'not-a-file', name: 'docs' });
+    });
+
+    test('answers unreadable for a file that went after the dialog', async () => {
+        expect(await readPickedFile(join(folder, 'gone.txt'), 1024)).toEqual({ kind: 'unreadable', name: 'gone.txt' });
+    });
+
+    // Root reads a file of any mode, so the refusal shows only to a person.
+    test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('answers unreadable for a file the shell may not read', async () => {
+        await writeFile(join(folder, 'locked.txt'), 'secret');
+        await chmod(join(folder, 'locked.txt'), 0o000);
+
+        expect(await readPickedFile(join(folder, 'locked.txt'), 1024)).toEqual({ kind: 'unreadable', name: 'locked.txt' });
     });
 });

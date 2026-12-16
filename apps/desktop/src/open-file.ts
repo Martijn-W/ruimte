@@ -27,11 +27,22 @@ export function openFileFilters(extensions: readonly string[]): DialogFilter[] {
     return extensions.length === 0 ? [] : [{ name: extensions.map((extension) => extension.toUpperCase()).join(', '), extensions: [...extensions] }];
 }
 
+function errorCode(error: unknown): string | undefined {
+    return (error as NodeJS.ErrnoException | null)?.code;
+}
+
 function linkOrSpecial(error: unknown): boolean {
-    const code = (error as NodeJS.ErrnoException | null)?.code;
+    const code = errorCode(error);
 
     // O_NOFOLLOW answers ELOOP on macOS and Linux and EMLINK on FreeBSD for a path that became a link.
     return code === 'ELOOP' || code === 'EMLINK' || code === 'ENXIO';
+}
+
+/* A file the shell may not read, or one that went between the dialog and the read: the person's to fix, no failure of the shell. */
+function unreadable(error: unknown): boolean {
+    const code = errorCode(error);
+
+    return code === 'EACCES' || code === 'EPERM' || code === 'ENOENT' || code === 'ENOTDIR';
 }
 
 /*
@@ -40,6 +51,19 @@ function linkOrSpecial(error: unknown): boolean {
  */
 export async function readPickedFile(path: string, limit: number): Promise<OpenedFile> {
     const name = basename(path);
+
+    try {
+        return await readRegularFile(path, name, limit);
+    } catch (error) {
+        if (unreadable(error)) {
+            return { kind: 'unreadable', name };
+        }
+
+        throw error;
+    }
+}
+
+async function readRegularFile(path: string, name: string, limit: number): Promise<OpenedFile> {
     const before = await lstat(path);
 
     if (!before.isFile()) {

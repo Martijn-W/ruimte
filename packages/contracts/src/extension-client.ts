@@ -189,20 +189,32 @@ export function extensionProjectPath(folder: string, path: string): string | nul
 /* The most `host.saveFile` writes and `host.pickFile` reads, the bound of one read or write of a machine's file. */
 export const EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;
 
-const FILE_NAME_MAX_LENGTH = 255;
+/*
+ * The longest name `host.saveFile` suggests, in UTF-8 bytes. A file system takes 255 per name: APFS and ext4 count bytes,
+ * NTFS counts UTF-16 units, of which a name never has more than it has UTF-8 bytes. The shell first writes beside the
+ * target under `.<name>.<uuid>.part`, 43 more (`SaveStreams`), so 200 leaves that hidden name room.
+ */
+export const SAVE_FILE_NAME_MAX_BYTES = 200;
+
+const FILE_NAME_BYTES = new TextEncoder();
 const PICK_EXTENSIONS_MAX = 16;
 const PICK_EXTENSION = /^[a-z0-9]{1,10}$/i;
 const MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 
 /*
  * Why the file `host.saveFile` is handed is of the wrong shape, or null when it is right: a name a save dialog can suggest,
- * never a path, a MIME type and bytes. Its size is no question of shape: past the bound the call answers `limit`.
+ * never a path and at most `SAVE_FILE_NAME_MAX_BYTES` in UTF-8, a MIME type and bytes. Its size is no question of shape:
+ * past the bound the call answers `limit`.
  */
 export function saveFileProblem(file: unknown): string | null {
     const { name, bytes, mime } = (typeof file === 'object' && file !== null ? file : {}) as { name?: unknown; bytes?: unknown; mime?: unknown };
 
-    if (typeof name !== 'string' || name.trim() === '' || name === '.' || name === '..' || name.length > FILE_NAME_MAX_LENGTH || /[/\\\0]/.test(name)) {
+    if (typeof name !== 'string' || name.trim() === '' || name === '.' || name === '..' || /[/\\\0]/.test(name)) {
         return 'saveFile: name is a file name, not a path';
+    }
+
+    if (FILE_NAME_BYTES.encode(name).length > SAVE_FILE_NAME_MAX_BYTES) {
+        return `saveFile: name is at most ${SAVE_FILE_NAME_MAX_BYTES} bytes in UTF-8`;
     }
 
     if (!(bytes instanceof Uint8Array)) {

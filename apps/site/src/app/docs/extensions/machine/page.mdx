@@ -226,9 +226,9 @@ if (picked.ok && picked.value !== null) {
 }
 ```
 
-Both answer a `Result`, with `value: null` when the person cancels. `saveFile` answers the path it wrote. The file gets its name only once every byte is written, so a save that breaks off leaves the old file as it was. `pickFile` answers the file's `name`, its `bytes` and its `path`. The path is only something to show the person: it gives you no later access to the file. It reads only a regular file, never through a link.
+Both answer a `Result`, with `value: null` when the person cancels. `saveFile` answers the path it wrote. The file gets its name only once every byte is written, so a save that breaks off leaves the old file as it was. `pickFile` answers the file's `name`, its `bytes` and its `path`. The path is only something to show the person: it gives you no later access to the file. It reads only a regular file, never through a link. A file it may not read, or one deleted before it reads it, answers `refused`.
 
-Each call takes at most 32 MiB and answers `limit` past that. A `name` that is a path, or an extension with a dot, throws. These calls work only in the desktop app. In a browser, or in a desktop app from before them, they answer `unavailable`, so show the person why instead of trying something else.
+Each call takes at most 32 MiB and answers `limit` past that. A `name` that is a path or longer than 200 bytes in UTF-8, or an extension with a dot, throws. These calls work only in the desktop app. In a browser, or in a desktop app from before them, they answer `unavailable`, so show the person why instead of trying something else.
 
 ## Usage
 

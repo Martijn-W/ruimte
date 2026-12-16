@@ -509,14 +509,16 @@ export const host: {
      * Writes `bytes` to a file on this computer, where the person points the save dialog that suggests `name`, and
      * answers its path, or null when they cancelled. The file takes its name only once every byte is written, so a save
      * that breaks off leaves a file that was there as it was. At most 32 MiB, past which it answers `limit`. Only the
-     * desktop app has the dialog: in a browser it answers `unavailable`. Throws for a `name` that is a path.
+     * desktop app has the dialog: in a browser it answers `unavailable`. Throws for a `name` that is a path or longer
+     * than 200 bytes in UTF-8.
      */
     saveFile(file: { name: string; bytes: Uint8Array; mime: string }): Promise<Result<string | null>>;
     /**
      * Reads a file the person picks in the open dialog, of these `extensions` (without a dot) or any, once, with no
      * lasting access to it. Null when they cancelled. Only a regular file, never through a link, and at most 32 MiB, past
-     * which it answers `limit`. `path` is where it lies on this computer, for what a person reads only. Only the desktop
-     * app has the dialog: in a browser it answers `unavailable`.
+     * which it answers `limit`. A file it may not read, or one gone before the read, answers `refused`. `path` is where it
+     * lies on this computer, for what a person reads only. Only the desktop app has the dialog: in a browser it answers
+     * `unavailable`.
      */
     pickFile(options?: { extensions?: string[] }): Promise<Result<PickedFile | null>>;
     openSettings(): void;

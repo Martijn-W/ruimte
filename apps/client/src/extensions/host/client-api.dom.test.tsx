@@ -987,7 +987,7 @@ describe('saving and picking a file on this computer', () => {
         expect(asked.at(-1)).toEqual({ extensions: [] });
     });
 
-    test('answers limit for a file past 32 MiB and refused for what is no regular file', async () => {
+    test('answers limit for a file past 32 MiB and refused for what is no regular file or cannot be read', async () => {
         const { api } = loaded();
         let answer: OpenedFile = {
             kind: 'too-large',
@@ -1002,6 +1002,10 @@ describe('saving and picking a file on this computer', () => {
         answer = { kind: 'not-a-file', name: 'link.md' };
 
         expect(await api.host.pickFile()).toEqual({ ok: false, error: { code: 'refused', message: 'link.md is not a regular file' } });
+
+        answer = { kind: 'unreadable', name: 'locked.md' };
+
+        expect(await api.host.pickFile()).toEqual({ ok: false, error: { code: 'refused', message: 'locked.md could not be read' } });
     });
 
     test('answers nothing to an extension that went while the dialog was up', async () => {

@@ -6189,14 +6189,18 @@ function extensionProjectPath(folder, path) {
   return joined;
 }
 var EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;
-var FILE_NAME_MAX_LENGTH = 255;
+var SAVE_FILE_NAME_MAX_BYTES = 200;
+var FILE_NAME_BYTES = new TextEncoder;
 var PICK_EXTENSIONS_MAX = 16;
 var PICK_EXTENSION = /^[a-z0-9]{1,10}$/i;
 var MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]*\/[a-z0-9][a-z0-9!#$&^_.+-]*$/i;
 function saveFileProblem(file) {
   const { name, bytes, mime } = typeof file === "object" && file !== null ? file : {};
-  if (typeof name !== "string" || name.trim() === "" || name === "." || name === ".." || name.length > FILE_NAME_MAX_LENGTH || /[/\\\0]/.test(name)) {
+  if (typeof name !== "string" || name.trim() === "" || name === "." || name === ".." || /[/\\\0]/.test(name)) {
     return "saveFile: name is a file name, not a path";
+  }
+  if (FILE_NAME_BYTES.encode(name).length > SAVE_FILE_NAME_MAX_BYTES) {
+    return `saveFile: name is at most ${SAVE_FILE_NAME_MAX_BYTES} bytes in UTF-8`;
   }
   if (!(bytes instanceof Uint8Array)) {
     return "saveFile: bytes is a Uint8Array";
