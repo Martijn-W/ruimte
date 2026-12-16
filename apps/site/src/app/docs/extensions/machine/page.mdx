@@ -95,7 +95,20 @@ if (watching.ok) {
 }
 ```
 
-`files.readText` and `list` need `files.read`, `write` needs `files.write`, and `open` shows a file in the editor without either. `git.status`, `git.diff` and `git.log` need `git.read`:
+`files.readText`, `readBytes` and `list` need `files.read`, `write` and `writeBytes` need `files.write`, and `open` shows a file in the editor without either.
+
+`readBytes` and `writeBytes` move a file of up to 32 MiB as a `Uint8Array`, such as a PDF or a picture. More answers `limit`. `writeBytes` makes the folders it needs and only a new file, so a name that is there answers `refused`. With `replace: true` it swaps a file that is there for the new one in one step:
+
+```ts
+const pdf = await files.readBytes('export/report.pdf');
+const saved = await files.writeBytes('export/report-copy.pdf', bytes, {
+    replace: true
+});
+```
+
+The file takes the new name only once every byte is there. A file that changes while it is read or written answers `refused` and stays as it was, and so do `.git` and `.ruimte`. A machine from before these two calls answers `unavailable`.
+
+`git.status`, `git.diff` and `git.log` need `git.read`:
 
 ```ts
 const status = await git.status();

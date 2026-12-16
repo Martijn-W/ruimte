@@ -6,6 +6,12 @@ export const metadata = { title: 'Changes to the API' };
 
 API version `1` is a preview. It goes to a small group of invited developers first, and it can still change before Ruimte offers extensions to everyone. Every change lands on this page, newest first, with what an extension has to do about it.
 
+## 1, preview, bytes of a project file (December 2026)
+
+- `files.readBytes` reads a file of the project folder as a `Uint8Array`, and `files.writeBytes` writes one, each up to 32 MiB. `writeBytes` makes only a new file unless you pass `replace: true`. They need `files.read` and `files.write`, the permissions you already have for text.
+- In the test host, the answers `files.readBytes` and `files.writeBytes` stand in for the machine.
+- An extension needs no change.
+
 ## 1, preview, saving and picking files (December 2026)
 
 - `host.saveFile({ name, bytes, mime })` writes bytes to a file where the person points the save dialog, and `host.pickFile({ extensions })` reads a file the person picks. Both answer a `Result` with `value: null` when the person cancels, take at most 32 MiB, and answer `unavailable` outside the desktop app. Neither needs a permission.
