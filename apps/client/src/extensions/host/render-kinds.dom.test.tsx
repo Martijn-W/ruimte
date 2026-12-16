@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import {
     NODE_ACCENT_COLORS,
+    notePaperOf,
     pngSize,
     type DiagramDocument,
     type FsReadBytesPayload,
@@ -13,11 +14,12 @@ import {
 import type { RenderDocumentRequest } from '@ruimte/desktop-bridge';
 import { createElement } from 'react';
 import { base64Of } from '@/base64';
+import { notePaperFill } from '@/canvas-model/accents';
 import { inTheme } from '@/canvas-model/drawing-palette';
 import { paintDrawingSvg } from '@/drawing/export';
 import { clientApiFor } from '@/extensions/host/client-api';
 import { forgetExtension, registerExtension } from '@/extensions/host/runtime';
-import { provideRender } from '@/render-port/render-port';
+import { provideRender, type RenderTarget } from '@/render-port/render-port';
 import { exportDocument } from '@/render/export';
 import { RenderStage } from '@/render/stage';
 import { defaultCanvases } from '@/state/canvas';
@@ -782,6 +784,9 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         }
         expect(boardHtml).toContain('Shell');
         expect(boardHtml).toContain('data-theme="dark"');
+        // Each note lies on its own paper, as on the canvas; happy-dom keeps no `color-mix` in a style, so the neutral one says it here.
+        expect(boardHtml).toMatch(/data-scene-node="gray-note" style="[^"]*background-color: var\(--paper-neutral\)/);
+        expect(boardHtml).not.toMatch(/data-scene-node="plan-file" style="[^"]*background-color/);
         expect(mixedHtml).toContain('The readme file.');
         // A chat node shows the end of its thread, held to the bottom of its frame as on the canvas, and reads no more.
         expect(machine.requests('extension.chatDocument')).toEqual([{ chatId: 'talk', tail: 47 }]);
@@ -841,6 +846,35 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         const answer = await outsideAct(() => api.host.render({ node: { id: 'blob' } }, { format: 'png' }));
 
         expect(answer.ok ? null : answer.error.code).toBe('unavailable');
+    });
+
+    test('lays each note of a canvas on its own paper, and every other node on the raised surface', async () => {
+        camera();
+        const targets: RenderTarget[] = [];
+        const api = loaded(READS);
+
+        provideRender((request) => {
+            targets.push(request.target);
+
+            return exportDocument({ ...request, clock: new TurnClock() });
+        });
+
+        const restore = fetchableBlobs();
+
+        expect(await outsideAct(() => api.host.render({ view: { id: 'board' } }, { format: 'png' })).finally(restore)).toEqual({ ok: true, value: PNG });
+
+        const scene = targets[0];
+        const grounds = scene?.kind === 'scene' ? Object.fromEntries(scene.nodes.map((part) => [part.id, part.ground])) : {};
+
+        expect(grounds).toEqual({
+            'plan-file': undefined,
+            idea: notePaperFill(null),
+            'gray-note': notePaperFill('gray'),
+            'chart-note': notePaperFill(notePaperOf(NODES[3] as ProjectNode)),
+            'sketch-node': undefined,
+            shell: undefined
+        });
+        expect(grounds['gray-note']).toBe('var(--paper-neutral)');
     });
 
     test('lays a canvas wider than a page out smaller and captures it at the scale that makes up for it', async () => {

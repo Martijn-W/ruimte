@@ -1,6 +1,7 @@
 import {
     absoluteOf,
     EXTENSION_CHAT_DOCUMENT_MAX_TAIL,
+    notePaperOf,
     RENDER_PNG_MAX_WIDTH,
     renderVectorProblem,
     resolveStoredPath,
@@ -9,7 +10,7 @@ import {
     type ProjectText
 } from '@ruimte/contracts';
 import { base64Of } from '@/base64';
-import { accentColor } from '@/canvas-model/accents';
+import { accentColor, notePaperFill } from '@/canvas-model/accents';
 import { inTheme, readCanvasColors, readFontStacks, type CanvasColors } from '@/canvas-model/drawing-palette';
 import { basenameOf } from '@/paths/file-path';
 import { assertImageFits, exportKindRegistry, type ExportKindDefinition, type KindExportRequest } from '@/registry/export-kinds';
@@ -243,7 +244,18 @@ async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8
         const body = await bodyOf(request, node);
 
         request.between();
-        nodes.push({ id: node.id, kind: node.kind, title: titleOf(node), x: node.x, y: node.y, w: node.w, h: node.h, body });
+        nodes.push({
+            id: node.id,
+            kind: node.kind,
+            title: titleOf(node),
+            x: node.x,
+            y: node.y,
+            w: node.w,
+            h: node.h,
+            body,
+            // A note lies on its paper, as on the canvas and in an export of its own.
+            ...(node.kind === 'note' ? { ground: notePaperFill(notePaperOf(node)) } : {})
+        });
     }
 
     return renderExport({

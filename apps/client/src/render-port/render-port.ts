@@ -46,6 +46,8 @@ export interface SceneNodePart {
     w: number;
     h: number;
     body: SceneBody;
+    /* What the node is painted with in place of the raised surface, such as a note's paper (`notePaperFill`). */
+    ground?: string;
 }
 
 /* A line drawn on a canvas, in world coordinates: its stroke as the canvas names it (`lineStroke`), and its arrowheads. */

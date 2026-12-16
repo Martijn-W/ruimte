@@ -10,6 +10,7 @@ API version `1` is a preview. It goes to a small group of invited developers fir
 
 - `host.render` takes `{ nodes }`, some nodes of one canvas such as a selection, and renders a canvas view. Either is drawn whole in the order its nodes are stacked, with the lines between them, whatever is in sight or selected. It needs `context.read` and what each node on it needs, and renders to PNG, and to SVG while every node is a drawing, a diagram or a group.
 - A canvas view also draws the text and lines written on it; `{ nodes }` draws the nodes named alone.
+- A note on a canvas lies on its own paper in a PNG of the canvas, as on the canvas.
 - A PNG of a canvas is one pixel per unit of the canvas times `scale`, wider than 8192 units too, within the bounds of a PNG.
 - A node of a canvas that cannot be drawn, such as a PDF, a file outside the project or a note with a picture on the web, is drawn as its frame with a line that says why, and the rest of the canvas is drawn.
 - A chat node or view renders to PDF and PNG with `chats.read` and `files.read`, as its whole thread with its plans first as lists of their steps, without the line of model and context use an agent reads. A chat on a canvas shows the end of its thread, as much as its frame holds. A picture in a chat on the web or outside the project is a placeholder with its alt text; in a file or a note it still answers `outside-project`.

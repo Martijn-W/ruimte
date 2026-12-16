@@ -179,7 +179,13 @@ function SceneNodeBody({ body, title }: { body: SceneBody; title: string }) {
 
 function SceneNode({ part, scene }: { part: SceneNodePart; scene: SceneTarget }) {
     const group = part.kind === 'group';
-    const place = { left: part.x - scene.x, top: part.y - scene.y, width: part.w, height: part.h };
+    const place = {
+        left: part.x - scene.x,
+        top: part.y - scene.y,
+        width: part.w,
+        height: part.h,
+        ...(part.ground === undefined ? {} : { backgroundColor: part.ground })
+    };
 
     return (
         <div
