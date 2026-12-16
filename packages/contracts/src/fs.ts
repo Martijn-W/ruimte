@@ -1,5 +1,6 @@
 import { EmptySchema } from '@adecore/agent-contracts/protocol';
 import { z } from 'zod';
+import { BYTES_CHUNK_MAX, BytesEncodingSchema, BytesReadResultSchema } from './bytes.ts';
 import { ProjectIdSchema } from './project.ts';
 
 // What the person typed so far; `~` and a relative path are resolved on the daemon's machine.
@@ -266,6 +267,37 @@ export const FsWritePiecePayloadSchema = z.object({
 
 export const FsWriteUploadPayloadSchema = z.object({ uploadId: z.string().min(1) });
 
+/*
+ * Bytes of a file in a folder a client names, for an extension's own project: the real path, past every symlink, stays in
+ * the real `within`, which itself lies in a project open here, with `.git` and `.ruimte` closed. Answered as a `bytes.read`
+ * piece is, binary where the request sets `binary`. A file past `BYTES_READ_MAX_BYTES` is `too-large`, and a piece asked
+ * with the `version` of an earlier one is `conflict` once the file is another, so a file read in pieces is one file.
+ */
+export const FsReadBytesPayloadSchema = z.object({
+    path: z.string().min(1),
+    within: z.string().min(1),
+    offset: z.number().int().nonnegative(),
+    length: z.number().int().positive().max(BYTES_CHUNK_MAX),
+    version: z.string().min(1).optional(),
+    binary: z.boolean().optional(),
+    acceptEncoding: BytesEncodingSchema.optional()
+});
+export type FsReadBytesPayload = z.infer<typeof FsReadBytesPayloadSchema>;
+
+/*
+ * Starts bytes on their way to a file under the boundary of `fs.readBytes`, sent with `fs.writePiece` and published by
+ * `fs.writeCommit` from a file beside the target, never decoded as text. Without `replace` only a new file is made and a
+ * name that is there is `exists`; with it a regular file there is swapped whole, and one that changed after this start
+ * is `conflict`. Missing folders are made. An upload ends with its client and after a while without a piece.
+ */
+export const FsWriteBytesStartPayloadSchema = z.object({
+    path: z.string().min(1),
+    within: z.string().min(1),
+    size: z.number().int().nonnegative().max(FS_WRITE_MAX_BYTES),
+    replace: z.boolean().optional()
+});
+export type FsWriteBytesStartPayload = z.infer<typeof FsWriteBytesStartPayloadSchema>;
+
 /* Makes missing parent folders. An existing path is refused as `exists`, unless `overwrite` makes a file of `text`
    over a file that is there (a folder, or a folder over a file, is still `exists`). Held to the boundary of
    `fs.write`, with `.git` and `.ruimte` closed; `text` is held to `FS_READ_MAX_TEXT_BYTES`. With a `projectId` the
@@ -395,6 +427,8 @@ export const FS_REQUEST_SCHEMAS = {
     'fs.writePiece': { payload: FsWritePiecePayloadSchema, result: EmptySchema },
     'fs.writeCommit': { payload: FsWriteUploadPayloadSchema, result: FsWriteResultSchema },
     'fs.writeAbort': { payload: FsWriteUploadPayloadSchema, result: EmptySchema },
+    'fs.readBytes': { payload: FsReadBytesPayloadSchema, result: BytesReadResultSchema },
+    'fs.writeBytesStart': { payload: FsWriteBytesStartPayloadSchema, result: FsWriteStartResultSchema },
     'fs.watch': { payload: FsWatchPayloadSchema, result: EmptySchema },
     'fs.unwatch': { payload: FsWatchPayloadSchema, result: EmptySchema }
 } as const;

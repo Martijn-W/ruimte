@@ -47841,6 +47841,84 @@
       }
     ]
   },
+  "request.fs.readBytes.payload": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1
+      },
+      "within": {
+        "type": "string",
+        "minLength": 1
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "length": {
+        "type": "integer",
+        "exclusiveMinimum": 0,
+        "maximum": 262144
+      },
+      "version": {
+        "type": "string",
+        "minLength": 1
+      },
+      "binary": {
+        "type": "boolean"
+      },
+      "acceptEncoding": {
+        "type": "string",
+        "const": "deflate-raw"
+      }
+    },
+    "required": [
+      "path",
+      "within",
+      "offset",
+      "length"
+    ]
+  },
+  "request.fs.readBytes.result": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "mime": {
+        "type": "string",
+        "minLength": 1
+      },
+      "size": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "version": {
+        "type": "string",
+        "minLength": 1
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "data": {
+        "type": "string"
+      },
+      "language": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "mime",
+      "size",
+      "version",
+      "offset",
+      "data"
+    ]
+  },
   "request.fs.rename.payload": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -48035,6 +48113,46 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
     "properties": {}
+  },
+  "request.fs.writeBytesStart.payload": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "path": {
+        "type": "string",
+        "minLength": 1
+      },
+      "within": {
+        "type": "string",
+        "minLength": 1
+      },
+      "size": {
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 33554432
+      },
+      "replace": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "path",
+      "within",
+      "size"
+    ]
+  },
+  "request.fs.writeBytesStart.result": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "uploadId": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "uploadId"
+    ]
   },
   "request.fs.writeCommit.payload": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
