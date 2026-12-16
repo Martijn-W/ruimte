@@ -95,9 +95,10 @@ export interface TestHostAnswers {
     /**
      * The bytes of the PDF, PNG or SVG Ruimte makes for `host.render`, handed the target and options as the extension gave
      * them; throw `refusal(code, message)` for a render that fails, such as `timeout`. Unanswered, it answers
-     * `unavailable`, as in a browser. The permissions and the project folder are held first, as in Ruimte: a `node` or
-     * `view` is looked up in the host, `not-found` when it holds none, and asks what its kind reads, and a kind or format
-     * that does not render answers `unavailable` before this is asked.
+     * `unavailable`, as in a browser. The permissions and the project folder are held first, as in Ruimte: a `node`, the
+     * `nodes` or a `view` is looked up in the host, `not-found` when it holds none, and asks what its kind reads, a canvas
+     * or `nodes` what each node on it reads too, and a kind or format that does not render, an SVG of a canvas with a node
+     * that is no drawing, diagram or group, or `nodes` of two canvases answers `unavailable` before this is asked.
      */
     render?(target: RenderTarget<unknown>, options: RenderOptions): Answer<Uint8Array>;
     /**

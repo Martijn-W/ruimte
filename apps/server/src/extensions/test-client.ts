@@ -12,9 +12,11 @@ import {
     lazyComponentProblem,
     pickFileProblem,
     renderKindPermissions,
+    renderMemberPermissions,
     renderPermissions,
     renderProblem,
     renderUnavailable,
+    renderVectorProblem,
     saveFileProblem,
     shortcutProblem,
     writeBytesProblem
@@ -52,8 +54,31 @@ function assertLazy(surface: Lazy, what: string): void {
     }
 }
 
-/* The kind of the node or view a render names, or null for a file, a component or HTML; one the host lacks is `not-found`. */
+/*
+ * The kind of the node or view a render names, or null for a file, a component or HTML; one the host lacks is `not-found`.
+ * Some nodes render as the canvas they all stand on.
+ */
 function renderedKind(host: TestHost, target: object): string | null {
+    if ('nodes' in target) {
+        const views = new Set<string>();
+
+        for (const { id } of target.nodes as NodeRef[]) {
+            const node = host.nodes.get(id);
+
+            if (node === undefined) {
+                throw new Refused('not-found', `There is no node ${id} in this project`);
+            }
+
+            views.add(node.viewId);
+        }
+
+        if (views.size !== 1) {
+            throw new Refused('unavailable', 'The nodes are not all on one canvas');
+        }
+
+        return 'canvas';
+    }
+
     if ('node' in target) {
         const { id } = target.node as NodeRef;
         const node = host.nodes.get(id);
@@ -77,6 +102,21 @@ function renderedKind(host: TestHost, target: object): string | null {
     }
 
     return null;
+}
+
+/* The kinds of the nodes a canvas or some nodes of one draw, which is what it asks permission for beside its own. */
+function renderedMemberKinds(host: TestHost, target: object): string[] {
+    if ('nodes' in target) {
+        return (target.nodes as NodeRef[]).flatMap(({ id }) => host.nodes.get(id)?.kind ?? []);
+    }
+
+    if ('view' in target) {
+        const { id } = target.view as ViewRef;
+
+        return [...host.nodes.values()].filter((node) => node.viewId === id && !node.hidden).map((node) => node.kind);
+    }
+
+    return [];
 }
 
 function useHost(host: TestHost): void {
@@ -780,10 +820,21 @@ export function clientApi(host: TestHost) {
                         host.permit(permission);
                     }
 
+                    // A canvas reads what each of its nodes reads, so one node the extension may not read fails it whole.
+                    for (const permission of kind === 'canvas' ? renderMemberPermissions(renderedMemberKinds(host, target)) : []) {
+                        host.permit(permission);
+                    }
+
                     const unavailable = renderUnavailable(kind, options.format);
 
                     if (unavailable !== null) {
                         throw new Refused('unavailable', unavailable);
+                    }
+
+                    const vectors = kind === 'canvas' && options.format === 'svg' ? renderVectorProblem(renderedMemberKinds(host, target)) : null;
+
+                    if (vectors !== null) {
+                        throw new Refused('unavailable', vectors);
                     }
 
                     const answer = host.answers.render;

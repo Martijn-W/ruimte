@@ -512,14 +512,25 @@ export interface PickedFile {
  * in it. Both need `context.read`, and then what the kind reads: a file node or view and a note `files.read` too, for
  * the pictures their markdown names, a drawing or a diagram nothing more; a call short of any of them answers
  * `permission-denied` before anything is drawn. A file or a note renders to `pdf` and `png`, a drawing or a diagram to
- * `png` and `svg`; every other kind answers `unavailable`, naming it. A PNG of a file or a note wears the node's padding,
- * and a note its own paper in the theme asked.
+ * `png` and `svg`, and a chat, a node or a view of its own, to `pdf` and `png` with `chats.read` and `files.read`: its
+ * whole thread as the machine keeps it, with its plans first, never only what its view shows. Every other kind answers
+ * `unavailable`, naming it. A PNG of a file, a note or a chat wears the node's padding, and a note its own paper in the
+ * theme asked.
+ *
+ * A canvas `view` is every node on it, and `nodes` some nodes of one canvas, such as a selection, in its stacking order
+ * and where they stand on it, with the lines between them, whatever part of it is in sight or selected. Either needs
+ * `context.read` and what each node on it reads, so one file or note needs `files.read` and one chat `chats.read` and
+ * `files.read`, asked before anything is drawn. A node of a kind that does not render, such as a terminal, is drawn as
+ * its frame and title alone and asks nothing. It renders to `png`, laid out at its own width in world units, and to `svg`
+ * only while every node is a drawing, a diagram or a group, each in an `<svg>` of its own with its own `viewBox`; any
+ * other node answers `unavailable`. Its free texts and drawn lines are not drawn yet.
  */
 export type RenderTarget<Props = {}> =
     | { file: string }
     | { component: LazyComponent<Props>; props?: Props }
     | { html: string }
     | { node: NodeRef }
+    | { nodes: NodeRef[] }
     | { view: ViewRef };
 
 /** The page a render is printed on: A4 portrait with margins unless it says otherwise. */

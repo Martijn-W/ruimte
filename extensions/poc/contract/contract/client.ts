@@ -1116,7 +1116,7 @@ export function clientContract(open: OpenClientWorld): void {
             const reading = await open({ 'context.read': 'Reads', 'files.read': 'Reads' }, { ...seed, printer: { pdf: png } });
             const answers = await Promise.all([
                 reading.api.host.render({ node: { id: 'shell-1' } }, { format: 'png' }),
-                reading.api.host.render({ view: { id: SEED.view.id } }, { format: 'png' }),
+                reading.api.host.render({ view: { id: SEED.view.id } }, { format: 'pdf' }),
                 reading.api.host.render({ node: { id: SEED.node.id } }, { format: 'svg' }),
                 reading.api.host.render({ html: '<p>Hi</p>' }, { format: 'svg' }),
                 reading.api.host.render({ node: { id: 'gone' } }, { format: 'png' }),
@@ -1125,7 +1125,7 @@ export function clientContract(open: OpenClientWorld): void {
 
             expect(answers).toStrictEqual([
                 { ok: false, error: { code: 'unavailable', message: 'A terminal cannot be rendered' } },
-                { ok: false, error: { code: 'unavailable', message: 'A canvas cannot be rendered' } },
+                { ok: false, error: { code: 'unavailable', message: 'A canvas cannot be rendered to pdf' } },
                 { ok: false, error: { code: 'unavailable', message: 'A note cannot be rendered to svg' } },
                 { ok: false, error: { code: 'unavailable', message: 'Only a drawing or a diagram renders to svg' } },
                 { ok: false, error: { code: 'not-found', message: 'There is no node gone in this project' } },
@@ -1135,6 +1135,62 @@ export function clientContract(open: OpenClientWorld): void {
                 ok: true,
                 value: png
             });
+        });
+
+        test('renders a canvas or some nodes of one, asking first what every node on it reads', async () => {
+            const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+            const seed: WorldSeed = {
+                nodes: [
+                    { id: 'chat-1', kind: 'chat', title: 'Talk', text: 'Hello there' },
+                    { id: 'shell-1', kind: 'terminal', title: 'Shell', text: '$ ls' }
+                ],
+                printer: { pdf: png }
+            };
+            const denied = {
+                ok: false,
+                error: { code: 'permission-denied', message: `${NAME} did not ask for the permission chats.read in its manifest` }
+            } as const;
+            const only = await open({ 'context.read': 'Reads' }, seed);
+
+            // The note on the canvas asks files.read for the pictures it names, before the chat is asked about.
+            expect(await only.api.host.render({ view: { id: SEED.view.id } }, { format: 'png' })).toStrictEqual({
+                ok: false,
+                error: { code: 'permission-denied', message: `${NAME} did not ask for the permission files.read in its manifest` }
+            });
+
+            const context = await open({ 'context.read': 'Reads', 'files.read': 'Reads files' }, seed);
+
+            expect(
+                await Promise.all([
+                    context.api.host.render({ view: { id: SEED.view.id } }, { format: 'png' }),
+                    context.api.host.render({ nodes: [{ id: 'shell-1' }, { id: 'chat-1' }] }, { format: 'png' }),
+                    context.api.host.render({ nodes: [{ id: SEED.node.id }] }, { format: 'svg' }),
+                    context.api.host.render({ nodes: [{ id: SEED.node.id }, { id: 'gone' }] }, { format: 'png' })
+                ])
+            ).toStrictEqual([
+                denied,
+                denied,
+                {
+                    ok: false,
+                    error: {
+                        code: 'unavailable',
+                        message: 'A canvas renders to svg only while every node on it is a drawing, a diagram or a group, and this one holds a note'
+                    }
+                },
+                { ok: false, error: { code: 'not-found', message: 'There is no node gone in this project' } }
+            ]);
+            // A terminal is drawn as its frame and title alone, so it asks nothing beyond the note's.
+            expect(await context.api.host.render({ nodes: [{ id: SEED.node.id }, { id: 'shell-1' }] }, { format: 'png' })).toStrictEqual({
+                ok: true,
+                value: png
+            });
+            expect(() => context.api.host.render({ nodes: [] }, { format: 'png' })).toThrow(TypeError);
+            expect(() => context.api.host.render({ nodes: [{ id: 'shell-1' }, { id: 'shell-1' }] }, { format: 'png' })).toThrow(TypeError);
+
+            const reading = await open({ 'context.read': 'Reads', 'files.read': 'Reads files', 'chats.read': 'Reads chats' }, seed);
+
+            expect(await reading.api.host.render({ view: { id: SEED.view.id } }, { format: 'png' })).toStrictEqual({ ok: true, value: png });
+            expect(await reading.api.host.render({ node: { id: 'chat-1' } }, { format: 'pdf' })).toStrictEqual({ ok: true, value: png });
         });
 
         test('prints HTML and a component of its own to PDF, in the theme and on the page asked for', async () => {

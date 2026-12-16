@@ -179,13 +179,16 @@ if (png.ok) {
 }
 ```
 
-Show the action only for a kind Ruimte renders: a file, a note, a drawing or a diagram. What works depends on where the extension runs:
+Show the action only for a kind Ruimte renders: a file, a note, a drawing, a diagram, a chat or a canvas. What works depends on where the extension runs:
 
 | What | Desktop app | Browser | Desktop app from before it |
 | --- | --- | --- | --- |
 | PDF of a file, a note, a component or HTML | yes | `unavailable` | `unavailable` |
 | PNG of a file, a note, a component or HTML | yes | `unavailable` | `unavailable` |
 | PNG or SVG of a drawing or a diagram | yes | yes | yes |
+| PDF or PNG of a chat | yes | `unavailable` | `unavailable` |
+| PNG of a canvas or a selection | yes | `unavailable` | `unavailable` |
+| SVG of a canvas or a selection of drawings, diagrams and groups | yes | yes | yes |
 | Copying a PNG with `host.copy` | yes | where the browser's clipboard takes images | yes |
 
 A browser may refuse to copy after a long render, since the click that asked for it is long past. Answer `refused` with a second button that copies the PNG you already have.
