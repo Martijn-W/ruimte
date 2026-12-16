@@ -77,7 +77,7 @@ const host = await createTestHost({
 });
 ```
 
-`answers.render` stands in for what Ruimte makes for `host.render`. It gets the target and options your extension passed and returns the bytes of the PDF, PNG or SVG. To answer a failure, such as `timeout`, throw `refusal(code, message)`. The test host checks the permissions and the project folder first, as Ruimte does. A `node`, `nodes` or `view` has to be one the host holds, else the call answers `not-found`, and a kind or format Ruimte does not render answers `unavailable` before `answers.render` is asked. For a canvas or `nodes`, the host asks the permissions of every node on it, and answers `unavailable` for an SVG with a node that is no drawing, diagram or group, or for nodes of two canvases. Without `answers.render`, the call answers `unavailable`:
+`answers.render` stands in for what Ruimte makes for `host.render`. It gets the target and options your extension passed and returns the bytes of the PDF, PNG or SVG. For `format: 'html'` it returns the bytes of the document, since only Ruimte draws one. To answer a failure, such as `timeout`, throw `refusal(code, message)`. The test host checks the permissions and the project folder first, as Ruimte does. A `node`, `nodes` or `view` has to be one the host holds, else the call answers `not-found`, and a kind or format Ruimte does not render answers `unavailable` before `answers.render` is asked. For a canvas or `nodes`, the host asks the permissions of every node on it, and answers `unavailable` for an SVG with a node that is no drawing, diagram or group, or for nodes of two canvases. Without `answers.render`, the call answers `unavailable`:
 
 ```ts
 const host = await createTestHost({
@@ -88,6 +88,18 @@ const host = await createTestHost({
     },
     answers: {
         render: () => new Uint8Array([0x25, 0x50, 0x44, 0x46])
+    }
+});
+```
+
+`answers.print` is the person at the print dialog of `host.print`. Return to print, or throw `refusal('refused', message)` for a dialog they closed. The test host asks the same permissions as for `render` first, and a node or view of a kind that does not render to PDF answers `unavailable`. Without it, `print` answers `unavailable`, as in a browser:
+
+```ts
+const host = await createTestHost({
+    answers: {
+        print: () => {
+            throw refusal('refused', 'The print was cancelled');
+        }
     }
 });
 ```

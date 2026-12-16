@@ -8,7 +8,8 @@ import { machineAnswers } from '@/transport/features';
 
 /*
  * The kinds drawn on the stage as a document: a file as it is saved, a note's markdown and a chat's thread. Each goes the
- * way of a file an extension renders, so a PDF or a PNG of a node is the same as one of its file, and each needs the shell.
+ * way of a file an extension renders, so a PDF, a PNG or an HTML document of a node is the same as one of its file, and a
+ * PDF or a PNG needs the shell.
  */
 
 // A PNG keeps the padding the node draws its text in: a file's markdown (`px-4 py-3`, `MarkdownFile`), a note's (`px-3 py-2.5`, `NoteNode`).
@@ -16,11 +17,14 @@ const FILE_PADDING = { x: 16, y: 12 };
 const NOTE_PADDING = { x: 12, y: 10 };
 
 export async function staged(request: KindExportRequest, target: RenderTarget, title: string | undefined, frame: ImageFrame): Promise<Uint8Array> {
-    const print = request.print;
+    const { format } = request;
 
-    if (print === null) {
-        throw new RenderError('unavailable', `Rendering to ${request.format.toUpperCase()} needs the desktop app`);
+    // A document on the stage is never a vector; `RENDER_KINDS` gives none of these kinds an SVG.
+    if (format === 'svg') {
+        throw new RenderError('unavailable', `A ${request.subject.from} of this kind cannot be rendered to svg`);
     }
+
+    request.assertDelivers(format);
 
     const nodeWidth = request.subject.from === 'node' ? Math.round(request.subject.node.w) : null;
     const width = request.width ?? nodeWidth ?? RENDER_IMAGE_WIDTH;
@@ -33,11 +37,12 @@ export async function staged(request: KindExportRequest, target: RenderTarget, t
         theme: request.theme,
         page: request.page,
         privatePaths: request.privatePaths,
-        print,
+        format,
+        deliver: request.deliver,
         between: request.between,
-        ...(request.format === 'png' ? { image: { width, scale: request.scale, frame } } : {}),
-        // A PDF keeps the page's margins in place of the padding, but lies on the same ground, a note on its paper.
-        ...(request.format !== 'png' && frame.ground !== undefined ? { ground: frame.ground } : {}),
+        ...(format === 'png' ? { image: { width, scale: request.scale, frame } } : {}),
+        // A PDF or an HTML document keeps the page's margins in place of the padding, but lies on the same ground, a note on its paper.
+        ...(format !== 'png' && frame.ground !== undefined ? { ground: frame.ground } : {}),
         ...(request.css === undefined ? {} : { css: request.css }),
         ...(named === undefined ? {} : { title: named })
     });

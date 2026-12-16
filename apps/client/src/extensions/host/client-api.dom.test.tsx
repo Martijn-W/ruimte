@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { BYTES_CHUNK_MAX, EXTENSION_FILE_MAX_BYTES, type ExtensionManifest, type ProjectSummary } from '@ruimte/contracts';
-import type { RenderDocumentRequest, RenderDocumentResult } from '@ruimte/desktop-bridge';
+import type { PrintDocumentRequest, PrintDocumentResult, RenderDocumentRequest, RenderDocumentResult } from '@ruimte/desktop-bridge';
 import { act, createElement, type ComponentType } from 'react';
 import { base64Of } from '@/base64';
 import { folderWatches } from '@/controllers/fs-watch';
@@ -28,7 +28,7 @@ import type { ClipboardContent } from '../../../../../packages/extension/client'
 import { clickOn, mount, until, type Mounted } from '../../../testing/dom';
 import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
-import { outsideAct, TurnClock } from '../../../testing/render-stage';
+import { loadsOf, outsideAct, TurnClock } from '../../../testing/render-stage';
 
 const PROJECT: ProjectSummary = {
     projectId: 'project-a',
@@ -1292,19 +1292,20 @@ describe('a render to PDF', () => {
     });
 
     /* A machine that serves these files of the project whole, and a window with the stage out of view, as a workspace has it. */
-    async function projectWith(files: Record<string, string>): Promise<FakeMachine> {
+    async function projectWith(files: Record<string, string | Uint8Array>): Promise<FakeMachine> {
         const machine = new FakeMachine();
 
         machine.answer('fs.readBytes', ({ path, offset, length }) => {
-            const text = files[path];
+            const served = files[path];
 
-            if (text === undefined) {
+            if (served === undefined) {
                 throw new TransportError('not-found', `${path} is not there`);
             }
 
-            const bytes = encoder.encode(text);
+            const bytes = typeof served === 'string' ? encoder.encode(served) : served;
+            const mime = typeof served === 'string' ? 'text/markdown' : 'image/png';
 
-            return { mime: 'text/markdown', size: bytes.byteLength, version: 'v1', offset, data: base64Of(bytes.subarray(offset, offset + length)) };
+            return { mime, size: bytes.byteLength, version: 'v1', offset, data: base64Of(bytes.subarray(offset, offset + length)) };
         });
         disconnect = connectFakeMachine(machine);
         useProject.setState({ current: PROJECT });
@@ -1399,6 +1400,126 @@ describe('a render to PDF', () => {
             ok: false,
             error: { code: 'limit', message: 'The document is larger than 32 MiB' }
         });
+    });
+
+    /* The shell's print dialog, which keeps each document it was handed and answers as the person does. */
+    function dialog(answer: PrintDocumentResult = { ok: true }): PrintDocumentRequest[] {
+        const printed: PrintDocumentRequest[] = [];
+
+        installDesktop({
+            printDocument: async (request) => {
+                printed.push(request);
+
+                return answer;
+            }
+        });
+
+        return printed;
+    }
+
+    test('makes the HTML document of a markdown file in a browser, carrying all it shows and naming no address of its own', async () => {
+        const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/kXq5dwAAAABJRU5ErkJggg=='), (char) =>
+            char.charCodeAt(0)
+        );
+        const machine = await projectWith({
+            '/work/a/notes/plan.md':
+                '---\ntitle: Quarterly notes\n---\n# Plan\n\n![Chart](img/chart.png)\n\nAll quiet, see [the report](https://example.com/report).\n',
+            '/work/a/notes/img/chart.png': png
+        });
+
+        removeDesktop();
+
+        // happy-dom fetches no `blob:` URL, which a browser does: the snapshot reads the stage's pictures back that way.
+        const blobs = new Map<string, Blob>();
+        const { createObjectURL } = URL;
+        const realFetch = globalThis.fetch;
+
+        URL.createObjectURL = (blob: Blob) => {
+            const url = createObjectURL(blob);
+
+            blobs.set(url, blob);
+
+            return url;
+        };
+        globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+            const blob = blobs.get(String(input));
+
+            return blob === undefined ? realFetch(input, init) : new Response(blob);
+        }) as typeof fetch;
+
+        const { api } = loaded({ 'files.read': 'Reads notes' });
+        const made = await settled(() => api.host.render({ file: 'notes/plan.md' }, { format: 'html', theme: 'dark', page: { size: 'Letter' } })).finally(
+            () => {
+                URL.createObjectURL = createObjectURL;
+                globalThis.fetch = realFetch;
+            }
+        );
+
+        expect(made).toMatchObject({ ok: true });
+
+        const html = new TextDecoder().decode(made.ok ? made.value : new Uint8Array());
+
+        expect(html).toStartWith('<!doctype html>');
+        expect(html).toContain('<title>plan.md</title>');
+        expect(html).toContain('data-theme="dark"');
+        expect(html).toContain('Quarterly notes');
+        expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; font-src data:;`);
+        expect(html).toContain('src="data:image/png;base64,');
+        expect(html).toContain('href="https://example.com/report"');
+        expect(loadsOf(html)).toEqual([]);
+
+        for (const address of [location.origin, 'blob:', '/work/a', 'localhost', 'app://']) {
+            expect(html).not.toContain(address);
+        }
+
+        expect(machine.requests('fs.readBytes').map(({ path, within }) => ({ path, within }))).toEqual([
+            { path: '/work/a/notes/plan.md', within: '/work/a' },
+            { path: '/work/a/notes/img/chart.png', within: '/work/a' }
+        ]);
+        expect(document.querySelectorAll('[data-render-stage]')).toHaveLength(0);
+    });
+
+    test('prints through the system dialog once, and answers refused for a dialog the person closed', async () => {
+        await projectWith({});
+
+        const { api } = loaded();
+        const printed = dialog();
+
+        expect(await settled(() => api.host.print({ html: '<h1>Report</h1>' }, { theme: 'dark', page: { size: 'Letter', orientation: 'landscape' } }))).toEqual(
+            {
+                ok: true,
+                value: undefined
+            }
+        );
+        expect(printed).toHaveLength(1);
+        expect(printed[0]?.page).toEqual({ size: 'Letter', landscape: true, margins: 'default' });
+        expect(printed[0]?.html).toStartWith('<!doctype html>');
+        expect(printed[0]?.html).toContain('data-theme="dark"');
+        expect(printed[0]?.html).toContain('Report');
+
+        const cancelled = dialog({ ok: false, code: 'refused', message: 'the print was cancelled' });
+
+        expect(await settled(() => api.host.print({ html: '<h1>Report</h1>' }))).toEqual({
+            ok: false,
+            error: { code: 'refused', message: 'the print was cancelled' }
+        });
+        expect(cancelled).toHaveLength(1);
+        expect(printed).toHaveLength(1);
+    });
+
+    test('prints nothing without the dialog, as in a browser or a desktop app from before it, and asks files.read for a file first', async () => {
+        await projectWith({ '/work/a/plan.md': '# Plan\n' });
+
+        const printed = printer();
+        const { api } = loaded();
+
+        expect(await api.host.print({ html: '<p>Hi</p>' })).toEqual({ ok: false, error: { code: 'unavailable', message: 'Printing needs the desktop app' } });
+        expect(await api.host.print({ file: 'plan.md' })).toEqual({
+            ok: false,
+            error: { code: 'permission-denied', message: 'Probe did not ask for the permission files.read in its manifest' }
+        });
+        expect(printed).toEqual([]);
+        expect(() => api.host.print({ html: '<p>Hi</p>' }, { page: { size: 'A5' } } as never)).toThrow(TypeError);
     });
 
     test('answers unavailable on a desktop app from before it printed, and for an extension that went', async () => {

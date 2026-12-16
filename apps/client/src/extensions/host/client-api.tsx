@@ -21,6 +21,7 @@ import {
     lazyComponentProblem,
     missingPermissionMessage,
     pickFileProblem,
+    printProblem,
     renderKindPermissions,
     renderMemberPermissions,
     renderPermissions,
@@ -50,7 +51,7 @@ import { accentColor } from '@/canvas-model/accents';
 import { clipboardTypesMissing, NO_CLIPBOARD, writeClipboardItem } from '@/clipboard';
 import { folderWatches } from '@/controllers/fs-watch';
 import { databaseConnections } from '@/database/connections';
-import { desktop } from '@/desktop/bridge';
+import { desktop, type DesktopBridge } from '@/desktop/bridge';
 import { runAction, trackRun, useActionRuns } from '@/extensions/action-runs';
 import { assertShortcut } from '@/extensions/action-shortcuts';
 import { useAgentOf, useSubagentsOf } from '@/extensions/agent-hooks';
@@ -79,7 +80,7 @@ import { sanitizeForeignHtml } from '@/foreign-html';
 import { basenameOf, isUnderFolder } from '@/paths/file-path';
 import { revealNode } from '@/project/views';
 import { exportKindRegistry, filePathOf, subjectKind, type ExportSubject, type KindExportRequest } from '@/registry/export-kinds';
-import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
+import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type RenderTarget, type TakenDocument } from '@/render-port/render-port';
 import { canvasOfNode, focusedCanvas, useCanvas, useCanvasStore, type CanvasState } from '@/state/canvas';
 import { canvasMembers } from '@/state/canvas-members';
 import { currentEndpointId, useEndpointId } from '@/state/current-endpoint';
@@ -390,41 +391,117 @@ type PublicRenderTarget<Props> =
     | { nodes: { id: string }[] }
     | { view: { id: string } };
 
-interface PublicRenderOptions {
-    format: ExtensionRenderFormat;
+interface PublicPrintOptions {
     theme?: 'light' | 'dark';
     page?: ExtensionRenderPage;
     css?: string;
     title?: string;
+}
+
+interface PublicRenderOptions extends PublicPrintOptions {
+    format: ExtensionRenderFormat;
     width?: number;
     scale?: number;
 }
 
 /*
- * The shell's print or capture, or null without the desktop app. A shell from before PNGs names no `renderFormats` and
- * would answer a png `failed`, so a format it does not name is `unavailable` before anything is drawn for it.
+ * What becomes of a document a render took: the call's `deliver`, and a check that throws `unavailable` before anything
+ * is drawn when `deliver` could not take a document of that format here.
  */
-function shellPrint(): KindExportRequest['print'] {
-    const shell = desktop();
-    const print = shell?.renderDocument;
+interface Delivery {
+    deliver: KindExportRequest['deliver'];
+    assertDelivers: KindExportRequest['assertDelivers'];
+}
 
-    if (shell === null || print === undefined) {
-        return null;
-    }
+/*
+ * A render's delivery: an HTML document as its bytes, which needs no shell, and a PDF or a PNG printed or captured by
+ * the shell. A shell from before PNGs names no `renderFormats` and would answer a png `failed`, so a format it does not
+ * name is `unavailable` before anything is drawn for it. A window that moved meanwhile gets no bytes.
+ */
+function renderDelivery(between: () => void): Delivery {
+    return {
+        assertDelivers: (format) => {
+            if (format !== 'html') {
+                shellRender(format);
+            }
+        },
+        deliver: async (document) => {
+            if (document.format === 'html') {
+                return new TextEncoder().encode(document.html);
+            }
 
-    return (request) => {
-        assertPrints(request.format);
+            const printed = await shellRender(document.format)(document);
 
-        return print(request);
+            between();
+
+            if (!printed.ok) {
+                throw new RenderError(printed.code, printed.message);
+            }
+
+            return printed.bytes;
+        }
     };
 }
 
-function assertPrints(format: string): void {
-    const formats: readonly string[] = desktop()?.renderFormats ?? ['pdf'];
+function shellRender(format: Exclude<TakenDocument['format'], 'html'>): NonNullable<DesktopBridge['renderDocument']> {
+    const shell = desktop();
+    const render = shell?.renderDocument;
+
+    if (shell === null || render === undefined) {
+        throw new RenderError('unavailable', `Rendering to ${format.toUpperCase()} needs the desktop app`);
+    }
+
+    const formats: readonly string[] = shell.renderFormats ?? ['pdf'];
 
     if (!formats.includes(format)) {
         throw new RenderError('unavailable', `This desktop app cannot render to ${format.toUpperCase()}; update Ruimte to render one`);
     }
+
+    return render;
+}
+
+/*
+ * A print's delivery: the document a PDF would be, opened in the system's print dialog of the shell's render window.
+ * What the person did there is the answer, and a print that went is a print, whatever the window did meanwhile.
+ */
+function printDelivery(): Delivery {
+    return {
+        assertDelivers: (format) => {
+            if (format !== 'pdf') {
+                throw notPrinted(format);
+            }
+
+            shellPrint();
+        },
+        deliver: async (document) => {
+            if (document.format !== 'pdf') {
+                throw notPrinted(document.format);
+            }
+
+            const printed = await shellPrint()({ html: document.html, page: document.page });
+
+            if (!printed.ok) {
+                throw new RenderError(printed.code, printed.message);
+            }
+
+            return new Uint8Array();
+        }
+    };
+}
+
+// The render window prints what it would put in a PDF, laid out on its pages.
+function notPrinted(format: TakenDocument['format']): RenderError {
+    return new RenderError('unavailable', `A ${format} document is not printed`);
+}
+
+function shellPrint(): NonNullable<DesktopBridge['printDocument']> {
+    const print = desktop()?.printDocument;
+
+    if (print === undefined) {
+        throw new RenderError('unavailable', 'Printing needs the desktop app');
+    }
+
+    return print;
 }
 
 /* A PNG is twice as sharp as its layout unless the call says otherwise, so it still reads dropped into a document. */
@@ -1037,6 +1114,123 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
             return { ok: true, value };
         } catch (e) {
             return refusalOf(what, e);
+        }
+    };
+    /*
+     * A target drawn on the stage of this window, on the machine and project the call began on, or painted by its kind,
+     * and taken as one document of `format` that `delivery` hands on. What the target and its kind read is asked first,
+     * every part of it before anything is drawn. Every step up to `deliver` is refused once the window shows another
+     * project or the extension went; `deliver` gets the same check for what comes after it.
+     */
+    const exportTarget = async <Props,>(
+        call: 'render' | 'print',
+        target: PublicRenderTarget<Props>,
+        options: PublicPrintOptions & { width?: number; scale?: number },
+        format: string,
+        delivery: (between: () => void) => Delivery
+    ): Promise<Uint8Array> => {
+        for (const permission of renderPermissions(target)) {
+            permit(permission);
+        }
+
+        const scope = callScope();
+        const subject = 'node' in target || 'nodes' in target || 'view' in target ? renderedSubject(target) : null;
+        const kind = subject === null ? null : subjectKind(subject);
+
+        for (const permission of (kind === null ? null : renderKindPermissions(kind)) ?? []) {
+            permit(permission);
+        }
+
+        // A canvas reads what each of its nodes reads, so one node the extension may not read fails it whole.
+        for (const permission of subject === null || kind !== 'canvas' ? [] : renderMemberPermissions(canvasMembers(subject).map((node) => node.kind))) {
+            permit(permission);
+        }
+
+        const unavailable = renderUnavailable(kind, format);
+
+        if (unavailable !== null) {
+            throw new Refused('unavailable', call === 'print' && kind !== null ? `A ${kind} cannot be printed` : unavailable);
+        }
+
+        const known = format as ExtensionRenderFormat;
+        const folder = useProject.getState().current?.folder ?? null;
+        const between = (): void => {
+            assertScope(scope);
+            assertLive();
+        };
+        const { deliver, assertDelivers } = delivery(between);
+        const common = {
+            within: folder ?? '',
+            link: scope.link,
+            theme: options.theme ?? useUiTheme.getState().resolved,
+            page: options.page ?? {},
+            privatePaths: folder === null ? [] : [folder],
+            between,
+            deliver,
+            ...(options.css === undefined ? {} : { css: options.css })
+        };
+
+        try {
+            if (subject !== null && kind !== null) {
+                const exporter = exportKindRegistry.find(kind);
+
+                if (exporter === undefined || scope.projectId === null) {
+                    throw new Refused('unavailable', `A ${kind} cannot be rendered in this window`);
+                }
+
+                const stored = kind === 'file' ? filePathOf(subject) : null;
+                const path = stored === null || folder === null ? null : resolveStoredPath(folder, stored);
+
+                if (path !== null) {
+                    warnUnsaved(extension, scope.endpointId, path);
+                }
+
+                return await exporter.export({
+                    ...common,
+                    subject,
+                    format: known,
+                    scale: options.scale ?? RENDER_DEFAULT_SCALE,
+                    projectId: scope.projectId,
+                    assertDelivers,
+                    ...(options.width === undefined ? {} : { width: options.width }),
+                    ...(options.title === undefined ? {} : { title: options.title })
+                });
+            }
+
+            // Only a drawing or a diagram renders to SVG, which `renderUnavailable` already refused.
+            if (known === 'svg') {
+                throw new Refused('unavailable', 'This target cannot be rendered to svg');
+            }
+
+            assertDelivers(known);
+
+            let staged: RenderTarget;
+
+            if ('file' in target) {
+                const read = readInProject(target.file);
+
+                assertAnswers(scope.link, 'fs.readBytes');
+                warnUnsaved(extension, scope.endpointId, read.path);
+                staged = { kind: 'file', path: read.path };
+            } else if ('component' in target) {
+                staged = renderedComponent(extension, target.component, target.props);
+            } else if ('html' in target) {
+                staged = { kind: 'html', html: target.html };
+            } else {
+                throw new Refused('unavailable', 'This target cannot be rendered');
+            }
+
+            const title = options.title ?? ('file' in target ? basenameOf(target.file) : undefined);
+
+            return await renderExport({
+                ...common,
+                target: staged,
+                format: known,
+                ...(known === 'png' ? { image: { width: options.width ?? RENDER_IMAGE_WIDTH, scale: options.scale ?? RENDER_DEFAULT_SCALE } } : {}),
+                ...(title === undefined ? {} : { title })
+            });
+        } catch (e) {
+            throw e instanceof RenderError ? new Refused(e.code, e.message) : e;
         }
     };
     const machineActions = <Name extends ExtensionActionName>(names: readonly Name[]): MachineCalls<Name> =>
@@ -1768,114 +1962,15 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
             render<Props = {}>(target: PublicRenderTarget<Props>, options: PublicRenderOptions) {
                 assertShape(renderProblem(target, options));
 
-                return settle('host.render', async () => {
-                    for (const permission of renderPermissions(target)) {
-                        permit(permission);
-                    }
+                // The document itself needs no shell, so a browser makes an HTML one as well.
+                return settle('host.render', () => exportTarget('render', target, options, options.format, renderDelivery));
+            },
+            print<Props = {}>(target: PublicRenderTarget<Props>, options?: PublicPrintOptions) {
+                assertShape(printProblem(target, options));
 
-                    const scope = callScope();
-                    const subject = 'node' in target || 'nodes' in target || 'view' in target ? renderedSubject(target) : null;
-                    const kind = subject === null ? null : subjectKind(subject);
-
-                    // What the kind reads is asked too, every part of it before anything is drawn.
-                    for (const permission of (kind === null ? null : renderKindPermissions(kind)) ?? []) {
-                        permit(permission);
-                    }
-
-                    // A canvas reads what each of its nodes reads, so one node the extension may not read fails it whole.
-                    for (const permission of subject === null || kind !== 'canvas'
-                        ? []
-                        : renderMemberPermissions(canvasMembers(subject).map((node) => node.kind))) {
-                        permit(permission);
-                    }
-
-                    const unavailable = renderUnavailable(kind, options.format);
-
-                    if (unavailable !== null) {
-                        throw new Refused('unavailable', unavailable);
-                    }
-
-                    const print = shellPrint();
-                    const folder = useProject.getState().current?.folder ?? null;
-                    const theme = options.theme ?? useUiTheme.getState().resolved;
-                    // A window that moved to another machine or project, or an extension that went, gets no document.
-                    const between = () => {
-                        assertScope(scope);
-                        assertLive();
-                    };
-                    const common = {
-                        within: folder ?? '',
-                        link: scope.link,
-                        theme,
-                        page: options.page ?? {},
-                        privatePaths: folder === null ? [] : [folder],
-                        between,
-                        ...(options.css === undefined ? {} : { css: options.css })
-                    };
-
-                    try {
-                        if (subject !== null && kind !== null) {
-                            const exporter = exportKindRegistry.find(kind);
-
-                            if (exporter === undefined || scope.projectId === null) {
-                                throw new Refused('unavailable', `A ${kind} cannot be rendered in this window`);
-                            }
-
-                            const stored = kind === 'file' ? filePathOf(subject) : null;
-                            const path = stored === null || folder === null ? null : resolveStoredPath(folder, stored);
-
-                            if (path !== null) {
-                                warnUnsaved(extension, scope.endpointId, path);
-                            }
-
-                            return await exporter.export({
-                                ...common,
-                                subject,
-                                format: options.format,
-                                scale: options.scale ?? RENDER_DEFAULT_SCALE,
-                                projectId: scope.projectId,
-                                print,
-                                ...(options.width === undefined ? {} : { width: options.width }),
-                                ...(options.title === undefined ? {} : { title: options.title })
-                            });
-                        }
-
-                        if (print === null) {
-                            throw new Refused('unavailable', `Rendering to ${options.format.toUpperCase()} needs the desktop app`);
-                        }
-
-                        assertPrints(options.format);
-
-                        let staged: RenderTarget;
-
-                        if ('file' in target) {
-                            const read = readInProject(target.file);
-
-                            assertAnswers(scope.link, 'fs.readBytes');
-                            warnUnsaved(extension, scope.endpointId, read.path);
-                            staged = { kind: 'file', path: read.path };
-                        } else if ('component' in target) {
-                            staged = renderedComponent(extension, target.component, target.props);
-                        } else if ('html' in target) {
-                            staged = { kind: 'html', html: target.html };
-                        } else {
-                            throw new Refused('unavailable', 'This target cannot be rendered');
-                        }
-
-                        const title = options.title ?? ('file' in target ? basenameOf(target.file) : undefined);
-
-                        return await renderExport({
-                            ...common,
-                            target: staged,
-                            print: (request) => print(request),
-                            ...(options.format === 'png'
-                                ? { image: { width: options.width ?? RENDER_IMAGE_WIDTH, scale: options.scale ?? RENDER_DEFAULT_SCALE } }
-                                : {}),
-                            ...(title === undefined ? {} : { title })
-                        });
-                    } catch (e) {
-                        throw e instanceof RenderError ? new Refused(e.code, e.message) : e;
-                    }
+                // Taken as for a PDF, since the same render window prints it; what the person did in the dialog is the answer.
+                return settle('host.print', async () => {
+                    await exportTarget('print', target, options ?? {}, 'pdf', printDelivery);
                 });
             },
             openSettings: whileLive(() => {

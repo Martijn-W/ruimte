@@ -12,14 +12,18 @@ function resolvedGround(container: HTMLElement): string {
 }
 
 /*
- * A whole export to PDF: the target drawn on the stage at the width of a page's content, in the theme asked for, taken as
- * one self-contained document once it settled, and printed by the shell in a hidden window of its own. With `image` it is
- * a PNG instead, drawn at that width and captured whole. Each step throws a `RenderError` under the code an extension
- * reads, and the stage comes down whatever happens.
+ * A whole export: the target drawn on the stage at the width of a page's content, or at `image`'s width for a PNG, in the
+ * theme asked for, taken as one self-contained document once it settled, and delivered: printed or captured by the shell
+ * in a hidden window of its own, or handed back as the document. Each step throws a `RenderError` under the code an
+ * extension reads, and the stage comes down whatever happens.
  */
-export async function exportDocument(request: ExportRequest): Promise<Uint8Array> {
+export async function exportDocument<Result>(request: ExportRequest<Result>): Promise<Result> {
     const layout = pageLayout(request.page);
-    const { image } = request;
+    const { image, format } = request;
+    // A PNG is laid out by its image alone, and every other document by its page.
+    if ((format === 'png') !== (image !== undefined)) {
+        throw new RenderError('failed', 'A PNG comes with its image size, and only a PNG does');
+    }
     const html = await renderOnStage(
         {
             target: request.target,
@@ -42,7 +46,7 @@ export async function exportDocument(request: ExportRequest): Promise<Uint8Array
 
             try {
                 return await snapshot(container, {
-                    format: image === undefined ? 'pdf' : 'png',
+                    format,
                     theme: request.theme,
                     ...(image === undefined ? { page: request.page } : {}),
                     ...(image === undefined && request.ground !== undefined ? { ground: resolvedGround(container) } : {}),
@@ -58,17 +62,10 @@ export async function exportDocument(request: ExportRequest): Promise<Uint8Array
 
     request.between();
 
-    const printed = await request.print(
-        image === undefined
-            ? { format: 'pdf', html, page: { size: layout.size, landscape: layout.orientation === 'landscape', margins: layout.margins } }
-            : { format: 'png', html, width: image.width, scale: image.scale }
-    );
-
-    request.between();
-
-    if (!printed.ok) {
-        throw new RenderError(printed.code, printed.message);
+    const page = { size: layout.size, landscape: layout.orientation === 'landscape', margins: layout.margins };
+    // What comes after is `deliver`'s to check: bytes a moved window must not get, but a print that went is a print.
+    if (image !== undefined) {
+        return await request.deliver({ format: 'png', html, width: image.width, scale: image.scale });
     }
-
-    return printed.bytes;
+    return await request.deliver({ format: format === 'html' ? 'html' : 'pdf', html, page });
 }

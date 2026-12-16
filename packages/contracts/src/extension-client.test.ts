@@ -14,6 +14,7 @@ import {
     extensionProjectPath,
     extensionWord,
     pickFileProblem,
+    printProblem,
     RENDER_MAX_NODES,
     renderKindPermissions,
     renderMemberPermissions,
@@ -233,6 +234,7 @@ describe('what an extension renders', () => {
         [{ view: {} }, { format: 'png' }, 'view'],
         [{ node: { id: 'a' }, view: { id: 'b' } }, { format: 'png' }, 'target'],
         [{ html: '<p>' }, { format: 'png', page: { size: 'A4' } }, 'page'],
+        [{ html: '<p>' }, { format: 'html', scale: 2 }, 'scale'],
         [{ html: '<p>' }, { format: 'svg', scale: 2 }, 'scale'],
         [{ html: '<p>' }, { format: 'png', width: 0 }, 'width'],
         [{ html: '<p>' }, { format: 'png', width: 8193 }, 'width'],
@@ -311,6 +313,40 @@ describe('what an extension renders', () => {
         expect(renderVectorProblem(['drawing', 'diagram', 'group'])).toBeNull();
         expect(renderVectorProblem([])).toBeNull();
         expect(renderVectorProblem(['drawing', 'note'])).toContain('this one holds a note');
+    });
+
+    test('makes the HTML document itself of a file, a note and a chat, and no other kind', () => {
+        expect(renderUnavailable(null, 'html')).toBeNull();
+        expect(renderUnavailable('file', 'html')).toBeNull();
+        expect(renderUnavailable('note', 'html')).toBeNull();
+        expect(renderUnavailable('chat', 'html')).toBeNull();
+        expect(renderUnavailable('drawing', 'html')).toBe('A drawing cannot be rendered to html');
+        expect(renderUnavailable('canvas', 'html')).toBe('A canvas cannot be rendered to html');
+        expect(renderProblem({ html: '<p>Hi</p>' }, { format: 'html', theme: 'dark', title: 'Hi' })).toBeNull();
+        expect(renderProblem({ file: 'notes.md' }, { format: 'html', page: { size: 'Letter' } })).toBeNull();
+    });
+
+    test('prints the same targets, with or without options and never with a format to choose', () => {
+        expect(printProblem({ file: 'notes.md' }, undefined)).toBeNull();
+        expect(printProblem({ component: lazy, props: { total: 3 } }, { theme: 'light', page: { orientation: 'landscape' }, title: 'Total' })).toBeNull();
+        expect(printProblem({ html: '<p>' }, {})).toBeNull();
+        expect(printProblem({ node: { id: 'note-1' } }, undefined)).toBeNull();
+        expect(printProblem({ nodes: [{ id: 'a' }] }, { page: { size: 'A3' } })).toBeNull();
+        expect(printProblem({ view: { id: '' } }, undefined)).toBe('print: view is a ViewRef, { id }');
+    });
+
+    test.each([
+        [{}, undefined, 'target'],
+        [{ file: '' }, undefined, 'file'],
+        [{ component: (props: object) => props }, undefined, 'component'],
+        [{ html: '<p>' }, null, 'options'],
+        [{ html: '<p>' }, { theme: 'sepia' }, 'theme'],
+        [{ html: '<p>' }, { page: { size: 'A5' } }, 'page.size'],
+        [{ html: '<p>' }, { css: 3 }, 'css'],
+        [{ html: '<p>' }, { title: 3 }, 'title']
+    ])('refuses to print %p with %p for its %s', (target, options, part) => {
+        expect(printProblem(target, options)).toStartWith('print: ');
+        expect(printProblem(target, options)).toContain(part === 'component' ? 'lazy import' : part);
     });
 });
 

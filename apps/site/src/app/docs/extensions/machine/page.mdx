@@ -305,7 +305,50 @@ const png = await host.render({ node: { id: node.id } }, { format: 'png', theme:
 
 `theme` is the window's own unless you set it, and the window keeps its theme while it is drawn. For a PNG, `width` is the width a document lays out at in CSS pixels, up to 8192: a node's own width by default, else 800. `scale` is how many image pixels each CSS pixel gets, from 0.5 to 4, 2 by default, whatever the screen. A drawing, a diagram or a canvas is as large as what it holds. A PNG of a file or a note keeps the padding the node draws its text in, so it looks like the node, and a note lies on its own paper in the theme asked, in a PNG and on every page of a PDF. For a PDF, `page` is A4 portrait with margins unless you choose `A3`, `Letter` or `Legal`, `landscape`, or `margins: 'none'`. `css` comes after Ruimte's print rules, so your rules win. `title` names the document, and for a file it defaults to the file's name.
 
-The render waits until fonts, pictures and diagrams are drawn. It answers `timeout` when that takes longer than 30 seconds, or when printing takes 30 seconds more, so a call ends within about a minute. It answers `failed` for content that broke, such as a diagram that cannot be drawn or a component that throws, `outside-project` for a file or picture outside the project or on the web, and `limit` for a document past 32 MiB, or a PNG past 32 million pixels or longer than 16384 pixels on a side, its width or height times `scale`. A window prints three documents at a time at most, and a render past that also answers `limit`, so render a batch one file after another. Only the desktop app prints a PDF and captures a PNG of a document. In a browser, or in a desktop app from before it, those answer `unavailable`, while a drawing or a diagram renders to PNG and SVG everywhere. A target or option of the wrong shape throws.
+The render waits until fonts, pictures and diagrams are drawn. It answers `timeout` when that takes longer than 30 seconds, or when printing takes 30 seconds more, so a call ends within about a minute. It answers `failed` for content that broke, such as a diagram that cannot be drawn or a component that throws, `outside-project` for a file or picture outside the project or on the web, and `limit` for a document past 32 MiB, or a PNG past 32 million pixels or longer than 16384 pixels on a side, its width or height times `scale`. A window prints three documents at a time at most, and a render past that also answers `limit`, so render a batch one file after another. Only the desktop app prints a PDF and captures a PNG of a document. In a browser, or in a desktop app from before it, those answer `unavailable`, while a drawing or a diagram renders to PNG and SVG everywhere, and anything that renders to HTML does so everywhere too. A target or option of the wrong shape throws.
+
+## Rendering to HTML
+
+With `format: 'html'`, `host.render` answers the document itself as UTF-8 bytes, ready to save as an `.html` file. It takes the same options as a PDF. A file, a note and a chat render to HTML, as nodes or views; a drawing, a diagram and a canvas answer `unavailable`, since their SVG is what they are. Fonts and pictures are inside the file as data URLs. Its Content Security Policy blocks every script and every load. It holds no address of Ruimte, of the machine or of a folder on this computer. So it opens offline, the same on any computer. A link in the content stays a link. Rendering to HTML needs no desktop app, so it works in a browser as well:
+
+```ts
+const page = await host.render(
+    { file: 'notes/plan.md' },
+    {
+        format: 'html',
+        theme: 'dark'
+    }
+);
+
+if (page.ok) {
+    await files.writeBytes('notes/plan.html', page.value, {
+        replace: true
+    });
+}
+```
+
+Your `css` goes into the document as you wrote it. A `url()` in it stays in the file, so the file only stays self-contained if your rules use data URLs. The fonts Ruimte draws with are under the SIL Open Font License 1.1, which allows embedding them in a document. A font your extension brings is yours to check.
+
+## Printing
+
+`host.print` draws its target the way `host.render` does and opens the system's print dialog for it. It answers once the person printed, or `refused` once they closed the dialog without printing. It takes the same targets and options as `render`, without `format`. A node or view prints when it renders to PDF, so a file, a note or a chat; any other kind answers `unavailable`. Choices the person makes in the dialog win over your `page`:
+
+```ts
+const printed = await host.print(
+    { file: 'notes/plan.md' },
+    {
+        theme: 'light'
+    }
+);
+
+if (!printed.ok && printed.error.code !== 'refused') {
+    host.notify(printed.error.message, {
+        tone: 'error'
+    });
+}
+```
+
+While the dialog is open, no clock runs, so the person can take as long as they like. Before the dialog opens, the call answers what a PDF render answers, including `timeout` and `limit`. Only the desktop app has a print dialog. In a browser, or in a desktop app from before it, the call answers `unavailable`.
 
 ## Usage
 

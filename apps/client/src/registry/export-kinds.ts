@@ -6,13 +6,12 @@ import {
     type ProjectNode,
     type ProjectView
 } from '@ruimte/contracts';
-import type { RenderDocumentRequest, RenderDocumentResult } from '@ruimte/desktop-bridge';
-import { RenderError, type RenderTheme } from '@/render-port/render-port';
+import { RenderError, type RenderTheme, type TakenDocument } from '@/render-port/render-port';
 import type { Transport } from '@/transport-api/transport';
 import { createRegistry } from './create-registry';
 
 /*
- * How a node or a view of one kind becomes the bytes of a PDF, a PNG or an SVG, registered by the feature that owns the
+ * How a node or a view of one kind becomes the bytes of a PDF, a PNG, an SVG or an HTML document, registered by the feature that owns the
  * kind and named once in `wiring/`. Which kinds and formats an extension may ask, and what each asks permission for,
  * is the contract's (`RENDER_KINDS`); this list holds only how each is drawn.
  */
@@ -40,8 +39,13 @@ export interface KindExportRequest {
     within: string;
     link: Transport;
     privatePaths: readonly string[];
-    /* The shell's print or capture, null in a browser: only what is drawn on the stage needs it. */
-    print: ((request: RenderDocumentRequest) => Promise<RenderDocumentResult>) | null;
+    /*
+     * What becomes of a document drawn on the stage: printed or captured by the shell, opened in its print dialog, or
+     * handed back as it is. Only what is drawn on the stage needs it. Throws a `RenderError`.
+     */
+    deliver: (document: TakenDocument) => Promise<Uint8Array>;
+    /* Throws `unavailable` when `deliver` could not take a document of this format here, so nothing is drawn for it first. */
+    assertDelivers: (format: TakenDocument['format']) => void;
     /* Throws once the call should go no further: the window moved, or the extension went. */
     between: () => void;
 }

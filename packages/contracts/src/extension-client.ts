@@ -91,6 +91,8 @@ export const EXTENSION_CALLS_WITHOUT_PERMISSION: readonly string[] = [
     'host.pickFile',
     // What it asks depends on the target and, for a node or a view, on its kind, so the call asks it itself (`renderPermissions`).
     'host.render',
+    // As `host.render`, and the print dialog is the person's consent to what leaves for the printer.
+    'host.print',
     'host.openSettings',
     'host.confirm',
     'host.prompt',
@@ -374,11 +376,11 @@ export function copyContentRefusal(content: object): { code: 'unavailable' | 'li
     return null;
 }
 
-/* The paper, orientation and margins of a page `host.render` prints on: A4 portrait with margins unless it says otherwise. */
+/* The paper, orientation and margins of a page `host.render` and `host.print` lay out on: A4 portrait with margins unless it says otherwise. */
 export const RENDER_PAPER_SIZES = ['A4', 'A3', 'Letter', 'Legal'] as const;
 export const RENDER_ORIENTATIONS = ['portrait', 'landscape'] as const;
 export const RENDER_MARGINS = ['default', 'none'] as const;
-export const RENDER_FORMATS = ['pdf', 'png', 'svg'] as const;
+export const RENDER_FORMATS = ['pdf', 'png', 'svg', 'html'] as const;
 export type ExtensionRenderFormat = (typeof RENDER_FORMATS)[number];
 const RENDER_THEMES = ['light', 'dark'];
 const RENDER_TARGET_KEYS = ['file', 'component', 'html', 'node', 'nodes', 'view'];
@@ -395,23 +397,24 @@ export const RENDER_PNG_MAX_EDGE = 16384;
 
 /*
  * What a node or a view of each kind renders to, and the permissions it asks beside `context.read`. Every other kind
- * answers `unavailable`. A file, a component or HTML handed in directly renders to `pdf` and `png`. A canvas, and a
- * selection of nodes on one, also asks what each of its nodes reads (`renderMemberPermissions`); it renders to `svg`
- * only while each of them is a vector (`RENDER_VECTOR_KINDS`).
+ * answers `unavailable`. A file, a component or HTML handed in directly renders to `pdf`, `png` and `html`. A canvas,
+ * and a selection of nodes on one, also asks what each of its nodes reads (`renderMemberPermissions`); it renders to
+ * `svg` only while each of them is a vector (`RENDER_VECTOR_KINDS`). `host.print` prints what renders to `pdf`.
  */
 export const RENDER_KINDS: Readonly<Record<string, { formats: readonly ExtensionRenderFormat[]; permissions: readonly string[] }>> = {
-    file: { formats: ['pdf', 'png'], permissions: ['files.read'] },
-    note: { formats: ['pdf', 'png'], permissions: ['files.read'] },
+    file: { formats: ['pdf', 'png', 'html'], permissions: ['files.read'] },
+    note: { formats: ['pdf', 'png', 'html'], permissions: ['files.read'] },
+    // A drawing, a diagram and a canvas are pictures: as a document a person keeps, their `svg` is what they are.
     drawing: { formats: ['png', 'svg'], permissions: [] },
     diagram: { formats: ['png', 'svg'], permissions: [] },
     // A thread is drawn as markdown, so a picture of the project it names is read as a note's is.
-    chat: { formats: ['pdf', 'png'], permissions: ['chats.read', 'files.read'] },
+    chat: { formats: ['pdf', 'png', 'html'], permissions: ['chats.read', 'files.read'] },
     canvas: { formats: ['png', 'svg'], permissions: [] }
 };
 
 /* The nodes on a canvas an SVG of it can hold: what is drawn as vectors, and a group, which is only its frame. */
 export const RENDER_VECTOR_KINDS: readonly string[] = ['drawing', 'diagram', 'group'];
-const DIRECT_RENDER_FORMATS: readonly ExtensionRenderFormat[] = ['pdf', 'png'];
+const DIRECT_RENDER_FORMATS: readonly ExtensionRenderFormat[] = ['pdf', 'png', 'html'];
 
 function isRenderFormat(format: string): format is ExtensionRenderFormat {
     return (RENDER_FORMATS as readonly string[]).includes(format);
@@ -428,74 +431,23 @@ function oneOf(value: unknown, allowed: readonly string[]): boolean {
 }
 
 /*
- * Why what `host.render` is handed is of the wrong shape, or null when it is right: one target, a file by its path, a
- * lazy component with its props or HTML, and options that name a format. Whether the file is inside the project is no
- * question of shape: outside it the call answers `outside-project`. Nor is a format this Ruimte does not know, which
- * answers `unavailable` (`renderUnavailable`), so an extension can ask for what a later Ruimte adds and hear it is missing.
+ * Why what `host.render` is handed is of the wrong shape, or null when it is right: one target (`renderTargetProblem`)
+ * and options that name a format. Whether the file is inside the project is no question of shape: outside it the call
+ * answers `outside-project`. Nor is a format this Ruimte does not know, which answers `unavailable`
+ * (`renderUnavailable`), so an extension can ask for what a later Ruimte adds and hear it is missing.
  */
 export function renderProblem(target: unknown, options: unknown): string | null {
-    const named = typeof target === 'object' && target !== null ? RENDER_TARGET_KEYS.filter((key) => key in target) : [];
+    const wrong = renderTargetProblem(target, 'render');
 
-    if (named.length !== 1) {
-        return 'render: target is one of { file }, { component }, { html }, { node }, { nodes } or { view }';
-    }
-
-    const { file, component, props, html, node, view } = target as Record<string, unknown>;
-
-    if (named[0] === 'file' && (typeof file !== 'string' || file === '')) {
-        return 'render: file is the path of a file of the project';
-    }
-
-    if (named[0] === 'component') {
-        const lazy = lazyComponentProblem({ component }, 'render');
-
-        if (lazy !== null) {
-            return lazy;
-        }
-
-        if (props !== undefined && (typeof props !== 'object' || props === null)) {
-            return 'render: props must be an object';
-        }
-    }
-
-    if (named[0] === 'html' && typeof html !== 'string') {
-        return 'render: html must be a string';
-    }
-
-    if (named[0] === 'nodes') {
-        const refs = (target as { nodes?: unknown }).nodes;
-
-        if (
-            !Array.isArray(refs) ||
-            refs.length === 0 ||
-            refs.length > RENDER_MAX_NODES ||
-            refs.some((ref) => typeof ref !== 'object' || ref === null || typeof (ref as { id?: unknown }).id !== 'string' || (ref as { id: string }).id === '')
-        ) {
-            return `render: nodes is a list of 1 to ${RENDER_MAX_NODES} NodeRefs, { id }`;
-        }
-
-        if (new Set(refs.map((ref: { id: string }) => ref.id)).size !== refs.length) {
-            return 'render: nodes names each node once';
-        }
-    }
-
-    for (const [key, ref] of [
-        ['node', node],
-        ['view', view]
-    ] as const) {
-        if (
-            named[0] === key &&
-            (typeof ref !== 'object' || ref === null || typeof (ref as { id?: unknown }).id !== 'string' || (ref as { id: string }).id === '')
-        ) {
-            return `render: ${key} is a ${key === 'node' ? 'NodeRef' : 'ViewRef'}, { id }`;
-        }
+    if (wrong !== null) {
+        return wrong;
     }
 
     if (typeof options !== 'object' || options === null) {
         return `render: options name a format, one of ${RENDER_FORMATS.join(', ')}`;
     }
 
-    const { format, theme, page, css, title, width, scale } = options as Record<string, unknown>;
+    const { format, page, width, scale } = options as Record<string, unknown>;
 
     if (typeof format !== 'string' || format === '') {
         return `render: format is one of ${RENDER_FORMATS.join(', ')}`;
@@ -503,8 +455,9 @@ export function renderProblem(target: unknown, options: unknown): string | null 
 
     const known = isRenderFormat(format);
 
-    if (known && page !== undefined && format !== 'pdf') {
-        return 'render: page is for a pdf';
+    // An HTML document keeps its page for when a person prints it.
+    if (known && page !== undefined && format !== 'pdf' && format !== 'html') {
+        return 'render: page is for a pdf or html';
     }
 
     if (known && (width !== undefined || scale !== undefined) && format !== 'png') {
@@ -519,44 +472,133 @@ export function renderProblem(target: unknown, options: unknown): string | null 
         return `render: scale is a number from ${RENDER_PNG_MIN_SCALE} to ${RENDER_PNG_MAX_SCALE}`;
     }
 
+    return renderLayoutProblem(options, 'render');
+}
+
+/* Why what `host.print` is handed is of the wrong shape, or null when it is right: a target as for `render`, and options without a format. */
+export function printProblem(target: unknown, options: unknown): string | null {
+    const wrong = renderTargetProblem(target, 'print');
+
+    if (wrong !== null) {
+        return wrong;
+    }
+
+    if (options === undefined) {
+        return null;
+    }
+
+    if (typeof options !== 'object' || options === null) {
+        return 'print: options must be an object';
+    }
+
+    return renderLayoutProblem(options, 'print');
+}
+
+/* One target: a file by its path, a lazy component with its props, HTML, a node, some nodes of one canvas, or a view. */
+function renderTargetProblem(target: unknown, call: string): string | null {
+    const named = typeof target === 'object' && target !== null ? RENDER_TARGET_KEYS.filter((key) => key in target) : [];
+
+    if (named.length !== 1) {
+        return `${call}: target is one of { file }, { component }, { html }, { node }, { nodes } or { view }`;
+    }
+
+    const { file, component, props, html, node, view } = target as Record<string, unknown>;
+
+    if (named[0] === 'file' && (typeof file !== 'string' || file === '')) {
+        return `${call}: file is the path of a file of the project`;
+    }
+
+    if (named[0] === 'component') {
+        const lazy = lazyComponentProblem({ component }, call);
+
+        if (lazy !== null) {
+            return lazy;
+        }
+
+        if (props !== undefined && (typeof props !== 'object' || props === null)) {
+            return `${call}: props must be an object`;
+        }
+    }
+
+    if (named[0] === 'html' && typeof html !== 'string') {
+        return `${call}: html must be a string`;
+    }
+
+    if (named[0] === 'nodes') {
+        const refs = (target as { nodes?: unknown }).nodes;
+
+        if (
+            !Array.isArray(refs) ||
+            refs.length === 0 ||
+            refs.length > RENDER_MAX_NODES ||
+            refs.some((ref) => typeof ref !== 'object' || ref === null || typeof (ref as { id?: unknown }).id !== 'string' || (ref as { id: string }).id === '')
+        ) {
+            return `${call}: nodes is a list of 1 to ${RENDER_MAX_NODES} NodeRefs, { id }`;
+        }
+
+        if (new Set(refs.map((ref: { id: string }) => ref.id)).size !== refs.length) {
+            return `${call}: nodes names each node once`;
+        }
+    }
+
+    for (const [key, ref] of [
+        ['node', node],
+        ['view', view]
+    ] as const) {
+        if (
+            named[0] === key &&
+            (typeof ref !== 'object' || ref === null || typeof (ref as { id?: unknown }).id !== 'string' || (ref as { id: string }).id === '')
+        ) {
+            return `${call}: ${key} is a ${key === 'node' ? 'NodeRef' : 'ViewRef'}, { id }`;
+        }
+    }
+
+    return null;
+}
+
+/* The theme, page, css and title a render and a print share. */
+function renderLayoutProblem(options: object, call: string): string | null {
+    const { theme, page, css, title } = options as Record<string, unknown>;
+
     if (!oneOf(theme, RENDER_THEMES)) {
-        return 'render: theme is light or dark';
+        return `${call}: theme is light or dark`;
     }
 
     if (page !== undefined) {
         if (typeof page !== 'object' || page === null) {
-            return 'render: page must be an object';
+            return `${call}: page must be an object`;
         }
 
         const { size, orientation, margins } = page as Record<string, unknown>;
 
         if (!oneOf(size, RENDER_PAPER_SIZES)) {
-            return `render: page.size is one of ${RENDER_PAPER_SIZES.join(', ')}`;
+            return `${call}: page.size is one of ${RENDER_PAPER_SIZES.join(', ')}`;
         }
 
         if (!oneOf(orientation, RENDER_ORIENTATIONS)) {
-            return `render: page.orientation is one of ${RENDER_ORIENTATIONS.join(', ')}`;
+            return `${call}: page.orientation is one of ${RENDER_ORIENTATIONS.join(', ')}`;
         }
 
         if (!oneOf(margins, RENDER_MARGINS)) {
-            return `render: page.margins is one of ${RENDER_MARGINS.join(', ')}`;
+            return `${call}: page.margins is one of ${RENDER_MARGINS.join(', ')}`;
         }
     }
 
     if (css !== undefined && typeof css !== 'string') {
-        return 'render: css must be a string';
+        return `${call}: css must be a string`;
     }
 
     if (title !== undefined && typeof title !== 'string') {
-        return 'render: title must be a string';
+        return `${call}: title must be a string`;
     }
 
     return null;
 }
 
 /*
- * The permissions a render of this target needs before it is looked at: a file is read, as `files.readBytes` reads it; a
- * node or a view needs `context.read`, and then what its kind asks (`renderKindPermissions`); a component or HTML none.
+ * The permissions a render or a print of this target needs before it is looked at: a file is read, as `files.readBytes`
+ * reads it; a node or a view needs `context.read`, and then what its kind asks (`renderKindPermissions`); a component or
+ * HTML none.
  */
 export function renderPermissions(target: object): readonly string[] {
     if ('file' in target) {
@@ -589,7 +631,7 @@ export function renderKindPermissions(kind: string): readonly string[] | null {
 /*
  * Why a render to `format` is unavailable for what it draws, or null when it renders: a format this Ruimte does not
  * know, or a node or a view by its kind, or null for a file, a component or HTML handed in directly. SVG is only for a
- * drawing or a diagram, which are vectors.
+ * drawing or a diagram, which are vectors. A print asks for `pdf`, since the shell prints what it would put in one.
  */
 export function renderUnavailable(kind: string | null, format: string): string | null {
     if (!isRenderFormat(format)) {

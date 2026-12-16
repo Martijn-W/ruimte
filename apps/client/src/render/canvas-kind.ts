@@ -226,11 +226,7 @@ async function bodyOf(request: KindExportRequest, node: ProjectNode): Promise<Sc
 }
 
 async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8Array> {
-    const print = request.print;
-
-    if (print === null) {
-        throw new RenderError('unavailable', 'Rendering to PNG needs the desktop app');
-    }
+    request.assertDelivers('png');
 
     assertImageFits(Math.ceil(scene.width * request.scale), Math.ceil(scene.height * request.scale));
 
@@ -276,7 +272,8 @@ async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8
         theme: request.theme,
         page: request.page,
         privatePaths: request.privatePaths,
-        print,
+        format: 'png',
+        deliver: request.deliver,
         between: request.between,
         image: fit < 1 ? { width: RENDER_PNG_MAX_WIDTH, scale: request.scale / fit } : { width: scene.width, scale: request.scale },
         ...(request.css === undefined ? {} : { css: request.css }),

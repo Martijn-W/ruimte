@@ -16,6 +16,7 @@ import type {
     NodeColor,
     NodeInfo,
     PickedFile,
+    PrintOptions,
     RenderOptions,
     RenderTarget,
     Returned,
@@ -93,14 +94,23 @@ export interface TestHostAnswers {
     /** The file the person picks in the dialog of `host.pickFile`; null is a cancelled dialog. Unanswered, it answers `unavailable`, as in a browser. */
     pickFile?: PickedFile | null | ((options: { extensions: string[] }) => PickedFile | null);
     /**
-     * The bytes of the PDF, PNG or SVG Ruimte makes for `host.render`, handed the target and options as the extension gave
-     * them; throw `refusal(code, message)` for a render that fails, such as `timeout`. Unanswered, it answers
-     * `unavailable`, as in a browser. The permissions and the project folder are held first, as in Ruimte: a `node`, the
-     * `nodes` or a `view` is looked up in the host, `not-found` when it holds none, and asks what its kind reads, a canvas
-     * or `nodes` what each node on it reads too, and a kind or format that does not render, an SVG of a canvas with a node
-     * that is no drawing, diagram or group, or `nodes` of two canvases answers `unavailable` before this is asked.
+     * The bytes of the document Ruimte makes for `host.render`, the PDF, PNG or SVG, or the HTML document in UTF-8, which
+     * the test host does not draw itself, handed the target and options as the extension gave them; throw
+     * `refusal(code, message)` for a render that fails, such as `timeout`. Unanswered, it answers `unavailable`, as in a
+     * browser. The permissions and the project folder are held first, as in Ruimte: a `node`, the `nodes` or a `view` is
+     * looked up in the host, `not-found` when it holds none, and asks what its kind reads, a canvas or `nodes` what each
+     * node on it reads too, and a kind or format that does not render, an SVG of a canvas with a node that is no drawing,
+     * diagram or group, or `nodes` of two canvases answers `unavailable` before this is asked.
      */
     render?(target: RenderTarget<unknown>, options: RenderOptions): Answer<Uint8Array>;
+    /**
+     * The person in the print dialog of `host.print`, handed the target and options as the extension gave them: return
+     * once they printed, or throw `refusal('refused', message)` for a dialog they closed, or another code for a print that
+     * fails. Unanswered, it answers `unavailable`, as in a browser. The permissions and the project folder are held first,
+     * as for `render`, and a node or a view of a kind that does not render to a `pdf` answers `unavailable` before this is
+     * asked.
+     */
+    print?(target: RenderTarget<unknown>, options: PrintOptions): Answer<void>;
     /**
      * What the clipboard does with a rich `host.copy`, which takes it by default, as the desktop app does. Throw
      * `refusal('refused', ...)` for a window without focus or `refusal('unavailable', ...)` for one that cannot hold a format.

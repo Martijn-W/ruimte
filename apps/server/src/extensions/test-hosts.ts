@@ -171,6 +171,7 @@ const ANSWERS = Object.keys({
     pickFile: true,
     render: true,
     copy: true,
+    print: true,
     overlays: true,
     server: true,
     'agents.run': true,

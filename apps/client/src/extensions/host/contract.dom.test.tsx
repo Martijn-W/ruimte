@@ -432,6 +432,20 @@ clientContract(async (permissions, seed = {}) => {
             return 'fails' in printer ? { ok: false, ...printer.fails } : { ok: true, bytes: printer.pdf };
         };
         shell.renderFormats = ['pdf', 'png'];
+        // The same window's print dialog, and what the person does there.
+        shell.printDocument = async (request) => {
+            expect(request.html).toStartWith('<!doctype html>');
+
+            if ('fails' in printer) {
+                return { ok: false, ...printer.fails };
+            }
+
+            return printer.dialog === 'cancel' ? { ok: false, code: 'refused', message: 'the print was cancelled' } : { ok: true };
+        };
+    }
+
+    // Ruimte draws an HTML document itself, so a world that makes one needs only the stage.
+    if (seed.printer !== undefined || seed.htmlDocument !== undefined) {
         // The stage hangs in the workspace, out of view, and waits on a clock that turns with the event loop.
         mounts.push(mount());
         await mounts.at(-1)?.render(createElement(RenderStage));
@@ -448,7 +462,8 @@ clientContract(async (permissions, seed = {}) => {
         ...client,
         host: {
             ...client.host,
-            render: ((...args: Parameters<typeof client.host.render>) => outsideAct(() => client.host.render(...args))) as typeof client.host.render
+            render: ((...args: Parameters<typeof client.host.render>) => outsideAct(() => client.host.render(...args))) as typeof client.host.render,
+            print: ((...args: Parameters<typeof client.host.print>) => outsideAct(() => client.host.print(...args))) as typeof client.host.print
         }
     };
     const draw = async (element: ReactElement): Promise<ContractScreen> => {
