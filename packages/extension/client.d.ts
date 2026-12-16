@@ -509,10 +509,11 @@ export interface PickedFile {
  * such as `@font-face` and `@page` are left out.
  *
  * `node` and `view` are a node on any canvas of the open project, or one of its views, drawn whole whatever is selected
- * in it. Both need `context.read`, and then what the kind reads: a file node or view `files.read` too, a note, a
- * drawing or a diagram nothing more; a call short of any of them answers `permission-denied` before anything is drawn.
- * A file or a note renders to `pdf` and `png`, a drawing or a diagram to `png` and `svg`; every other kind answers
- * `unavailable`, naming it.
+ * in it. Both need `context.read`, and then what the kind reads: a file node or view and a note `files.read` too, for
+ * the pictures their markdown names, a drawing or a diagram nothing more; a call short of any of them answers
+ * `permission-denied` before anything is drawn. A file or a note renders to `pdf` and `png`, a drawing or a diagram to
+ * `png` and `svg`; every other kind answers `unavailable`, naming it. A PNG of a file or a note wears the node's padding,
+ * and a note its own paper in the theme asked.
  */
 export type RenderTarget<Props = {}> =
     | { file: string }
@@ -530,7 +531,7 @@ export interface RenderPage {
 }
 
 export interface RenderOptions {
-    /** `svg` only for a drawing or a diagram, which are vectors. */
+    /** `svg` only for a drawing or a diagram, which are vectors. A format this Ruimte does not know answers `unavailable`. */
     format: 'pdf' | 'png' | 'svg';
     /** The theme it is drawn in, whatever the window's own. The window's by default. */
     theme?: 'light' | 'dark';
@@ -577,10 +578,12 @@ export const host: {
      * the project, or one that names a picture outside it or on the web, answers `outside-project`; a file that is HTML or
      * no text `unavailable`; a node or view not in the open project `not-found`; what does not settle within 30 seconds,
      * or does not print within 30 more, `timeout`, so a call takes at most about a minute; content that failed, such as a
-     * diagram that cannot be drawn or a component that throws, `failed`; and a document past 32 MiB or a PNG past 32
-     * million pixels `limit`, as does a render while this window already prints three, so render a batch one after
-     * another. Only the desktop app prints and captures a document: in a browser a PDF, and a PNG of anything but a
-     * drawing or a diagram, answer `unavailable`. Throws for a target or options of the wrong shape.
+     * diagram that cannot be drawn or a component that throws, `failed`; and a document past 32 MiB, or a PNG past 32
+     * million pixels or longer than 16384 pixels on a side (its width or height times `scale`), `limit`, as does a render
+     * while this window already prints three, so render a batch one after another. Only the desktop app prints and
+     * captures a document: in a browser, or a desktop app from before it, a PDF, and a PNG of anything but a drawing or a
+     * diagram, answer `unavailable`, as does a format this Ruimte does not know. Throws for a target or options of the
+     * wrong shape.
      */
     render<Props = {}>(target: RenderTarget<Props>, options: RenderOptions): Promise<Result<Uint8Array>>;
     openSettings(): void;

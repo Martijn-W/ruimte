@@ -113,7 +113,7 @@ When the person cancels the save dialog, `saved.value` is `null`. That is their 
 
 ## Copy a node as an image
 
-The example also copies a node as a picture, from the menu of every node Ruimte renders to PNG: a file, a note, a drawing or a diagram. That reads the node, so the manifest asks `context.read` as well:
+The example also copies a node as a picture, from the menu of every node Ruimte renders to PNG: a file, a note, a drawing or a diagram. That reads the node, so the manifest asks `context.read` as well, beside the `files.read` a file node and a note need for their pictures:
 
 ```json
 "permissions": {
