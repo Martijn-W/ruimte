@@ -231,11 +231,11 @@ async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8
         throw new RenderError('unavailable', 'Rendering to PNG needs the desktop app');
     }
 
-    if (scene.width > RENDER_PNG_MAX_WIDTH) {
-        throw new RenderError('limit', `The canvas is ${scene.width} wide, more than ${RENDER_PNG_MAX_WIDTH}`);
-    }
-
     assertImageFits(Math.ceil(scene.width * request.scale), Math.ceil(scene.height * request.scale));
+
+    // A canvas wider than the widest page the shell lays out is laid out smaller by `fit` and captured at a scale that
+    // makes up for it, so only the bounds of the picture hold; within them the shell's scale stays below 2.
+    const fit = Math.min(1, RENDER_PNG_MAX_WIDTH / scene.width);
 
     const nodes: SceneNodePart[] = [];
 
@@ -256,7 +256,8 @@ async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8
             nodes,
             edges: scene.edges,
             marks: scene.marks,
-            texts: scene.texts
+            texts: scene.texts,
+            fit
         },
         within: request.within,
         link: request.link,
@@ -265,7 +266,7 @@ async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8
         privatePaths: request.privatePaths,
         print,
         between: request.between,
-        image: { width: scene.width, scale: request.scale },
+        image: fit < 1 ? { width: RENDER_PNG_MAX_WIDTH, scale: request.scale / fit } : { width: scene.width, scale: request.scale },
         ...(request.css === undefined ? {} : { css: request.css }),
         ...(request.title === undefined ? {} : { title: request.title })
     });

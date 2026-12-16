@@ -527,7 +527,8 @@ export interface PickedFile {
  * as on the canvas. A node of a kind that does not render, such as a terminal, is drawn as
  * its frame and title alone and asks nothing, and so is a node it cannot draw, such as a PDF, a file outside the
  * project or gone, or a note with a picture on the web, with a line that says why, so the rest is drawn; a missing
- * permission, a limit or a timeout still fails the whole call. It renders to `png`, laid out at its own width in world units, and to `svg`
+ * permission, a limit or a timeout still fails the whole call. It renders to `png`, one pixel per unit of the canvas times `scale`, and wider than 8192 units too, within the bounds
+ * of a PNG, so lower `scale` for a wide canvas; and to `svg`
  * only while every node is a drawing, a diagram or a group, each in an `<svg>` of its own with its own `viewBox`; any
  * other node answers `unavailable`. A canvas `view` also draws the free texts and lines drawn on it, which `nodes`
  * leaves out, since it names nodes alone.
@@ -561,7 +562,7 @@ export interface RenderOptions {
     title?: string;
     /**
      * For a `png` only: the width a document lays out at, in CSS pixels from 1 to 8192. A node's own width by default,
-     * else 800. A drawing or a diagram is as large as what it holds.
+     * else 800. A drawing, a diagram or a canvas is as large as what it holds.
      */
     width?: number;
     /** For a `png` only: image pixels per CSS pixel, from 0.5 to 4, whatever the screen's density. 2 by default. */

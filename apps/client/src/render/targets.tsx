@@ -235,8 +235,27 @@ function SceneText({ text, scene }: { text: ProjectText; scene: SceneTarget }) {
     );
 }
 
-/* One world unit is one CSS pixel, so the box is as wide as the canvas it shows, whatever the camera. */
+/*
+ * One world unit is one CSS pixel, so the box is as wide as the canvas it shows, whatever the camera. A scene with a
+ * `fit` below 1 is drawn the same and shrunk as a whole, in a box of its shrunk size, so the document is no taller.
+ */
 function SceneTargetBody({ scene }: { scene: SceneTarget }) {
+    const fit = scene.fit ?? 1;
+
+    if (fit >= 1) {
+        return <SceneBox scene={scene} />;
+    }
+
+    return (
+        <div data-scene-fit={fit} className="overflow-hidden" style={{ width: Math.round(scene.width * fit), height: Math.ceil(scene.height * fit) }}>
+            <div style={{ transform: `scale(${fit})`, transformOrigin: '0 0' }}>
+                <SceneBox scene={scene} />
+            </div>
+        </div>
+    );
+}
+
+function SceneBox({ scene }: { scene: SceneTarget }) {
     return (
         <div data-scene="" className="relative overflow-hidden bg-canvas-bg" style={{ width: scene.width, height: scene.height }}>
             {scene.nodes

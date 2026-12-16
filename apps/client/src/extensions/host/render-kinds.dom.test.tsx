@@ -125,7 +125,19 @@ const VIEWS: ProjectView[] = [
     VECTORS,
     ANNOTATED,
     { kind: 'canvas', id: 'mixed', name: 'Mixed', nodes: MIXED_NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView,
-    { kind: 'canvas', id: 'odd', name: 'Odd', nodes: ODD_NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView
+    { kind: 'canvas', id: 'odd', name: 'Odd', nodes: ODD_NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView,
+    {
+        kind: 'canvas',
+        id: 'wide',
+        name: 'Wide',
+        nodes: [
+            { id: 'west', kind: 'terminal', title: 'West', x: 0, y: 0, w: 100, h: 100 },
+            { id: 'east', kind: 'terminal', title: 'East', x: 11900, y: 0, w: 100, h: 100 }
+        ],
+        edges: [],
+        texts: [],
+        layouts: []
+    } as unknown as ProjectView
 ];
 
 const FILES: Record<string, string> = { '/work/a/plan.md': '# Plan\n\nThe plan file.', '/work/a/readme.md': '# Readme\n\nThe readme file.' };
@@ -829,6 +841,23 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         const answer = await outsideAct(() => api.host.render({ node: { id: 'blob' } }, { format: 'png' }));
 
         expect(answer.ok ? null : answer.error.code).toBe('unavailable');
+    });
+
+    test('lays a canvas wider than a page out smaller and captures it at the scale that makes up for it', async () => {
+        const taken = camera();
+        const api = loaded(READS);
+
+        // 12000 wide with its margins 12064: at scale 0.5 a picture 6032 wide, within every bound of a PNG.
+        expect(await outsideAct(() => api.host.render({ view: { id: 'wide' } }, { format: 'png', scale: 0.5 }))).toEqual({ ok: true, value: PNG });
+        expect(taken[0]?.format === 'png' ? { width: taken[0].width, scale: taken[0].scale } : null).toEqual({ width: 8192, scale: (0.5 * 12064) / 8192 });
+        expect(taken[0]?.html).toMatch(/data-scene-fit="[0-9.]+" class="overflow-hidden" style="width: 8192px; height: 112px;"/);
+        expect(taken[0]?.html).toContain('transform: scale(');
+
+        // At scale 2 it would be 24128 pixels wide, past the longest side a PNG has.
+        const wider = await outsideAct(() => api.host.render({ view: { id: 'wide' } }, { format: 'png', scale: 2 }));
+
+        expect(wider.ok ? null : wider.error.code).toBe('limit');
+        expect(taken).toHaveLength(1);
     });
 
     test('captures the texts and lines drawn on a canvas, laid out with the box they widen', async () => {

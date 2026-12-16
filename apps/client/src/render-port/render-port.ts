@@ -73,6 +73,8 @@ export interface SceneTarget {
     edges: readonly { id: string; d: string }[];
     marks: readonly SceneMark[];
     texts: readonly ProjectText[];
+    /* How much smaller than one CSS pixel per world unit the scene is laid out, below 1 for one wider than a page can be. */
+    fit?: number;
 }
 
 /* Time as the stage reads it. A frame of the page is optional: a covered window gets none, and a timer stands in. */
