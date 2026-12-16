@@ -49,6 +49,8 @@ var EXTENSION_CLIENT_PERMISSIONS = {
   "files.write": "files.write",
   "files.list": "files.read",
   "files.watch": "files.read",
+  "files.readBytes": "files.read",
+  "files.writeBytes": "files.write",
   "git.status": "git.read",
   "git.diff": "git.read",
   "git.log": "git.read",

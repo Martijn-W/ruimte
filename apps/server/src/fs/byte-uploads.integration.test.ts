@@ -150,7 +150,7 @@ async function connected(): Promise<Client> {
 }
 
 /* Bytes that repeat nowhere and are no UTF-8, across more pieces than one. */
-function noise(length: number): Uint8Array {
+function noise(length: number): Uint8Array<ArrayBuffer> {
     let state = 0x2545f491;
 
     return Uint8Array.from({ length }, () => {

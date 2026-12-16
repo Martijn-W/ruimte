@@ -1,17 +1,21 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { BYTES_READ_MAX_BYTES } from './bytes.ts';
 import {
     EXTENSION_CALLS_WITHOUT_PERMISSION,
     EXTENSION_CLIENT_PERMISSIONS,
+    EXTENSION_FILE_MAX_BYTES,
     extensionCallPermission,
     extensionProjectPath,
     extensionWord,
     pickFileProblem,
     SAVE_FILE_NAME_MAX_BYTES,
     saveFileProblem,
-    wordsOver
+    wordsOver,
+    writeBytesProblem
 } from './extension-client.ts';
+import { FS_WRITE_MAX_BYTES } from './fs.ts';
 
 describe('a path an extension names', () => {
     test.each([
@@ -207,5 +211,23 @@ describe('the words of an extension', () => {
         expect(extensionWord(dutch, 'nl', 'pets.title')).toBe('Huisdieren');
         expect(extensionWord(dutch, 'nl', 'pets.use', { name: 'Nox' })).toBe('Use Nox');
         expect(extensionWord(dutch, 'nl', 'pets.missing')).toBe('pets.missing');
+    });
+});
+
+describe('bytes of a project file', () => {
+    test('are held to what the machine reads and takes in one go', () => {
+        expect(EXTENSION_FILE_MAX_BYTES).toBe(BYTES_READ_MAX_BYTES);
+        expect(EXTENSION_FILE_MAX_BYTES).toBe(FS_WRITE_MAX_BYTES);
+    });
+
+    test('are a Uint8Array, with replace a boolean when it is there', () => {
+        expect(writeBytesProblem(new Uint8Array(), undefined)).toBeNull();
+        expect(writeBytesProblem(Uint8Array.from([1]), { replace: true })).toBeNull();
+        expect(writeBytesProblem(Uint8Array.from([1]), {})).toBeNull();
+        expect(writeBytesProblem('text', undefined)).toContain('Uint8Array');
+        expect(writeBytesProblem(new ArrayBuffer(1), undefined)).toContain('Uint8Array');
+        expect(writeBytesProblem(Buffer.from([1]), undefined)).toBeNull();
+        expect(writeBytesProblem(Uint8Array.from([1]), null)).toContain('options');
+        expect(writeBytesProblem(Uint8Array.from([1]), { replace: 'yes' })).toContain('replace');
     });
 });

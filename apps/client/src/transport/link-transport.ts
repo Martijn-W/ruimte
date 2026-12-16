@@ -8,6 +8,7 @@ import {
     parseServerFrame,
     readFromMachine,
     type BytesReadPayload,
+    type FsReadBytesPayload,
     type EventMap,
     type EventType,
     type LiveFrameEvent,
@@ -39,11 +40,14 @@ const DROP_GRACE_MS = 30_000;
 
 /*
  * Whether a request's wait says how quick the link is. One that waits on a network, a model or a database says how
- * slow that was, and `bytes.read` comes as a stream of pieces, dozens a second while a video plays.
+ * slow that was, and `bytes.read` and `fs.readBytes` come as a stream of pieces, dozens a second while a video plays.
  */
 function measuredRequest(type: RequestType): boolean {
-    return type !== 'bytes.read' && !UNBOUNDED_REQUESTS.has(type);
+    return !PIECE_REQUESTS.has(type) && !UNBOUNDED_REQUESTS.has(type);
 }
+
+// The requests a binary reply answers: only a request in this list is asked with `binary`, and only its pending entry takes a piece.
+const PIECE_REQUESTS: ReadonlySet<RequestType> = new Set<RequestType>(['bytes.read', 'fs.readBytes']);
 
 // Requests whose answer waits on a network, a model, a database or a large transfer, and that a caller ends itself.
 const UNBOUNDED_REQUESTS: ReadonlySet<RequestType> = new Set<RequestType>([
@@ -92,7 +96,7 @@ export interface Link {
 export interface LinkEvents {
     /* `signaled` says which way a direct connection's signals went, when they went over a route rather than the machine's own socket. */
     open(signaled?: SignalRoute): void;
-    /* A text frame, or a binary one (a `bytes.read` reply that asked for it). */
+    /* A text frame, or a binary one (a `bytes.read` or `fs.readBytes` reply that asked for it). */
     message(data: string | Uint8Array): void;
     /* The path of an open link changed: through a TURN relay or not. Only a direct connection says. */
     route?(relayed: boolean): void;
@@ -125,7 +129,7 @@ interface Pending {
     callSite: Error | undefined;
     resolve(result: unknown): void;
     reject(error: TransportError): void;
-    // Asked by `readBytes`, which resolves with the `BytesPiece` of a binary reply; a JSON answer is no reply to it.
+    // Asked by `readBytes` or `readFileBytes`, which resolve with the `BytesPiece` of a binary reply; a JSON answer is no reply to it.
     // The length it asked for, which a piece never passes and so a deflated one never inflates past.
     pieceBytes?: number;
     timer?: ReturnType<typeof setTimeout>;
@@ -246,9 +250,14 @@ export class LinkTransport implements PooledTransport {
 
     readBytes(payload: BytesReadPayload): Promise<BytesPiece> {
         const { acceptEncoding: _ignored, ...rest } = payload;
-        const acceptEncoding = typeof DecompressionStream === 'function' ? ('deflate-raw' as const) : undefined;
 
-        return this.ask('bytes.read', { ...rest, binary: true, ...(acceptEncoding === undefined ? {} : { acceptEncoding }) }, payload.length);
+        return this.askPiece('bytes.read', rest, payload.length);
+    }
+
+    readFileBytes(payload: FsReadBytesPayload): Promise<BytesPiece> {
+        const { acceptEncoding: _ignored, ...rest } = payload;
+
+        return this.askPiece('fs.readBytes', rest, payload.length);
     }
 
     dispose(): void {
@@ -516,14 +525,21 @@ export class LinkTransport implements PooledTransport {
         }, delay);
     }
 
+    /* A piece as a binary reply, deflated where this client can inflate one. */
+    private askPiece(type: RequestType, payload: object, length: number): Promise<BytesPiece> {
+        const acceptEncoding = typeof DecompressionStream === 'function' ? ('deflate-raw' as const) : undefined;
+
+        return this.ask(type, { ...payload, binary: true, ...(acceptEncoding === undefined ? {} : { acceptEncoding }) }, length);
+    }
+
     private ask<R>(type: RequestType, payload: unknown, pieceBytes?: number): Promise<R> {
         const link = this.link;
         if (this.status !== 'open' || !link) {
             return Promise.reject(new TransportError('not-connected', i18next.t('machines:connection.notConnected')));
         }
         const id = String(this.nextId++);
-        // A stack per request costs; `bytes.read` asks dozens a second while a video plays, and its callers catch.
-        const callSite = type === 'bytes.read' ? undefined : new Error(`${type} was asked here`);
+        // A stack per request costs; a piece is asked dozens a second while a video plays, and its callers catch.
+        const callSite = PIECE_REQUESTS.has(type) ? undefined : new Error(`${type} was asked here`);
 
         if (callSite !== undefined) {
             callSite.name = 'RequestCallSite';

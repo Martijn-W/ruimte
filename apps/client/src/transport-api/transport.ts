@@ -1,5 +1,6 @@
 import type {
     BytesReadPayload,
+    FsReadBytesPayload,
     EndpointInfo,
     EventType,
     FromMachine,
@@ -43,6 +44,8 @@ export interface Transport {
     request<T extends RequestType>(type: T, payload: ReadRequestMap[T]['payload']): Promise<ReadRequestMap[T]['result']>;
     /* `bytes.read` answered as a binary reply, by a transport that reads those; see `readPiece`. */
     readBytes?(payload: BytesReadPayload): Promise<BytesPiece>;
+    /* `fs.readBytes` answered the same way; see `readFilePiece`. */
+    readFileBytes?(payload: FsReadBytesPayload): Promise<BytesPiece>;
     on<E extends EventType>(event: E, handler: (payload: ReadEventMap[E]) => void): () => void;
     /* The frames of a stream opened with `binary`, by a transport that reads those; without it a client asks for JSON. */
     onLiveFrame?<E extends LiveFrameEvent>(event: E, handler: LiveFrameHandler<E>): () => void;
