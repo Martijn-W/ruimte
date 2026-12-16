@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ProjectNode } from '@ruimte/contracts';
+import { lineRoutes } from '@/surface/canvas/line-routes';
 import { markOf, nestedSvg, prefixSvgIds, SCENE_MARGIN, sceneOf, textLines } from './scene';
 
 function node(id: string, x: number, y: number, w = 200, h = 120, kind: ProjectNode['kind'] = 'note'): ProjectNode {
@@ -22,7 +23,7 @@ describe('the scene of a canvas', () => {
         expect(scene.nodes.map((each) => each.id)).toEqual(['back', 'front']);
     });
 
-    test('routes only the lines between two of its nodes, in world coordinates', () => {
+    test('routes only the lines whose ends it draws, a loop of a node too, in world coordinates', () => {
         const nodes = [node('a', -400, 0), node('b', 400, 0)];
         const scene = sceneOf(nodes, [
             { id: 'ab', from: 'a', to: 'b' },
@@ -30,10 +31,39 @@ describe('the scene of a canvas', () => {
             { id: 'self', from: 'a', to: 'a' }
         ]);
 
-        expect(scene.edges.map((line) => line.id)).toEqual(['ab']);
+        expect(scene.edges.map((line) => line.id)).toEqual(['ab', 'self']);
         expect(scene.edges[0]!.d).toStartWith('M ');
         // The line runs from the right side of a, left of the origin, to the left side of b.
         expect(scene.edges[0]!.d).toContain('-');
+    });
+
+    test('routes as the canvas routes: one line for two edges each way, around nodes and never around a group', () => {
+        const nodes = [
+            node('frame', -100, -100, 1000, 400, 'group'),
+            node('left', 0, 0, 200, 120),
+            node('middle', 300, 0, 200, 120),
+            node('right', 600, 0, 200, 120),
+            node('below', 300, 600, 200, 120)
+        ];
+        const edges = [
+            { id: 'there', from: 'left', to: 'right', fromSide: 'bottom' as const },
+            { id: 'back', from: 'right', to: 'left' },
+            { id: 'down', from: 'middle', to: 'below' }
+        ];
+        const scene = sceneOf(nodes, edges);
+        const canvas = lineRoutes(edges, Object.fromEntries(nodes.map((each) => [each.id, each])), {}, new Set());
+
+        expect(scene.edges.map((line) => line.id)).toEqual(['there', 'down']);
+        expect(scene.edges).toEqual([...canvas.routes].map(([id, route]) => ({ id, d: route.d })));
+    });
+
+    test('routes a line to a free text of the canvas, and none to a text it does not draw', () => {
+        const nodes = [node('a', 0, 0)];
+        const edges = [{ id: 'to-text', from: 'a', to: 'label' }];
+        const text = { id: 'label', x: 400, y: 0, text: 'Label', size: 18 };
+
+        expect(sceneOf(nodes, edges, { texts: [text] }).edges.map((line) => line.id)).toEqual(['to-text']);
+        expect(sceneOf(nodes, edges).edges).toEqual([]);
     });
 
     test('grows its box around a line that leaves the nodes', () => {

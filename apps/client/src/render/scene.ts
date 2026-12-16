@@ -2,7 +2,7 @@ import type { ProjectCanvasLine, ProjectEdge, ProjectNode, ProjectText } from '@
 import { lineArrow, lineDash } from '@/canvas-model/line-geometry';
 import type { SceneMark } from '@/render-port/render-port';
 import { textRect } from '@/state/edge-lines';
-import { routeEdge, type Obstacle } from '@/surface/canvas/edge-route';
+import { lineRoutes } from '@/surface/canvas/line-routes';
 
 /*
  * A canvas, or some nodes of one, laid out for an export: its nodes back to front where they stand in the world, and the
@@ -93,10 +93,6 @@ export function textLines(text: Pick<ProjectText, 'text' | 'size' | 'maxWidth'>)
     });
 }
 
-function obstacleOf(node: ProjectNode): Obstacle {
-    return { id: node.id, x: node.x, y: node.y, w: node.w, h: node.h };
-}
-
 /* Every point a route goes through: its path holds only `M`, `L` and `Q` with absolute pairs of coordinates. */
 function pointsOf(d: string): { x: number; y: number }[] {
     const numbers = d.match(/-?\d+(?:\.\d+)?(?:e[-+]?\d+)?/gi)?.map(Number) ?? [];
@@ -113,29 +109,16 @@ function pointsOf(d: string): { x: number; y: number }[] {
 export function sceneOf(nodes: readonly ProjectNode[], edges: readonly ProjectEdge[], drawn: SceneDrawn = {}): Scene {
     const texts = drawn.texts ?? [];
     const drawnLines = drawn.lines ?? [];
-    const byId = new Map(nodes.map((node) => [node.id, node]));
-    const obstacles = nodes.map(obstacleOf);
-    const routes: SceneLine[] = [];
-
-    for (const edge of edges) {
-        const from = byId.get(edge.from);
-        const to = byId.get(edge.to);
-
-        if (from === undefined || to === undefined || from === to) {
-            continue;
-        }
-
-        const route = routeEdge(
-            obstacleOf(from),
-            obstacleOf(to),
-            obstacles.filter((obstacle) => obstacle.id !== from.id && obstacle.id !== to.id),
-            { ...(edge.fromSide === undefined ? {} : { fromSide: edge.fromSide }), ...(edge.toSide === undefined ? {} : { toSide: edge.toSide }) }
-        );
-
-        if (route.d !== '') {
-            routes.push({ id: edge.id, d: route.d });
-        }
-    }
+    // The canvas's own routing (`lineRoutes`, as `EdgeLayer` draws it): two edges each way are one line, a pair holds the
+    // sides either names, a group is no obstacle, and an end that is not drawn, a node left out or a text of another
+    // canvas, takes its line along.
+    const { routes: found } = lineRoutes(
+        [...edges],
+        Object.fromEntries(nodes.map((node) => [node.id, node])),
+        Object.fromEntries(texts.map((text) => [text.id, text])),
+        new Set()
+    );
+    const routes: SceneLine[] = [...found].filter(([, route]) => route.d !== '').map(([id, route]) => ({ id, d: route.d }));
 
     let minX = Infinity;
     let minY = Infinity;
