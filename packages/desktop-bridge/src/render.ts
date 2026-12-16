@@ -36,8 +36,10 @@ export const RENDER_PNG_MIN_SCALE = 0.5;
 export const RENDER_PNG_MAX_SCALE = 4;
 /* The widest layout a PNG takes, in CSS pixels. */
 export const RENDER_PNG_MAX_WIDTH = 8192;
-/* An image larger than this, in pixels of the result, answers `limit`. */
-export const RENDER_PNG_MAX_PIXELS = 32_000_000;
+/*
+ * An image larger than `EXTENSION_IMAGE_MAX_PIXELS` (`@ruimte/contracts/extension-client`), in pixels of the result,
+ * answers `limit`: one bound for a picture Ruimte renders and one an extension copies.
+ */
 
 /* `limit`: the document, the image or the queue is too large. `timeout`: not printed within the deadline. `failed`: anything else, with why. */
 export type RenderErrorCode = 'limit' | 'timeout' | 'failed';

@@ -1,7 +1,7 @@
+import { EXTENSION_IMAGE_MAX_PIXELS } from '@ruimte/contracts/extension-client';
 import {
     RENDER_DOCUMENT_MAX_BYTES,
     RENDER_PAPER_SIZES,
-    RENDER_PNG_MAX_PIXELS,
     RENDER_PNG_MAX_SCALE,
     RENDER_PNG_MAX_WIDTH,
     RENDER_PNG_MIN_SCALE,
@@ -126,7 +126,7 @@ export interface PngLimits {
     maxEdge: number;
 }
 
-const PNG_LIMITS: PngLimits = { maxPixels: RENDER_PNG_MAX_PIXELS, maxEdge: RENDER_PNG_MAX_EDGE };
+const PNG_LIMITS: PngLimits = { maxPixels: EXTENSION_IMAGE_MAX_PIXELS, maxEdge: RENDER_PNG_MAX_EDGE };
 
 export interface PngLayout {
     /* The size of the image that comes back. */

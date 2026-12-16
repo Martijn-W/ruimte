@@ -274,7 +274,7 @@ export function pickFileProblem(options: unknown): string | null {
 export const EXTENSION_COPY_FORMATS = ['text', 'html', 'png'] as const;
 export type ExtensionCopyFormat = (typeof EXTENSION_COPY_FORMATS)[number];
 
-/* The most pixels of a picture `host.copy` decodes onto the clipboard, the same bound as a picture Ruimte renders. */
+/* The most pixels of a picture `host.copy` decodes onto the clipboard or the render window captures: the one bound for both. */
 export const EXTENSION_IMAGE_MAX_PIXELS = 32 * 1000 * 1000;
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
