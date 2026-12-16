@@ -743,6 +743,13 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         expect(boardHtml).toContain('Ship it.');
         expect(boardHtml).toContain('data:image/svg+xml;base64,');
         expect(boardHtml).toContain('data:image/png;base64,');
+        // The print rules give every picture `height: auto`, unlayered, so a drawing or a diagram holds its node's box itself.
+        const pictures = boardHtml?.match(/<img[^>]*data:image\/svg\+xml[^>]*>/g) ?? [];
+
+        expect(pictures.length).toBeGreaterThan(0);
+        for (const picture of pictures) {
+            expect(picture).toContain('height: 100%');
+        }
         expect(boardHtml).toContain('Shell');
         expect(boardHtml).toContain('data-theme="dark"');
         expect(mixedHtml).toContain('The readme file.');

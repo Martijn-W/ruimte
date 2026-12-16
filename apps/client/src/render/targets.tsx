@@ -149,7 +149,9 @@ function HtmlTarget({ html }: { html: string }) {
 
 function SceneNodeBody({ body, title }: { body: SceneBody; title: string }) {
     if (body.kind === 'picture') {
-        return <img src={body.url} alt={title} decoding="sync" className="block h-full w-full object-contain" />;
+        // Inline, since the print rules give every picture `height: auto` outside a layer, which beats `h-full`: the picture
+        // would take its own proportions at the node's width and spill out of its box.
+        return <img src={body.url} alt={title} decoding="sync" className="block object-contain" style={{ width: '100%', height: '100%' }} />;
     }
 
     if (body.kind === 'document') {
