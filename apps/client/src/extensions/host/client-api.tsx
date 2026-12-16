@@ -18,6 +18,8 @@ import {
     lazyComponentProblem,
     missingPermissionMessage,
     pickFileProblem,
+    renderPermission,
+    renderProblem,
     saveFileProblem,
     type ExtensionActionInput,
     type ExtensionActionName,
@@ -25,6 +27,7 @@ import {
     type ExtensionDatabaseValue,
     type ExtensionErrorCode,
     type ExtensionManifest,
+    type ExtensionRenderPage,
     type ExtensionResult,
     type NodeAccent,
     type ReadRequestMap,
@@ -63,8 +66,9 @@ import { namedIcon } from '@/extensions/host/named-icon';
 import { extensionRequest } from '@/extensions/machine-request';
 import { baseContext, nodeInfoIn, useNodeInfo, useNodeSources, type NodeInfo } from '@/extensions/slots';
 import { focusView } from '@/extensions/view-focus';
-import { isUnderFolder } from '@/paths/file-path';
+import { basenameOf, isUnderFolder } from '@/paths/file-path';
 import { revealNode } from '@/project/views';
+import { RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
 import { canvasOfNode, focusedCanvas, useCanvas, useCanvasStore, type CanvasState } from '@/state/canvas';
 import { currentEndpointId, useEndpointId } from '@/state/current-endpoint';
 import { useDocument } from '@/state/document';
@@ -82,6 +86,7 @@ import {
 import { endpointKey } from '@/state/keys';
 import { useProject } from '@/state/project';
 import { nodeStatus, nodeWaitAsk, useSessions } from '@/state/sessions';
+import { isUnsavedDraft, useTextDrafts } from '@/state/text-drafts';
 import { useTheme as useUiTheme } from '@/state/theme';
 import { useToasts } from '@/state/toasts';
 import { useUi } from '@/state/ui';
@@ -361,6 +366,50 @@ async function pickedFile(extensions: readonly string[]): Promise<{ name: string
     }
 
     return { name: opened.name, bytes: opened.bytes, path: opened.path };
+}
+
+/* What `host.render` is handed, as the API names it. */
+type PublicRenderTarget<Props> = { file: string } | { component: LazyComponent<Props>; props?: Props } | { html: string };
+
+interface PublicRenderOptions {
+    format: 'pdf';
+    theme?: 'light' | 'dark';
+    page?: ExtensionRenderPage;
+    css?: string;
+    title?: string;
+}
+
+/* A component of an extension as the stage draws it: under its own name for the hooks, and with no boundary, so a throw fails the render. */
+function renderedComponent<Props>(extension: LoadedExtension, load: LazyComponent<Props>, props: Props | undefined): RenderTarget {
+    const wrapped = async () => {
+        const { default: Inner } = await load();
+
+        // oxlint-disable-next-line react/only-export-components -- Made per render, and never hot-reloaded.
+        function Rendered(inner: object) {
+            return (
+                <ExtensionContext value={extension}>
+                    <NodeContext value={null}>{createElement(Inner as ComponentType<object>, inner)}</NodeContext>
+                </ExtensionContext>
+            );
+        }
+
+        return { default: Rendered };
+    };
+
+    return { kind: 'component', load: wrapped, ...(props === undefined ? {} : { props: props as object }) };
+}
+
+/*
+ * A file a person edits in Ruimte and did not save yet is printed as the machine holds it, so they hear before it goes
+ * that the export is not what they see.
+ */
+function warnUnsaved(extension: LoadedExtension, endpointId: string, path: string): void {
+    if (isUnsavedDraft(useTextDrafts.getState().rows[endpointKey(endpointId, path)])) {
+        useToasts.getState().show({
+            kind: 'success',
+            title: i18next.t('shell:extensions.renderUnsaved', { name: extension.manifest.name, file: basenameOf(path) })
+        });
+    }
 }
 
 /*
@@ -1529,6 +1578,62 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                 assertShape(pickFileProblem(options));
 
                 return settle('host.pickFile', () => pickedFile(options?.extensions ?? []));
+            },
+            render<Props = {}>(target: PublicRenderTarget<Props>, options: PublicRenderOptions) {
+                assertShape(renderProblem(target, options));
+
+                return settle('host.render', async () => {
+                    const permission = renderPermission(target);
+
+                    if (permission !== null) {
+                        permit(permission);
+                    }
+
+                    const print = desktop()?.renderDocument;
+
+                    if (print === undefined) {
+                        throw new Refused('unavailable', 'Rendering to PDF needs the desktop app');
+                    }
+
+                    const scope = callScope();
+                    const folder = useProject.getState().current?.folder ?? null;
+                    let staged: RenderTarget;
+
+                    if ('file' in target) {
+                        const read = readInProject(target.file);
+
+                        assertAnswers(scope.link, 'fs.readBytes');
+                        warnUnsaved(extension, scope.endpointId, read.path);
+                        staged = { kind: 'file', path: read.path };
+                    } else if ('component' in target) {
+                        staged = renderedComponent(extension, target.component, target.props);
+                    } else {
+                        staged = { kind: 'html', html: target.html };
+                    }
+
+                    const title = options.title ?? ('file' in target ? basenameOf(target.file) : undefined);
+
+                    try {
+                        return await renderExport({
+                            target: staged,
+                            within: folder ?? '',
+                            link: scope.link,
+                            theme: options.theme ?? useUiTheme.getState().resolved,
+                            page: options.page ?? {},
+                            privatePaths: folder === null ? [] : [folder],
+                            print: (request) => print(request),
+                            // A window that moved to another machine or project, or an extension that went, gets no document.
+                            between: () => {
+                                assertScope(scope);
+                                assertLive();
+                            },
+                            ...(options.css === undefined ? {} : { css: options.css }),
+                            ...(title === undefined ? {} : { title })
+                        });
+                    } catch (e) {
+                        throw e instanceof RenderError ? new Refused(e.code, e.message) : e;
+                    }
+                });
             },
             openSettings: whileLive(() => {
                 const own = useContributions.getState().settingsSections.some((section) => section.id === id);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { useChatHost } from '@adecore/agents-react';
 import type { FsReadBytesPayload } from '@ruimte/contracts';
 import { act } from 'react';
-import { RenderError, type RenderClock, type StageRequest, type StagedTarget } from '@/render-port/render-port';
+import { RenderError, type StageRequest, type RenderTarget } from '@/render-port/render-port';
 import { renderOnStage } from '@/render/jobs';
 import { RenderStage } from '@/render/stage';
 import { LOCAL_ENDPOINT_ID } from '@/state/endpoints';
@@ -10,50 +10,11 @@ import { useTheme } from '@/state/theme';
 import { machineTransport, TransportError } from '@/transport';
 import { mount, until, type Mounted } from '../../testing/dom';
 import { connectFakeMachine, FakeMachine } from '../../testing/fake-machine';
+import { TurnClock } from '../../testing/render-stage';
 
 const WITHIN = '/work/a';
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
 const encoder = new TextEncoder();
-
-/*
- * Short waits of the stage come on the next turn of the event loop, which `until` turns, so a frame passes per turn; the
- * deadline passes only when the test says so.
- */
-class TurnClock implements RenderClock {
-    private readonly held = new Map<string, () => void>();
-    private next = 1;
-
-    now(): number {
-        return 0;
-    }
-
-    setTimeout(run: () => void, ms: number): unknown {
-        if (ms < 1000) {
-            return setTimeout(run, 0);
-        }
-
-        const id = `held-${this.next++}`;
-
-        this.held.set(id, run);
-
-        return id;
-    }
-
-    clearTimeout(handle: unknown): void {
-        if (typeof handle === 'string') {
-            this.held.delete(handle);
-        } else {
-            clearTimeout(handle as ReturnType<typeof setTimeout>);
-        }
-    }
-
-    expire(): void {
-        const due = [...this.held.values()];
-
-        this.held.clear();
-        due.forEach((run) => run());
-    }
-}
 
 type Served = { mime: string; bytes: Uint8Array } | { fails: TransportError } | { held: Promise<{ mime: string; bytes: Uint8Array }> };
 
@@ -96,7 +57,7 @@ interface Staged {
     diagrams: number;
 }
 
-async function render(target: StagedTarget, request: Partial<StageRequest> = {}) {
+async function render(target: RenderTarget, request: Partial<StageRequest> = {}) {
     const seen = { done: false, value: null as Staged | null, error: null as unknown };
 
     // Started inside act, so React draws the job the stage store gained before the test reads the page.

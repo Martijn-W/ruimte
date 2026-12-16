@@ -10,6 +10,8 @@ import {
     extensionProjectPath,
     extensionWord,
     pickFileProblem,
+    renderPermission,
+    renderProblem,
     SAVE_FILE_NAME_MAX_BYTES,
     saveFileProblem,
     wordsOver,
@@ -189,6 +191,49 @@ describe('a file an extension saves or picks', () => {
         [{ extensions: Array.from({ length: 17 }, () => 'md') }]
     ])('refuses to pick with %p', (options) => {
         expect(pickFileProblem(options)).toStartWith('pickFile: ');
+    });
+});
+
+describe('what an extension renders', () => {
+    const lazy = async () => ({ default: () => null });
+
+    test('takes one target and options with a format', () => {
+        expect(renderProblem({ file: 'notes.md' }, { format: 'pdf' })).toBeNull();
+        expect(renderProblem({ component: lazy, props: { total: 3 } }, { format: 'pdf', theme: 'dark', title: 'Total' })).toBeNull();
+        expect(
+            renderProblem(
+                { html: '<p>Hi</p>' },
+                { format: 'pdf', page: { size: 'Letter', orientation: 'landscape', margins: 'none' }, css: 'p { color: red }' }
+            )
+        ).toBeNull();
+    });
+
+    test.each([
+        [{}, { format: 'pdf' }, 'target'],
+        [{ file: 'a.md', html: '<p>' }, { format: 'pdf' }, 'target'],
+        [null, { format: 'pdf' }, 'target'],
+        [{ file: '' }, { format: 'pdf' }, 'file'],
+        [{ component: (props: object) => props }, { format: 'pdf' }, 'component'],
+        [{ component: lazy, props: 3 }, { format: 'pdf' }, 'props'],
+        [{ html: 3 }, { format: 'pdf' }, 'html'],
+        [{ html: '<p>' }, undefined, 'options'],
+        [{ html: '<p>' }, {}, 'format'],
+        [{ html: '<p>' }, { format: 'png' }, 'format'],
+        [{ html: '<p>' }, { format: 'pdf', theme: 'sepia' }, 'theme'],
+        [{ html: '<p>' }, { format: 'pdf', page: { size: 'A5' } }, 'page.size'],
+        [{ html: '<p>' }, { format: 'pdf', page: { orientation: 'upright' } }, 'page.orientation'],
+        [{ html: '<p>' }, { format: 'pdf', page: { margins: 'wide' } }, 'page.margins'],
+        [{ html: '<p>' }, { format: 'pdf', css: 3 }, 'css'],
+        [{ html: '<p>' }, { format: 'pdf', title: 3 }, 'title']
+    ])('refuses %p with %p for its %s', (target, options, part) => {
+        expect(renderProblem(target, options)).toStartWith('render: ');
+        expect(renderProblem(target, options)).toContain(part === 'component' ? 'lazy import' : part);
+    });
+
+    test('asks files.read for a file and nothing for a component or HTML', () => {
+        expect(renderPermission({ file: 'notes.md' })).toBe('files.read');
+        expect(renderPermission({ component: lazy })).toBeNull();
+        expect(renderPermission({ html: '<p>' })).toBeNull();
     });
 });
 

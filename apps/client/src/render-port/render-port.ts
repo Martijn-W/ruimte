@@ -1,29 +1,23 @@
-import type { ExtensionErrorCode } from '@ruimte/contracts';
+import type { ExtensionErrorCode, ExtensionRenderPage } from '@ruimte/contracts';
+import type { RenderDocumentRequest, RenderDocumentResult } from '@ruimte/desktop-bridge';
 import type { ComponentType } from 'react';
 import type { Transport } from '@/transport-api/transport';
 
 /*
- * The door to the render stage for a module below it, which `wiring` fills (`provideRender`): the stage draws with the
- * files, the chat host and the workspace above, which an extension's host may not import.
+ * The door to rendering for a module below it, which `wiring` fills (`provideRender`): the stage draws with the files,
+ * the chat host and the workspace above, which an extension's host may not import.
  */
 
 export type RenderTheme = 'light' | 'dark';
 
 /*
  * What is drawn. A file is read as the machine holds it, never from an open editor, and drawn as a document: markdown,
- * code or an image. A component is an extension's own, loaded lazily. HTML skips the stage.
+ * code or an image. A component is an extension's own, loaded lazily. HTML is foreign markup, cleaned before it is drawn.
  */
 export type RenderTarget =
     | { kind: 'file'; path: string }
     | { kind: 'component'; load: () => Promise<{ default: ComponentType<object> }>; props?: object }
     | { kind: 'html'; html: string };
-
-export type StagedTarget = Exclude<RenderTarget, { kind: 'html' }>;
-
-/* HTML needs no stage: it is the document already. */
-export function needsStage(target: RenderTarget): target is StagedTarget {
-    return target.kind !== 'html';
-}
 
 /* Time as the stage reads it. A frame of the page is optional: a covered window gets none, and a timer stands in. */
 export interface RenderClock {
@@ -35,7 +29,7 @@ export interface RenderClock {
 }
 
 export interface StageRequest {
-    target: StagedTarget;
+    target: RenderTarget;
     /* The project folder. The file and every image it names stay inside it, past any symlink too. */
     within: string;
     /* The link of the machine the call began on, which every read goes over. */
@@ -49,7 +43,26 @@ export interface StageRequest {
     clock?: RenderClock;
 }
 
-/* Why a render gave no container, under the code an extension reads. */
+/* A whole export: drawn on the stage, taken as one document and printed by the shell. */
+export interface ExportRequest {
+    target: RenderTarget;
+    within: string;
+    link: Transport;
+    theme: RenderTheme;
+    page: ExtensionRenderPage;
+    css?: string;
+    title?: string;
+    /* Paths no attribute of the document may keep, such as the project folder. */
+    privatePaths: readonly string[];
+    /* The shell's print of a document, which the caller found on the bridge. */
+    print: (request: RenderDocumentRequest) => Promise<RenderDocumentResult>;
+    /* Throws once the call should go no further, between its steps: the window moved, or the extension went. */
+    between: () => void;
+    deadlineMs?: number;
+    clock?: RenderClock;
+}
+
+/* Why a render gave nothing, under the code an extension reads. */
 export class RenderError extends Error {
     readonly code: ExtensionErrorCode;
 
@@ -59,19 +72,19 @@ export class RenderError extends Error {
     }
 }
 
-/* Draws the target, waits until it settled, hands `take` the container and takes it down again, also after a failure. */
-export type StageRun = <Value>(request: StageRequest, take: (container: HTMLElement) => Value | Promise<Value>) => Promise<Value>;
+/* The bytes of the printed document. It throws a `RenderError` for what went wrong, and takes the stage down either way. */
+export type ExportRun = (request: ExportRequest) => Promise<Uint8Array>;
 
-let run: StageRun | null = null;
+let run: ExportRun | null = null;
 
-export function provideRender(stage: StageRun): void {
-    run = stage;
+export function provideRender(exporter: ExportRun): void {
+    run = exporter;
 }
 
-export function stageRender<Value>(request: StageRequest, take: (container: HTMLElement) => Value | Promise<Value>): Promise<Value> {
+export function renderExport(request: ExportRequest): Promise<Uint8Array> {
     if (run === null) {
         return Promise.reject(new RenderError('unavailable', 'This window has no render stage'));
     }
 
-    return run(request, take);
+    return run(request);
 }

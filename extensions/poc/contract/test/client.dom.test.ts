@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import * as client from '@ruimte/extension/client';
-import { createTestHost, createTestServer, type TestNode } from '@ruimte/extension/testing';
+import { createTestHost, createTestServer, refusal, type TestNode } from '@ruimte/extension/testing';
 import * as ui from '@ruimte/extension/ui';
 import { createElement, useState } from 'react';
 import { clientContract, NAME, SEED, type SeedAgent, type WorldSeed } from '../contract/client';
@@ -17,6 +17,17 @@ async function* streamOf(pieces: string[], end: WorldSeed['streamEnd'], signal: 
 }
 
 /* What the machine reports of a seeded agent, as the test host takes it. */
+/* The desktop app's print as the test host answers it: the bytes of the PDF, or the failure it gives. */
+function printerOf(printer: NonNullable<WorldSeed['printer']>): () => Uint8Array {
+    return () => {
+        if ('fails' in printer) {
+            throw refusal(printer.fails.code, printer.fails.message);
+        }
+
+        return printer.pdf;
+    };
+}
+
 function agentOf(agent: SeedAgent): Pick<TestNode, 'agent' | 'subagents'> {
     const waits = agent.doing !== 'turn';
 
@@ -59,6 +70,7 @@ clientContract(async (permissions, seed = {}) => {
         answers: {
             ...(seed.server === undefined ? {} : { server: seed.server }),
             ...(seed.dialogs === undefined ? {} : { saveFile: seed.dialogs.save, pickFile: seed.dialogs.pick }),
+            ...(seed.printer === undefined ? {} : { render: printerOf(seed.printer) }),
             ...(seed.stream === undefined
                 ? {}
                 : {

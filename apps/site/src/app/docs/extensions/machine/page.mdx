@@ -245,6 +245,42 @@ Both answer a `Result`, with `value: null` when the person cancels. `saveFile` a
 
 Each call takes at most 32 MiB and answers `limit` past that. A `name` that is a path or longer than 200 bytes in UTF-8, or an extension with a dot, throws. These calls work only in the desktop app. In a browser, or in a desktop app from before them, they answer `unavailable`, so show the person why instead of trying something else.
 
+## Rendering to PDF
+
+`host.render` draws something out of view in the window and answers the bytes of a PDF. It writes nothing, so hand the bytes to `host.saveFile` or `files.writeBytes` yourself:
+
+```ts
+const pdf = await host.render(
+    { file: 'notes/plan.md' },
+    {
+        format: 'pdf',
+        theme: 'light',
+        page: {
+            size: 'A4',
+            orientation: 'portrait'
+        }
+    }
+);
+
+if (pdf.ok) {
+    await host.saveFile({
+        name: 'plan.pdf',
+        bytes: pdf.value,
+        mime: 'application/pdf'
+    });
+}
+```
+
+The target is one of three:
+
+- `{ file }` is a file of the project as it is saved, drawn the way Ruimte shows it: markdown with its frontmatter, pictures and diagrams, code as a code block, or a picture. It needs `files.read`. Every picture the file names has to be inside the project as well. If the person has changes they haven't saved, Ruimte tells them the PDF leaves those out.
+- `{ component, props }` is a component of your own, a lazy import like any surface. While it still loads something, put `data-render-pending` on an element and remove it once the content is there.
+- `{ html }` is markup. Scripts, handlers, frames and anything it would fetch are removed before it is drawn.
+
+`theme` is the window's own unless you set it, and the window keeps its theme while the PDF is drawn. `page` is A4 portrait with margins unless you choose `A3`, `Letter` or `Legal`, `landscape`, or `margins: 'none'`. `css` comes after Ruimte's print rules, so your rules win. `title` names the document, and for a file it defaults to the file's name.
+
+The render waits until fonts, pictures and diagrams are drawn. It answers `timeout` when that takes longer than 30 seconds, `failed` for content that broke, such as a diagram that cannot be drawn or a component that throws, `outside-project` for a file or picture outside the project, and `limit` for a document past 32 MiB. Only the desktop app prints. In a browser, or in a desktop app from before it, the call answers `unavailable`. A target or option of the wrong shape throws.
+
 ## Usage
 
 With `usage.read`, `useUsageLimits()` reads how much of each plan window the person used, from 0 to 1.

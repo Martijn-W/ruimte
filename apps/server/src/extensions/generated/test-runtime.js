@@ -6235,6 +6235,72 @@ function pickFileProblem(options) {
   }
   return null;
 }
+var RENDER_PAPER_SIZES = ["A4", "A3", "Letter", "Legal"];
+var RENDER_ORIENTATIONS = ["portrait", "landscape"];
+var RENDER_MARGINS = ["default", "none"];
+var RENDER_FORMATS = ["pdf"];
+var RENDER_THEMES = ["light", "dark"];
+var RENDER_TARGET_KEYS = ["file", "component", "html"];
+function oneOf(value, allowed) {
+  return value === undefined || allowed.includes(value);
+}
+function renderProblem(target, options) {
+  const named = typeof target === "object" && target !== null ? RENDER_TARGET_KEYS.filter((key) => (key in target)) : [];
+  if (named.length !== 1) {
+    return "render: target is one of { file }, { component } or { html }";
+  }
+  const { file, component, props, html } = target;
+  if (named[0] === "file" && (typeof file !== "string" || file === "")) {
+    return "render: file is the path of a file of the project";
+  }
+  if (named[0] === "component") {
+    const lazy = lazyComponentProblem({ component }, "render");
+    if (lazy !== null) {
+      return lazy;
+    }
+    if (props !== undefined && (typeof props !== "object" || props === null)) {
+      return "render: props must be an object";
+    }
+  }
+  if (named[0] === "html" && typeof html !== "string") {
+    return "render: html must be a string";
+  }
+  if (typeof options !== "object" || options === null) {
+    return `render: options name a format, one of ${RENDER_FORMATS.join(", ")}`;
+  }
+  const { format, theme, page, css, title } = options;
+  if (format === undefined || !oneOf(format, RENDER_FORMATS)) {
+    return `render: format is one of ${RENDER_FORMATS.join(", ")}`;
+  }
+  if (!oneOf(theme, RENDER_THEMES)) {
+    return "render: theme is light or dark";
+  }
+  if (page !== undefined) {
+    if (typeof page !== "object" || page === null) {
+      return "render: page must be an object";
+    }
+    const { size, orientation, margins } = page;
+    if (!oneOf(size, RENDER_PAPER_SIZES)) {
+      return `render: page.size is one of ${RENDER_PAPER_SIZES.join(", ")}`;
+    }
+    if (!oneOf(orientation, RENDER_ORIENTATIONS)) {
+      return `render: page.orientation is one of ${RENDER_ORIENTATIONS.join(", ")}`;
+    }
+    if (!oneOf(margins, RENDER_MARGINS)) {
+      return `render: page.margins is one of ${RENDER_MARGINS.join(", ")}`;
+    }
+  }
+  if (css !== undefined && typeof css !== "string") {
+    return "render: css must be a string";
+  }
+  if (title !== undefined && typeof title !== "string") {
+    return "render: title must be a string";
+  }
+  return null;
+}
+function renderPermission(target) {
+  return "file" in target ? "files.read" : null;
+}
 function wordsOver(english, own) {
   const merged = { ...english };
   for (const [key, value] of Object.entries(own)) {
@@ -8127,6 +8193,30 @@ function clientApi(host) {
           return { name: picked.name, bytes: picked.bytes.slice(), ...picked.path === undefined ? {} : { path: picked.path } };
         });
       },
+      render(target, options) {
+        assertShape(renderProblem(target, options));
+        return host.settle("host.render", [target, options], async () => {
+          const permission = renderPermission(target);
+          if (permission !== null) {
+            host.permit(permission);
+          }
+          const answer = host.answers.render;
+          if (answer === undefined) {
+            throw new Refused("unavailable", "Rendering to PDF needs the desktop app");
+          }
+          if ("file" in target) {
+            host.inProject(target.file);
+          }
+          const bytes = await answer(target, options);
+          if (Object.prototype.toString.call(bytes) !== "[object Uint8Array]") {
+            throw new Refused("failed", "render under answers has to give a Uint8Array");
+          }
+          if (bytes.byteLength > EXTENSION_FILE_MAX_BYTES) {
+            throw new Refused("limit", `The document is larger than ${FILE_LIMIT_TEXT}`);
+          }
+          return new Uint8Array(bytes);
+        });
+      },
       openSettings() {
         host.opened.push({ kind: "settings" });
       },
@@ -8612,6 +8702,7 @@ var ANSWERS = Object.keys({
   pickFolder: true,
   saveFile: true,
   pickFile: true,
+  render: true,
   overlays: true,
   server: true,
   "agents.run": true,

@@ -1,18 +1,19 @@
 import { CodeBlock } from '@adecore/agents-react/chat/ui';
-import { Component, lazy, Suspense, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { DocumentImageContext, type DocumentImageProps } from '@/files/document-image';
 import { MarkdownDocument } from '@/files/MarkdownDocument';
 import { basenameOf } from '@/paths/file-path';
-import type { StagedTarget } from '@/render-port/render-port';
+import type { RenderTarget } from '@/render-port/render-port';
 import { drawsImageMime, extensionOf, isHtmlName, isMarkdownName } from '@/surface/panels/file-kind';
 import { StageImage } from './images';
 import { RENDER_ERROR, RENDER_ERROR_CODE, RENDER_PENDING } from './ready';
+import { foreignHtmlFragment } from './sanitize';
 import { failureOf, readStageFile, StageSourcesContext, type Failure } from './sources';
 
 /*
  * What each target draws on the stage. A file is drawn as a document: markdown as the files panel reads it, code as a code
  * block and an image as itself, and any other kind of file is unavailable. A component of an extension draws inside a
- * boundary that turns a throw into a failure. HTML is drawn by nothing here.
+ * boundary that turns a throw into a failure, and foreign HTML is drawn once it is cleaned.
  */
 
 function drawStageImage(props: DocumentImageProps) {
@@ -126,10 +127,38 @@ function ComponentTarget({ load, props }: { load: () => Promise<{ default: Compo
     );
 }
 
-export function StagedContent({ target }: { target: StagedTarget }) {
+/*
+ * Foreign HTML, cleaned of scripts, handlers, frames and anything it would fetch, and put in as nodes, so its markup is
+ * never parsed again in the page of the client.
+ */
+function HtmlTarget({ html }: { html: string }) {
+    const holder = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        const element = holder.current;
+
+        element?.replaceChildren(foreignHtmlFragment(html, element.ownerDocument));
+    }, [html]);
+
+    return <div ref={holder} />;
+}
+
+function TargetBody({ target }: { target: RenderTarget }) {
+    if (target.kind === 'file') {
+        return <FileTarget path={target.path} />;
+    }
+
+    if (target.kind === 'html') {
+        return <HtmlTarget html={target.html} />;
+    }
+
+    return <ComponentTarget load={target.load} props={target.props ?? {}} />;
+}
+
+export function StagedContent({ target }: { target: RenderTarget }) {
     return (
         <StageBoundary>
-            {target.kind === 'file' ? <FileTarget path={target.path} /> : <ComponentTarget load={target.load} props={target.props ?? {}} />}
+            <TargetBody target={target} />
         </StageBoundary>
     );
 }

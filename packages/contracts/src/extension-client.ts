@@ -89,6 +89,8 @@ export const EXTENSION_CALLS_WITHOUT_PERMISSION: readonly string[] = [
     // The dialog is the person's consent, and it reaches only the file they chose.
     'host.saveFile',
     'host.pickFile',
+    // A file asks `files.read`, which depends on the target, so the call asks it itself (`renderPermission`).
+    'host.render',
     'host.openSettings',
     'host.confirm',
     'host.prompt',
@@ -267,6 +269,108 @@ export function pickFileProblem(options: unknown): string | null {
     }
 
     return null;
+}
+
+/* The paper, orientation and margins of a page `host.render` prints on: A4 portrait with margins unless it says otherwise. */
+export const RENDER_PAPER_SIZES = ['A4', 'A3', 'Letter', 'Legal'] as const;
+export const RENDER_ORIENTATIONS = ['portrait', 'landscape'] as const;
+export const RENDER_MARGINS = ['default', 'none'] as const;
+export const RENDER_FORMATS = ['pdf'] as const;
+const RENDER_THEMES = ['light', 'dark'];
+const RENDER_TARGET_KEYS = ['file', 'component', 'html'];
+
+export interface ExtensionRenderPage {
+    size?: (typeof RENDER_PAPER_SIZES)[number];
+    orientation?: (typeof RENDER_ORIENTATIONS)[number];
+    margins?: (typeof RENDER_MARGINS)[number];
+}
+
+function oneOf(value: unknown, allowed: readonly string[]): boolean {
+    return value === undefined || allowed.includes(value as string);
+}
+
+/*
+ * Why what `host.render` is handed is of the wrong shape, or null when it is right: one target, a file by its path, a
+ * lazy component with its props or HTML, and options with a format it makes. Whether the file is inside the project is
+ * no question of shape: outside it the call answers `outside-project`.
+ */
+export function renderProblem(target: unknown, options: unknown): string | null {
+    const named = typeof target === 'object' && target !== null ? RENDER_TARGET_KEYS.filter((key) => key in target) : [];
+
+    if (named.length !== 1) {
+        return 'render: target is one of { file }, { component } or { html }';
+    }
+
+    const { file, component, props, html } = target as { file?: unknown; component?: unknown; props?: unknown; html?: unknown };
+
+    if (named[0] === 'file' && (typeof file !== 'string' || file === '')) {
+        return 'render: file is the path of a file of the project';
+    }
+
+    if (named[0] === 'component') {
+        const lazy = lazyComponentProblem({ component }, 'render');
+
+        if (lazy !== null) {
+            return lazy;
+        }
+
+        if (props !== undefined && (typeof props !== 'object' || props === null)) {
+            return 'render: props must be an object';
+        }
+    }
+
+    if (named[0] === 'html' && typeof html !== 'string') {
+        return 'render: html must be a string';
+    }
+
+    if (typeof options !== 'object' || options === null) {
+        return `render: options name a format, one of ${RENDER_FORMATS.join(', ')}`;
+    }
+
+    const { format, theme, page, css, title } = options as Record<string, unknown>;
+
+    if (format === undefined || !oneOf(format, RENDER_FORMATS)) {
+        return `render: format is one of ${RENDER_FORMATS.join(', ')}`;
+    }
+
+    if (!oneOf(theme, RENDER_THEMES)) {
+        return 'render: theme is light or dark';
+    }
+
+    if (page !== undefined) {
+        if (typeof page !== 'object' || page === null) {
+            return 'render: page must be an object';
+        }
+
+        const { size, orientation, margins } = page as Record<string, unknown>;
+
+        if (!oneOf(size, RENDER_PAPER_SIZES)) {
+            return `render: page.size is one of ${RENDER_PAPER_SIZES.join(', ')}`;
+        }
+
+        if (!oneOf(orientation, RENDER_ORIENTATIONS)) {
+            return `render: page.orientation is one of ${RENDER_ORIENTATIONS.join(', ')}`;
+        }
+
+        if (!oneOf(margins, RENDER_MARGINS)) {
+            return `render: page.margins is one of ${RENDER_MARGINS.join(', ')}`;
+        }
+    }
+
+    if (css !== undefined && typeof css !== 'string') {
+        return 'render: css must be a string';
+    }
+
+    if (title !== undefined && typeof title !== 'string') {
+        return 'render: title must be a string';
+    }
+
+    return null;
+}
+
+/* The permission a render of this target needs: a file is read, as `files.readBytes` reads it; a component or HTML needs none. */
+export function renderPermission(target: object): string | null {
+    return 'file' in target ? 'files.read' : null;
 }
 
 /* What an extension's `locales/<language>.json` holds: words, by key, nested as deep as it likes. */

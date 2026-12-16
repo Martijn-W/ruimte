@@ -1,0 +1,61 @@
+import { RenderError, type ExportRequest } from '@/render-port/render-port';
+import { renderOnStage } from './jobs';
+import { pageLayout, rowsTallerThanPage } from './page';
+import { snapshot, SnapshotError } from './snapshot';
+
+/*
+ * A whole export to PDF: the target drawn on the stage at the width of a page's content, in the theme asked for, taken as
+ * one self-contained document once it settled, and printed by the shell in a hidden window of its own. Each step throws a
+ * `RenderError` under the code an extension reads, and the stage comes down whatever happens.
+ */
+export async function exportDocument(request: ExportRequest): Promise<Uint8Array> {
+    const layout = pageLayout(request.page);
+    const html = await renderOnStage(
+        {
+            target: request.target,
+            within: request.within,
+            link: request.link,
+            theme: request.theme,
+            width: layout.contentWidthPx,
+            ...(request.deadlineMs === undefined ? {} : { deadlineMs: request.deadlineMs }),
+            ...(request.clock === undefined ? {} : { clock: request.clock })
+        },
+        async (container) => {
+            request.between();
+
+            // A row never breaks across pages and does not shrink, so one taller than a page would lose its end.
+            if (rowsTallerThanPage(container, layout).length > 0) {
+                throw new RenderError('failed', `A table row is taller than a ${layout.size} page and would be cut off`);
+            }
+
+            try {
+                return await snapshot(container, {
+                    format: 'pdf',
+                    theme: request.theme,
+                    page: request.page,
+                    privatePaths: request.privatePaths,
+                    ...(request.css === undefined ? {} : { css: request.css }),
+                    ...(request.title === undefined ? {} : { title: request.title })
+                });
+            } catch (e) {
+                throw e instanceof SnapshotError ? new RenderError(e.code, e.message) : e;
+            }
+        }
+    );
+
+    request.between();
+
+    const printed = await request.print({
+        format: 'pdf',
+        html,
+        page: { size: layout.size, landscape: layout.orientation === 'landscape', margins: layout.margins }
+    });
+
+    request.between();
+
+    if (!printed.ok) {
+        throw new RenderError(printed.code, printed.message);
+    }
+
+    return printed.bytes;
+}

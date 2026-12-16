@@ -1,7 +1,8 @@
-import { afterEach } from 'bun:test';
+import { afterEach, expect } from 'bun:test';
 import { useChats, useProvidersStore } from '@adecore/agents-react/state';
 import { REQUEST_SCHEMAS, type ChatSubagentItem, type ExtensionManifest, type ProjectView, type RequestMap, type RequestType } from '@ruimte/contracts';
 import { contextSelection } from '@ruimte/contracts/extension-context';
+import type { DesktopBridge } from '@ruimte/desktop-bridge';
 import { act, createElement, type ComponentType, type ReactElement } from 'react';
 import { runAction } from '@/extensions/action-runs';
 import { clientApiFor, type LoadedExtension } from '@/extensions/host/client-api';
@@ -10,6 +11,9 @@ import { useHostDialog } from '@/extensions/host/host-dialog-state';
 import { forgetExtension, registerExtension } from '@/extensions/host/runtime';
 import { baseContext, nodeInfoOf, resolveSlot } from '@/extensions/slots';
 import { provideViewFocus } from '@/extensions/view-focus';
+import { provideRender } from '@/render-port/render-port';
+import { exportDocument } from '@/render/export';
+import { RenderStage } from '@/render/stage';
 import { defaultCanvases, focusedCanvas } from '@/state/canvas';
 import type { CanvasNode } from '@/state/canvas-model';
 import { currentEndpointId } from '@/state/current-endpoint';
@@ -28,6 +32,7 @@ import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
 import { fakeProvider } from '../../../testing/fake-provider';
 import { emptyCanvas } from '../../../testing/project-fixtures';
+import { outsideAct, TurnClock } from '../../../testing/render-stage';
 
 const ID = 'poc.contract';
 const mounts: Mounted[] = [];
@@ -46,6 +51,7 @@ afterEach(async () => {
     stopAnswering = null;
     forgetExtension(ID);
     removeDesktop();
+    provideRender(exportDocument);
     delete document.documentElement.dataset.theme;
     useChats.setState({ byKey: {}, statusByKey: {} });
     useSessions.setState({ byKey: {} });
@@ -342,28 +348,54 @@ clientContract(async (permissions, seed = {}) => {
     }
 
     const saved: { path: string; bytes: Uint8Array }[] = [];
+    const shell: Partial<DesktopBridge> = {};
 
     if (seed.dialogs !== undefined) {
         const { save, pick } = seed.dialogs;
         const pieces: Uint8Array[] = [];
 
         // The shell's save stream and open dialog, which take a file only once it is whole.
-        installDesktop({
-            saveFileStream: {
-                begin: async () => save,
-                write: async (_id, bytes) => void pieces.push(bytes),
-                end: async () => {
-                    saved.push({ path: save ?? '', bytes: new Uint8Array(pieces.flatMap((piece) => [...piece])) });
+        shell.saveFileStream = {
+            begin: async () => save,
+            write: async (_id, bytes) => void pieces.push(bytes),
+            end: async () => {
+                saved.push({ path: save ?? '', bytes: new Uint8Array(pieces.flatMap((piece) => [...piece])) });
 
-                    return save ?? '';
-                },
-                abort: async () => void pieces.splice(0)
+                return save ?? '';
             },
-            openFile: async () => (pick === null ? null : { kind: 'file', name: pick.name, path: pick.path ?? '', bytes: pick.bytes })
-        });
+            abort: async () => void pieces.splice(0)
+        };
+        shell.openFile = async () => (pick === null ? null : { kind: 'file', name: pick.name, path: pick.path ?? '', bytes: pick.bytes });
     }
 
-    const api = clientApiFor(extension);
+    if (seed.printer !== undefined) {
+        const { printer } = seed;
+
+        // The shell's hidden print window, handed the whole document the stage and the snapshot made.
+        shell.renderDocument = async (request) => {
+            expect(request.html).toStartWith('<!doctype html>');
+
+            return 'fails' in printer ? { ok: false, ...printer.fails } : { ok: true, bytes: printer.pdf };
+        };
+        // The stage hangs in the workspace, out of view, and waits on a clock that turns with the event loop.
+        mounts.push(mount());
+        await mounts.at(-1)?.render(createElement(RenderStage));
+        provideRender((request) => exportDocument({ ...request, clock: new TurnClock() }));
+    }
+
+    if (Object.keys(shell).length > 0) {
+        installDesktop(shell);
+    }
+
+    const client = clientApiFor(extension);
+    // A scenario awaits a render whole, which the stage draws on React's own schedule, as on a page.
+    const api = {
+        ...client,
+        host: {
+            ...client.host,
+            render: ((...args: Parameters<typeof client.host.render>) => outsideAct(() => client.host.render(...args))) as typeof client.host.render
+        }
+    };
     const draw = async (element: ReactElement): Promise<ContractScreen> => {
         const mounted = mount();
 

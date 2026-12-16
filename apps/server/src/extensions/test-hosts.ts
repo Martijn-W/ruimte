@@ -168,6 +168,7 @@ const ANSWERS = Object.keys({
     pickFolder: true,
     saveFile: true,
     pickFile: true,
+    render: true,
     overlays: true,
     server: true,
     'agents.run': true,

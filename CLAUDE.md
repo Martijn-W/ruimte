@@ -46,7 +46,7 @@ One WebSocket, or the same frames over a WebRTC DataChannel, as JSON validated b
 - Agent status comes only from the CLIs' hooks (`POST /hooks/<kind>`), never from parsing output. A chat speaks the CLI's own protocol (Codex's app-server or ACP), or drives Claude Code through the Claude Agent SDK, which runs the person's own CLI.
 - Chat events carry a `seq` per chat and are logged, so `chat.attach` with `since` resumes.
 - A chat's thread goes only to attached clients; what it is doing goes to every client (`chat.status`, on change). A client asks `chat.list` on every fresh socket. `project.changed` goes only to clients that hold the project; the rest hear `project.summary`.
-- Bytes for an `<img>` or `<video>` come only from `useMachineUrl` (`transport/machine-url.ts`).
+- Bytes for an `<img>` or `<video>` come only from `useMachineUrl` (`transport/machine-url.ts`). The one exception is the render stage (`apps/client/src/render`), which reads every picture of an export over `fs.readBytes` with the project folder as `within` and shows it as a blob URL: `useMachineUrl` holds no boundary, and an export may read nothing outside the project.
 - A failed direct connection says why and never falls back to the socket.
 
 ## Invariants and seams

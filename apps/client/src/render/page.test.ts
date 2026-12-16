@@ -1,7 +1,16 @@
 import { describe, expect, test } from 'bun:test';
-import { DEFAULT_MARGIN_MM, PAPER_SIZES, pageLayout, pageOptionsProblem, rowsTallerThanPage } from './page';
+import { RENDER_MARGINS, RENDER_ORIENTATIONS, RENDER_PAPER_SIZES } from '@ruimte/contracts';
+import { RENDER_PAPER_SIZES as SHELL_PAPER_SIZES } from '@ruimte/desktop-bridge';
+import { DEFAULT_MARGIN_MM, PAGE_MARGINS, PAGE_ORIENTATIONS, PAPER_SIZES, pageLayout, pageOptionsProblem, rowsTallerThanPage } from './page';
 
 describe('a page', () => {
+    test('knows the paper, orientations and margins the API takes and the shell prints on', () => {
+        expect([...PAPER_SIZES]).toEqual([...RENDER_PAPER_SIZES]);
+        expect([...PAPER_SIZES]).toEqual([...SHELL_PAPER_SIZES]);
+        expect([...PAGE_ORIENTATIONS]).toEqual([...RENDER_ORIENTATIONS]);
+        expect([...PAGE_MARGINS]).toEqual([...RENDER_MARGINS]);
+    });
+
     test('is A4 portrait with the default margin unless asked otherwise', () => {
         const page = pageLayout();
 

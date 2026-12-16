@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { BYTES_CHUNK_MAX, EXTENSION_FILE_MAX_BYTES, type ExtensionManifest, type ProjectSummary } from '@ruimte/contracts';
+import type { RenderDocumentRequest, RenderDocumentResult } from '@ruimte/desktop-bridge';
 import { act, createElement, type ComponentType } from 'react';
 import { base64Of } from '@/base64';
 import { folderWatches } from '@/controllers/fs-watch';
@@ -8,19 +9,25 @@ import { clientApiFor, type LoadedExtension } from '@/extensions/host/client-api
 import { useHostDialog } from '@/extensions/host/host-dialog-state';
 import { forgetExtension, registerExtension } from '@/extensions/host/runtime';
 import { nodeInfoOf } from '@/extensions/slots';
+import { provideRender } from '@/render-port/render-port';
+import { exportDocument } from '@/render/export';
+import { RenderStage } from '@/render/stage';
 import { defaultCanvases, focusedCanvas } from '@/state/canvas';
 import type { CanvasNode } from '@/state/canvas-model';
 import { currentEndpointId } from '@/state/current-endpoint';
 import { useDocument } from '@/state/document';
 import { LOCAL_ENDPOINT_ID, useEndpoints, type Endpoint } from '@/state/endpoints';
 import { useContributions } from '@/state/extension-registry';
+import { endpointKey } from '@/state/keys';
 import { useProject } from '@/state/project';
+import { useTextDrafts } from '@/state/text-drafts';
 import { useToasts } from '@/state/toasts';
 import { useUi } from '@/state/ui';
 import { TransportError } from '@/transport';
 import { clickOn, mount, until, type Mounted } from '../../../testing/dom';
 import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
+import { outsideAct, TurnClock } from '../../../testing/render-stage';
 
 const PROJECT: ProjectSummary = {
     projectId: 'project-a',
@@ -1268,5 +1275,155 @@ describe('bytes of a project file', () => {
 
         expect(await read).toMatchObject({ ok: false, error: { code: 'unavailable' } });
         expect(machine.requests('fs.readBytes')).toHaveLength(1);
+    });
+});
+
+describe('a render to PDF', () => {
+    const PDF = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    const encoder = new TextEncoder();
+    let stage: Mounted | null = null;
+
+    afterEach(async () => {
+        await stage?.unmount();
+        stage = null;
+        useTextDrafts.setState({ rows: {} });
+        provideRender(exportDocument);
+    });
+
+    /* A machine that serves these files of the project whole, and a window with the stage out of view, as a workspace has it. */
+    async function projectWith(files: Record<string, string>): Promise<FakeMachine> {
+        const machine = new FakeMachine();
+
+        machine.answer('fs.readBytes', ({ path, offset, length }) => {
+            const text = files[path];
+
+            if (text === undefined) {
+                throw new TransportError('not-found', `${path} is not there`);
+            }
+
+            const bytes = encoder.encode(text);
+
+            return { mime: 'text/markdown', size: bytes.byteLength, version: 'v1', offset, data: base64Of(bytes.subarray(offset, offset + length)) };
+        });
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+        stage = mount();
+        await stage.render(createElement(RenderStage));
+        provideRender((request) => exportDocument({ ...request, clock: new TurnClock() }));
+
+        return machine;
+    }
+
+    /* The shell's print, which keeps each document it was handed and answers `answer`. */
+    function printer(answer: RenderDocumentResult = { ok: true, bytes: PDF }): RenderDocumentRequest[] {
+        const printed: RenderDocumentRequest[] = [];
+
+        installDesktop({
+            renderDocument: async (request) => {
+                printed.push(request);
+
+                return answer;
+            }
+        });
+
+        return printed;
+    }
+
+    const settled = outsideAct;
+
+    test('prints a saved markdown file within the project on the page asked for, titled by its name', async () => {
+        const machine = await projectWith({ '/work/a/notes/plan.md': '---\ntitle: Quarterly notes\n---\n# Plan\n\nAll quiet.\n' });
+        const printed = printer();
+        const { api } = loaded({ 'files.read': 'Reads notes' });
+
+        expect(await settled(() => api.host.render({ file: 'notes/plan.md' }, { format: 'pdf', theme: 'dark', page: { orientation: 'landscape' } }))).toEqual({
+            ok: true,
+            value: PDF
+        });
+        expect(printed.map(({ format, page }) => ({ format, page }))).toEqual([{ format: 'pdf', page: { size: 'A4', landscape: true, margins: 'default' } }]);
+        expect(printed[0]?.html).toContain('<title>plan.md</title>');
+        expect(printed[0]?.html).toContain('data-theme="dark"');
+        expect(printed[0]?.html).toContain('Quarterly notes');
+        expect(printed[0]?.html).toContain('All quiet.');
+        expect(machine.requests('fs.readBytes').map(({ path, within }) => ({ path, within }))).toEqual([{ path: '/work/a/notes/plan.md', within: '/work/a' }]);
+        expect(document.querySelectorAll('[data-render-stage]')).toHaveLength(0);
+    });
+
+    test('tells the person a file with changes not saved yet is printed as it is saved', async () => {
+        await projectWith({ '/work/a/plan.md': '# Plan\n' });
+        printer();
+        useTextDrafts.setState({
+            rows: {
+                [endpointKey(LOCAL_ENDPOINT_ID, '/work/a/plan.md')]: { disk: '# Plan\n', mtime: 1, text: '# Plan, changed\n', saving: false, problem: null }
+            }
+        });
+
+        const { api } = loaded({ 'files.read': 'Reads notes' });
+
+        expect(await settled(() => api.host.render({ file: 'plan.md' }, { format: 'pdf' }))).toMatchObject({ ok: true });
+        expect(useToasts.getState().toasts.map((toast) => toast.title)).toContain('Probe exports plan.md as it is saved, without the changes not saved yet');
+    });
+
+    test('fails with outside-project for a picture outside the project, and prints nothing', async () => {
+        await projectWith({ '/work/a/notes.md': '# Notes\n\n![Secret](../other/secret.png)\n' });
+
+        const printed = printer();
+        const { api } = loaded({ 'files.read': 'Reads notes' });
+
+        expect(await settled(() => api.host.render({ file: 'notes.md' }, { format: 'pdf' }))).toEqual({
+            ok: false,
+            error: { code: 'outside-project', message: '/work/a/../other/secret.png is outside the project folder' }
+        });
+        expect(printed).toEqual([]);
+    });
+
+    test('fails a component that throws, and passes on why the shell did not print', async () => {
+        await projectWith({});
+
+        const { api } = loaded();
+
+        printer({ ok: false, code: 'limit', message: 'The document is larger than 32 MiB' });
+
+        function Throws(): never {
+            throw new Error('No data');
+        }
+
+        expect(await settled(() => api.host.render({ component: async () => ({ default: Throws }) }, { format: 'pdf' }))).toEqual({
+            ok: false,
+            error: { code: 'failed', message: 'No data' }
+        });
+        expect(await settled(() => api.host.render({ html: '<p>Big</p>' }, { format: 'pdf' }))).toEqual({
+            ok: false,
+            error: { code: 'limit', message: 'The document is larger than 32 MiB' }
+        });
+    });
+
+    test('answers unavailable on a desktop app from before it printed, and for an extension that went', async () => {
+        await projectWith({});
+
+        const extension: LoadedExtension = {
+            manifest: { id: 'acme.probe', name: 'Probe', version: '0.1.0', api: 1, permissions: {} },
+            base: '/',
+            disposers: [],
+            settings: null
+        };
+        const api = clientApiFor(extension, registerExtension(extension));
+
+        installDesktop({});
+
+        expect(await api.host.render({ html: '<p>Hi</p>' }, { format: 'pdf' })).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'Rendering to PDF needs the desktop app' }
+        });
+
+        const printed = printer();
+
+        forgetExtension('acme.probe');
+
+        expect(await api.host.render({ html: '<p>Hi</p>' }, { format: 'pdf' })).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'Probe was turned off or replaced' }
+        });
+        expect(printed).toEqual([]);
     });
 });

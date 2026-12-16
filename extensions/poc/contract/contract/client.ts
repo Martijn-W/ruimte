@@ -78,6 +78,11 @@ export interface WorldSeed {
      * null for a cancelled dialog. Without them the world has no dialog to save or pick with, as in a browser.
      */
     dialogs?: { save: string | null; pick: Client.PickedFile | null };
+    /*
+     * What the desktop app answers when it prints a document to PDF: its bytes, or a failure such as `timeout`. Without it
+     * the world has nothing to print with, as in a browser.
+     */
+    printer?: { pdf: Uint8Array } | { fails: { code: 'timeout' | 'limit' | 'failed'; message: string } };
 }
 
 export interface ClientWorld {
@@ -995,6 +1000,68 @@ export function clientContract(open: OpenClientWorld): void {
             });
             expect(await world.api.host.pickFile()).toStrictEqual({ ok: true, value: null });
             expect(world.saved()).toEqual([]);
+        });
+
+        test('renders nothing where no desktop app prints, and throws for a target or options of the wrong shape', async () => {
+            const world = await open({});
+
+            expect(await world.api.host.render({ html: '<h1>Report</h1>' }, { format: 'pdf' })).toStrictEqual({
+                ok: false,
+                error: { code: 'unavailable', message: 'Rendering to PDF needs the desktop app' }
+            });
+            expect(() => world.api.host.render({} as never, { format: 'pdf' })).toThrow(TypeError);
+            expect(() => world.api.host.render({ html: '<p>Hi</p>' }, { format: 'png' } as never)).toThrow(TypeError);
+            expect(() => world.api.host.render({ html: '<p>Hi</p>' }, { format: 'pdf', page: { size: 'A5' } } as never)).toThrow(TypeError);
+            expect(() => world.api.host.render({ component: ((props: object) => props) as never }, { format: 'pdf' })).toThrow(TypeError);
+        });
+
+        test('asks files.read to render a file, before anything else, and keeps the file inside the project', async () => {
+            const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46]);
+            const without = await open({}, { printer: { pdf } });
+
+            expect(await without.api.host.render({ file: 'notes.md' }, { format: 'pdf' })).toStrictEqual({
+                ok: false,
+                error: { code: 'permission-denied', message: `${NAME} did not ask for the permission files.read in its manifest` }
+            });
+
+            const reading = await open({ 'files.read': 'Reads' }, { printer: { pdf } });
+
+            expect(await reading.api.host.render({ file: '../elsewhere.md' }, { format: 'pdf' })).toMatchObject({
+                ok: false,
+                error: { code: 'outside-project' }
+            });
+        });
+
+        test('prints HTML and a component of its own to PDF, in the theme and on the page asked for', async () => {
+            const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+            const world = await open({}, { printer: { pdf } });
+
+            expect(
+                await world.api.host.render(
+                    { html: '<h1>Report</h1><p>All quiet.</p>' },
+                    { format: 'pdf', theme: 'dark', page: { size: 'A4', orientation: 'landscape' } }
+                )
+            ).toStrictEqual({ ok: true, value: pdf });
+
+            function Summary({ total }: { total: number }) {
+                return world.createElement('p', null, `Total ${total}`);
+            }
+
+            expect(
+                await world.api.host.render(
+                    { component: async () => ({ default: Summary as never }), props: { total: 3 } },
+                    { format: 'pdf', title: 'Summary' }
+                )
+            ).toStrictEqual({ ok: true, value: pdf });
+        });
+
+        test('answers timeout when the print does not settle in time, and hands no bytes on', async () => {
+            const world = await open({}, { printer: { fails: { code: 'timeout', message: 'The document was not printed within 30 s' } } });
+
+            expect(await world.api.host.render({ html: '<p>Slow</p>' }, { format: 'pdf' })).toStrictEqual({
+                ok: false,
+                error: { code: 'timeout', message: 'The document was not printed within 30 s' }
+            });
         });
 
         test('holds bytes to the project folder and to what one read or write carries, and throws on what is no bytes', async () => {

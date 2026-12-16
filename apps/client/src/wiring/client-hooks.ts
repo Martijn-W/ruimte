@@ -51,8 +51,8 @@ export function installClientHooks(): ClientHooks {
     }
     provideClientActionLoader(loadActions);
     provideExtensionChat();
-    // The stage draws with the workspace, so it loads with the first render rather than with the start screen.
-    provideRender(async (request, take) => (await import('@/render/jobs')).renderOnStage(request, take));
+    // The stage, the snapshot and its print stylesheet load with the first export rather than with the start screen.
+    provideRender(async (request) => (await import('@/render/export')).exportDocument(request));
     installCommands();
     installSettingsSections();
     installWindowDialogs();

@@ -15,6 +15,8 @@ import type {
     NodeColor,
     NodeInfo,
     PickedFile,
+    RenderOptions,
+    RenderTarget,
     Returned,
     SlotContexts,
     SlotName,
@@ -89,6 +91,12 @@ export interface TestHostAnswers {
     saveFile?: string | null | ((file: { name: string; mime: string; size: number }) => string | null);
     /** The file the person picks in the dialog of `host.pickFile`; null is a cancelled dialog. Unanswered, it answers `unavailable`, as in a browser. */
     pickFile?: PickedFile | null | ((options: { extensions: string[] }) => PickedFile | null);
+    /**
+     * The bytes of the PDF the desktop app prints for `host.render`, handed the target and options as the extension gave
+     * them; throw `refusal(code, message)` for a render that fails, such as `timeout`. Unanswered, it answers
+     * `unavailable`, as in a browser. The permission and the project folder are held first, as in Ruimte.
+     */
+    render?(target: RenderTarget<unknown>, options: RenderOptions): Answer<Uint8Array>;
     /** What an overlay closes with, by the id it gave `defineOverlay`. Null, by default, is a dismissed one. */
     overlays?: Record<string, (params: never) => unknown>;
     /**

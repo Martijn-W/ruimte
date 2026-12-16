@@ -1469,6 +1469,7 @@
         "failed": "Deze extensie kon niet worden getoond",
         "surfaceFailed": "{{name}} kon niet worden getoond",
         "storageFailed": "{{name}} kon zijn gegevens niet opslaan",
+        "renderUnsaved": "{{name}} exporteert {{file}} zoals het is opgeslagen, zonder de wijzigingen die nog niet zijn opgeslagen",
         "newView": "Nieuwe {{name}}-weergave",
         "nodeNeeds": "Hiervoor is een extensie nodig",
         "removeNodes": {
