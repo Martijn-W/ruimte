@@ -6,6 +6,8 @@ import {
     appSubframeNavigation,
     hardenGuestPreferences,
     isSystemSettingsPane,
+    RENDER_PARTITION,
+    renderRequestAllowed,
     type GuestWebPreferences
 } from './web-guards';
 
@@ -190,5 +192,39 @@ describe('hardenGuestPreferences', () => {
         expect(hardenGuestPreferences({ partition: mine }, (partition) => partition === mine)).toBe(true);
         expect(hardenGuestPreferences({ partition: 'ruimte-machine-other' }, (partition) => partition === mine)).toBe(false);
         expect(hardenGuestPreferences({ partition: mine })).toBe(false);
+    });
+});
+
+describe('the render window', () => {
+    test('loads its job document on the app scheme and the data URLs inside it', () => {
+        expect(renderRequestAllowed('app://ruimte/__render/Ab3_-xYz0123456789abcdef')).toBe(true);
+        expect(renderRequestAllowed('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
+        expect(renderRequestAllowed('DATA:font/woff2;base64,d09GMg==')).toBe(true);
+    });
+
+    test('loads nothing of the client, another host, the network or the file system', () => {
+        for (const url of [
+            'app://ruimte/',
+            'app://ruimte/assets/app.js',
+            'app://ruimte/__visual/',
+            'app://ruimte/__extensions/x/index.js',
+            'app://elsewhere/__render/Ab3_-xYz0123456789abcdef',
+            'http://localhost:4212/__render/Ab3_-xYz0123456789abcdef',
+            'http://127.0.0.1:4211/fs/file?path=/etc/hosts',
+            'https://example.com/image.png',
+            'file:///etc/hosts',
+            'blob:app://ruimte/0b4c',
+            'javascript:alert(1)',
+            'not a url'
+        ]) {
+            expect(renderRequestAllowed(url)).toBe(false);
+        }
+    });
+
+    test('has an in-memory partition of its own that no webview may name', () => {
+        expect(RENDER_PARTITION.startsWith('persist:')).toBe(false);
+        expect(RENDER_PARTITION.startsWith('ruimte-machine-')).toBe(false);
+        expect(hardenGuestPreferences({ partition: RENDER_PARTITION })).toBe(false);
+        expect(hardenGuestPreferences({ partition: RENDER_PARTITION }, () => true)).toBe(false);
     });
 });

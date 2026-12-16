@@ -2,7 +2,18 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { TELEMETRY_DSN } from '@ruimte/telemetry';
-import { cspString, TELEMETRY_INGEST, VISUAL_HOST_CSP, VISUAL_HOST_CSP_DIRECTIVES, VISUAL_HOST_HEADERS, VISUAL_HOST_PATH } from './index.ts';
+import {
+    cspString,
+    RENDER_HOST_CSP,
+    RENDER_HOST_CSP_DIRECTIVES,
+    RENDER_HOST_HEADERS,
+    RENDER_HOST_PATH,
+    TELEMETRY_INGEST,
+    VISUAL_HOST_CSP,
+    VISUAL_HOST_CSP_DIRECTIVES,
+    VISUAL_HOST_HEADERS,
+    VISUAL_HOST_PATH
+} from './index.ts';
 
 const INDEX_HTML = join(import.meta.dir, '..', '..', '..', 'apps', 'client', 'index.html');
 
@@ -106,5 +117,36 @@ describe('the policy of the host page of a visual', () => {
             'referrer-policy': 'no-referrer',
             'cache-control': 'no-cache'
         });
+    });
+});
+
+describe('the policy of a document in the render window', () => {
+    test('runs no script of any kind', () => {
+        expect(directiveOf(RENDER_HOST_CSP, 'default-src')).toEqual(["'none'"]);
+        expect(directiveOf(RENDER_HOST_CSP, 'script-src')).toBeUndefined();
+        expect(directiveOf(RENDER_HOST_CSP, 'worker-src')).toBeUndefined();
+        expect(RENDER_HOST_CSP).not.toContain('unsafe-eval');
+    });
+
+    test('takes images and fonts only from data URLs and styles only inline, so nothing leaves the window', () => {
+        expect(RENDER_HOST_CSP_DIRECTIVES['img-src']).toEqual(['data:']);
+        expect(RENDER_HOST_CSP_DIRECTIVES['font-src']).toEqual(['data:']);
+        expect(RENDER_HOST_CSP_DIRECTIVES['style-src']).toEqual(["'unsafe-inline'"]);
+        expect(RENDER_HOST_CSP).not.toContain("'self'");
+        expect(RENDER_HOST_CSP).not.toMatch(/https?:/);
+    });
+
+    test('submits no form, keeps its base and is framed by nobody', () => {
+        expect(directiveOf(RENDER_HOST_CSP, 'form-action')).toEqual(["'none'"]);
+        expect(directiveOf(RENDER_HOST_CSP, 'base-uri')).toEqual(["'none'"]);
+        expect(directiveOf(RENDER_HOST_CSP, 'frame-ancestors')).toEqual(["'none'"]);
+    });
+
+    test('goes out as html that is never sniffed or cached, under its own path beside the visual host', () => {
+        expect(RENDER_HOST_HEADERS['content-security-policy']).toBe(RENDER_HOST_CSP);
+        expect(RENDER_HOST_HEADERS['x-content-type-options']).toBe('nosniff');
+        expect(RENDER_HOST_HEADERS['cache-control']).toBe('no-store');
+        expect(RENDER_HOST_PATH).not.toBe(VISUAL_HOST_PATH);
+        expect(RENDER_HOST_PATH.startsWith('/__')).toBe(true);
     });
 });

@@ -1,0 +1,221 @@
+import { randomBytes } from 'node:crypto';
+import { DESKTOP_APP_ORIGIN, DESKTOP_APP_SCHEME } from '@ruimte/contracts';
+import { RENDER_HOST_PATH } from '@ruimte/csp';
+import type { RenderDocumentRequest, RenderDocumentResult, RenderPage } from '@ruimte/desktop-bridge';
+import { electron } from '../electron';
+import { createRenderJobs, parseRenderRequest, RenderFailure, type RenderJob } from '../render-jobs';
+import { RENDER_PARTITION, renderRequestAllowed } from '../web-guards';
+import type { DesktopIpc } from './ipc';
+
+const { BrowserWindow, session } = electron;
+
+/* An isolated world of the shell's own: the document's policy has no `script-src`, and no page policy reaches here. */
+const READY_WORLD = 1201;
+
+/*
+ * Whether the document is whole, read from outside it: every font it uses and every image settled,
+ * then decoded. A face or an image that failed means the snapshot lost something, so nothing is printed.
+ */
+const READY_CODE = `(async () => {
+    await document.fonts.ready;
+    const images = [...document.images];
+    await Promise.all(images.map((image) => image.complete ? null : new Promise((done) => {
+        image.addEventListener('load', done, { once: true });
+        image.addEventListener('error', done, { once: true });
+    })));
+    const decoded = await Promise.all(images.map((image) => image.decode().then(() => true, () => false)));
+    return {
+        images: images.length,
+        brokenImages: images.filter((image, i) => image.naturalWidth === 0 || !decoded[i]).length,
+        brokenFonts: [...document.fonts].filter((face) => face.status === 'error').length
+    };
+})()`;
+
+interface Readiness {
+    images: number;
+    brokenImages: number;
+    brokenFonts: number;
+}
+
+function isReadiness(value: unknown): value is Readiness {
+    if (typeof value !== 'object' || value === null) {
+        return false;
+    }
+    const { images, brokenImages, brokenFonts } = value as Record<string, unknown>;
+    return typeof images === 'number' && typeof brokenImages === 'number' && typeof brokenFonts === 'number';
+}
+
+function pdfOptions(page: RenderPage): Electron.PrintToPDFOptions {
+    return {
+        pageSize: page.size,
+        landscape: page.landscape,
+        printBackground: true,
+        // The document's `@page` (the client's `page.ts`) decides the paper and margins; these are for one without.
+        preferCSSPageSize: true,
+        ...(page.margins === 'none' ? { margins: { top: 0, bottom: 0, left: 0, right: 0 } } : {})
+    };
+}
+
+interface RenderWiring {
+    /* The app scheme's answer on the render session (`answerRenderRequest` in `app-scheme.ts`), handed the job store. */
+    answer(request: Request, take: (token: string) => string | null): Response;
+    /* What a window shows, so its jobs end when it turns to another project. */
+    projectOf(window: Electron.BrowserWindow): string | null;
+}
+
+export interface Render {
+    /* After the app is ready: the render partition gets the scheme and refuses everything else. */
+    sealSession(): void;
+}
+
+/*
+ * Prints a page's document in a hidden window on the render partition, with no preload, no Node and
+ * no script of the document running. The document is served once under its job's token; every way a
+ * job ends closes its window (`render-jobs.ts`).
+ */
+export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
+    const renderSession = () => session.fromPartition(RENDER_PARTITION);
+    const askers = new WeakMap<RenderDocumentRequest, Electron.BrowserWindow>();
+    const served = new Set<string>();
+    const watched = new WeakSet<Electron.BrowserWindow>();
+
+    const jobs = createRenderJobs({
+        run: print,
+        newToken: () => randomBytes(24).toString('base64url'),
+        setTimer: (fire, ms) => {
+            const timer = setTimeout(fire, ms);
+            return () => clearTimeout(timer);
+        },
+        byteLength: (text) => Buffer.byteLength(text, 'utf8'),
+        idle: () => {
+            const own = renderSession();
+            Promise.all([own.clearCache(), own.clearStorageData()]).catch((e: unknown) => {
+                console.warn('The render session could not be cleared:', e instanceof Error ? e.message : e);
+            });
+        }
+    });
+
+    function take(token: string): string | null {
+        const html = jobs.take(token);
+        if (html !== null) {
+            served.add(token);
+        }
+        return html;
+    }
+
+    /* Once per asking window: closing it, a crash or a new page ends what it asked for. */
+    function watch(window: Electron.BrowserWindow): void {
+        if (watched.has(window)) {
+            return;
+        }
+        watched.add(window);
+        const id = window.id;
+        const contents = window.webContents;
+        window.once('closed', () => jobs.cancelOwner(id, 'the window closed'));
+        contents.on('render-process-gone', () => jobs.cancelOwner(id, 'the page stopped'));
+        contents.on('did-start-navigation', (details) => {
+            if (details.isMainFrame && !details.isSameDocument) {
+                jobs.cancelOwner(id, 'the page left');
+            }
+        });
+    }
+
+    async function print(job: RenderJob): Promise<Uint8Array> {
+        const asker = askers.get(job.request);
+        const current = (): void => {
+            if (asker !== undefined && !asker.isDestroyed()) {
+                jobs.projectIs(asker.id, wiring.projectOf(asker));
+            }
+            if (job.signal.aborted) {
+                throw new RenderFailure('failed', 'the job ended');
+            }
+        };
+        current();
+        const window = new BrowserWindow({
+            show: false,
+            width: 794,
+            height: 1123,
+            useContentSize: true,
+            enableLargerThanScreen: true,
+            paintWhenInitiallyHidden: true,
+            webPreferences: {
+                session: renderSession(),
+                sandbox: true,
+                contextIsolation: true,
+                nodeIntegration: false,
+                nodeIntegrationInSubFrames: false,
+                webviewTag: false,
+                webgl: false,
+                spellcheck: false,
+                devTools: false,
+                disableDialogs: true,
+                navigateOnDragDrop: false,
+                backgroundThrottling: false
+            }
+        });
+        const contents = window.webContents;
+        const close = (): void => {
+            if (!window.isDestroyed()) {
+                window.destroy();
+            }
+        };
+        job.signal.addEventListener('abort', close, { once: true });
+        contents.on('will-navigate', (event) => event.preventDefault());
+        contents.on('will-redirect', (event) => event.preventDefault());
+        contents.on('will-attach-webview', (event) => event.preventDefault());
+        contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        const stopped = new Promise<never>((_resolve, reject) => {
+            contents.once('render-process-gone', (_event, details) => reject(new RenderFailure('failed', `the render window stopped (${details.reason})`)));
+        });
+        // Held only to race against; a crash after the job ended has nobody left to tell.
+        stopped.catch(() => undefined);
+        try {
+            await Promise.race([contents.loadURL(`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${job.token}`), stopped]);
+            if (!served.delete(job.token)) {
+                throw new RenderFailure('failed', 'the document was not served');
+            }
+            current();
+            const readiness: unknown = await Promise.race([contents.executeJavaScriptInIsolatedWorld(READY_WORLD, [{ code: READY_CODE }]), stopped]);
+            if (!isReadiness(readiness)) {
+                throw new RenderFailure('failed', 'the document did not say whether it is ready');
+            }
+            if (readiness.brokenImages > 0 || readiness.brokenFonts > 0) {
+                throw new RenderFailure('failed', `${readiness.brokenImages} images and ${readiness.brokenFonts} fonts of the document did not load`);
+            }
+            current();
+            const pdf = await Promise.race([contents.printToPDF(pdfOptions(job.request.page)), stopped]);
+            current();
+            return new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength);
+        } finally {
+            served.delete(job.token);
+            job.signal.removeEventListener('abort', close);
+            close();
+        }
+    }
+
+    ipc.handle('render:document', async (event, value: unknown): Promise<RenderDocumentResult> => {
+        const window = ipc.senderWindow(event);
+        if (window === null) {
+            return { ok: false, code: 'failed', message: 'no window asked' };
+        }
+        const request = parseRenderRequest(value);
+        if (request === null) {
+            return { ok: false, code: 'failed', message: 'not a render request' };
+        }
+        watch(window);
+        askers.set(request, window);
+        return jobs.submit(window.id, wiring.projectOf(window), request);
+    });
+
+    return {
+        sealSession: () => {
+            const own = renderSession();
+            own.protocol.handle(DESKTOP_APP_SCHEME, (request) => wiring.answer(request, take));
+            own.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !renderRequestAllowed(details.url) }));
+            own.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+            own.setPermissionCheckHandler(() => false);
+            own.on('will-download', (event) => event.preventDefault());
+            own.setSpellCheckerEnabled(false);
+        }
+    };
+}

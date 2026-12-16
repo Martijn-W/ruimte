@@ -20,3 +20,4 @@ export * from './browser.ts';
 export * from './machine-ports.ts';
 export * from './extensions.ts';
 export * from './bridge.ts';
+export * from './render.ts';
