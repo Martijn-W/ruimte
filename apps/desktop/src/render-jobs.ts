@@ -8,9 +8,13 @@ import {
 import {
     RENDER_DOCUMENT_MAX_BYTES,
     RENDER_PAPER_SIZES,
+    type PrintDocumentRequest,
+    type PrintDocumentResult,
+    type PrintErrorCode,
     type RenderDocumentRequest,
     type RenderDocumentResult,
     type RenderErrorCode,
+    type RenderPage,
     type RenderPaperSize
 } from '@ruimte/desktop-bridge';
 
@@ -18,7 +22,8 @@ import {
  * The rules of printing a page's document in the hidden render window, without Electron, so every path
  * that ends a job is tested: one job runs per window and at most two wait behind it, a document is served
  * once under a token of its job, and a job ends on its result, its deadline, a crash, its window going or
- * the window turning to another project. `main/render.ts` only wires these to the window.
+ * the window turning to another project. A print to the system's dialog goes the same way, with the time the person
+ * spends in the dialog off the deadline. `main/render.ts` only wires these to the window.
  */
 
 export const RENDER_DEADLINE_MS = 30_000;
@@ -26,19 +31,27 @@ export const RENDER_MAX_WAITING = 2;
 
 /* What `run` throws to end its job with a code of its own; anything else it throws is `failed`. */
 export class RenderFailure extends Error {
-    readonly code: RenderErrorCode;
+    readonly code: PrintErrorCode;
 
-    constructor(code: RenderErrorCode, message: string) {
+    constructor(code: PrintErrorCode, message: string) {
         super(message);
         this.code = code;
     }
 }
 
+/* What a job prints: a document to PDF bytes, or to the system's print dialog. */
+export type RenderJobRequest = RenderDocumentRequest | ({ format: 'print' } & PrintDocumentRequest);
+
+/* How a job ended. A print hands back no bytes, so its success carries an empty array. */
+export type RenderJobResult = { ok: true; bytes: Uint8Array } | { ok: false; code: PrintErrorCode; message: string };
+
 export interface RenderJob {
     readonly token: string;
-    readonly request: RenderDocumentRequest;
+    readonly request: RenderJobRequest;
     /* Aborted when the job ended without `run`, so it closes its window and stops. */
     readonly signal: AbortSignal;
+    /* Stops the deadline for good, once the job waits on a person rather than on the window: the print dialog is up. */
+    waitForPerson(): void;
 }
 
 export interface RenderJobsOptions {
@@ -56,7 +69,7 @@ export interface RenderJobsOptions {
 
 export interface RenderJobs {
     /* `owner` is the asking window, `project` what it shows; the answer is never a throw. */
-    submit(owner: number, project: string | null, request: RenderDocumentRequest): Promise<RenderDocumentResult>;
+    submit(owner: number, project: string | null, request: RenderJobRequest): Promise<RenderJobResult>;
     /* The html under a token, the first time and only while its job runs. */
     take(token: string): string | null;
     /* Ends every job of a window that closed, crashed or left its page. */
@@ -69,8 +82,8 @@ export interface RenderJobs {
 interface Entry {
     readonly owner: number;
     readonly project: string | null;
-    readonly request: RenderDocumentRequest;
-    readonly resolve: (result: RenderDocumentResult) => void;
+    readonly request: RenderJobRequest;
+    readonly resolve: (result: RenderJobResult) => void;
     readonly controller: AbortController;
     token: string | null;
     taken: boolean;
@@ -83,7 +96,7 @@ interface Queue {
     waiting: Entry[];
 }
 
-function failure(code: RenderErrorCode, message: string): RenderDocumentResult {
+function failure(code: PrintErrorCode, message: string): RenderJobResult {
     return { ok: false, code, message };
 }
 
@@ -93,6 +106,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isFiniteBetween(value: unknown, min: number, max: number): value is number {
     return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function parsePage(value: unknown): RenderPage | null {
+    if (!isRecord(value)) {
+        return null;
+    }
+    const { size, landscape, margins } = value;
+    if (!(RENDER_PAPER_SIZES as readonly unknown[]).includes(size) || typeof landscape !== 'boolean' || (margins !== 'default' && margins !== 'none')) {
+        return null;
+    }
+    return { size: size as RenderPaperSize, landscape, margins };
 }
 
 /* The request as the preload sent it, or null for anything else: the page is trusted, its shape is not assumed. */
@@ -107,14 +131,54 @@ export function parseRenderRequest(value: unknown): RenderDocumentRequest | null
         }
         return { format: 'png', html: value.html, width, scale };
     }
-    if (value.format !== 'pdf' || !isRecord(value.page)) {
+    if (value.format !== 'pdf') {
         return null;
     }
-    const { size, landscape, margins } = value.page;
-    if (!(RENDER_PAPER_SIZES as readonly unknown[]).includes(size) || typeof landscape !== 'boolean' || (margins !== 'default' && margins !== 'none')) {
+    const page = parsePage(value.page);
+    return page === null ? null : { format: 'pdf', html: value.html, page };
+}
+
+/* A print request as the preload sent it, or null for anything else. */
+export function parsePrintRequest(value: unknown): PrintDocumentRequest | null {
+    if (!isRecord(value) || typeof value.html !== 'string') {
         return null;
     }
-    return { format: 'pdf', html: value.html, page: { size: size as RenderPaperSize, landscape, margins } };
+    const page = parsePage(value.page);
+    return page === null ? null : { html: value.html, page };
+}
+
+/* A job's end as the bridge answers a PDF; a print code never comes from a PDF, so one would be a fault of the shell. */
+export function documentResult(result: RenderJobResult): RenderDocumentResult {
+    if (result.ok) {
+        return result;
+    }
+    return result.code === 'refused' ? { ok: false, code: 'failed', message: result.message } : { ok: false, code: result.code, message: result.message };
+}
+
+/* A job's end as the bridge answers a print, which hands nothing back. */
+export function printResult(result: RenderJobResult): PrintDocumentResult {
+    return result.ok ? { ok: true } : result;
+}
+
+/* Chromium's words for a dialog the person closed without printing (`webContents.print`). */
+const CANCELLED_PRINT = /cancel/i;
+
+/*
+ * The system's print dialog as one promise: it settles once, on the first answer of the dialog, as printed, as
+ * cancelled by the person (`refused`) or as failed with Chromium's reason. A later answer changes nothing.
+ */
+export function dialogPrint(print: (answer: (success: boolean, failureReason: string) => void) => void): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
+        print((success, failureReason) => {
+            if (success) {
+                resolve();
+            } else if (CANCELLED_PRINT.test(failureReason)) {
+                reject(new RenderFailure('refused', 'the print was cancelled'));
+            } else {
+                reject(new RenderFailure('failed', failureReason === '' ? 'the print failed' : failureReason));
+            }
+        });
+    });
 }
 
 /* Chromium's page zoom goes from a quarter to five times. */
@@ -219,7 +283,7 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
         return queue;
     };
 
-    function finish(entry: Entry, result: RenderDocumentResult): void {
+    function finish(entry: Entry, result: RenderJobResult): void {
         if (entry.settled) {
             return;
         }
@@ -258,9 +322,13 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
         entry.token = token;
         tokens.set(token, entry);
         entry.stopTimer = options.setTimer(() => finish(entry, failure('timeout', `not printed within ${deadlineMs / 1000} s`)), deadlineMs);
+        const waitForPerson = (): void => {
+            entry.stopTimer?.();
+            entry.stopTimer = null;
+        };
         let running: Promise<Uint8Array>;
         try {
-            running = options.run({ token, request: entry.request, signal: entry.controller.signal });
+            running = options.run({ token, request: entry.request, signal: entry.controller.signal, waitForPerson });
         } catch (e) {
             running = Promise.reject(e);
         }
@@ -290,7 +358,7 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
             if (queue.active !== null && queue.waiting.length >= maxWaiting) {
                 return Promise.resolve(failure('limit', `this window already prints ${1 + maxWaiting} documents`));
             }
-            return new Promise<RenderDocumentResult>((resolve) => {
+            return new Promise<RenderJobResult>((resolve) => {
                 const entry: Entry = {
                     owner,
                     project,

@@ -124,6 +124,7 @@ const bridge = {
     saveFile: (suggestedName, bytes, mime) => invoke('dialog:save-file', suggestedName, bytes, mime),
     renderDocument: (request) => invoke('render:document', request),
     renderFormats: ['pdf', 'png'],
+    printDocument: (request) => invoke('render:print', request),
     saveFileStream: {
         begin: (suggestedName, mime) => invoke('save-stream:begin', suggestedName, mime),
         write: (id, bytes) => invoke('save-stream:write', id, bytes),

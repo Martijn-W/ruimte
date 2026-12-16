@@ -1,8 +1,21 @@
 import { randomBytes } from 'node:crypto';
 import { DESKTOP_APP_SCHEME } from '@ruimte/contracts';
-import type { RenderDocumentRequest, RenderDocumentResult, RenderPage, RenderPngRequest } from '@ruimte/desktop-bridge';
+import type { PrintDocumentResult, RenderDocumentResult, RenderPage, RenderPngRequest } from '@ruimte/desktop-bridge';
 import { electron } from '../electron';
-import { createRenderJobs, parseRenderRequest, pngCapture, pngLayout, RenderFailure, type PngLayout, type RenderJob } from '../render-jobs';
+import {
+    createRenderJobs,
+    dialogPrint,
+    documentResult,
+    parsePrintRequest,
+    parseRenderRequest,
+    pngCapture,
+    pngLayout,
+    printResult,
+    RenderFailure,
+    type PngLayout,
+    type RenderJob,
+    type RenderJobRequest
+} from '../render-jobs';
 import { RENDER_PARTITION, renderJobUrl, renderRequestAllowed } from '../web-guards';
 import type { DesktopIpc } from './ipc';
 
@@ -79,6 +92,17 @@ function pdfOptions(page: RenderPage): Electron.PrintToPDFOptions {
     };
 }
 
+/* The system's dialog, with the page as it opens; whatever the person picks there wins. */
+function dialogOptions(page: RenderPage): Electron.WebContentsPrintOptions {
+    return {
+        silent: false,
+        printBackground: true,
+        pageSize: page.size,
+        landscape: page.landscape,
+        ...(page.margins === 'none' ? { margins: { marginType: 'none' } } : {})
+    };
+}
+
 interface RenderWiring {
     /* The app scheme's answer on the render session (`answerRenderRequest` in `app-scheme.ts`), handed the job store. */
     answer(request: Request, take: (token: string) => string | null): Response;
@@ -93,17 +117,17 @@ export interface Render {
 
 /*
  * Prints a page's document in a hidden window on the render partition, with no preload, no Node and
- * no script of the document running. The document is served once under its job's token; every way a
- * job ends closes its window (`render-jobs.ts`).
+ * no script of the document running: to PDF bytes, or through the system's print dialog. The document
+ * is served once under its job's token; every way a job ends closes its window (`render-jobs.ts`).
  */
 export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
     const renderSession = () => session.fromPartition(RENDER_PARTITION);
-    const askers = new WeakMap<RenderDocumentRequest, Electron.BrowserWindow>();
+    const askers = new WeakMap<RenderJobRequest, Electron.BrowserWindow>();
     const served = new Set<string>();
     const watched = new WeakSet<Electron.BrowserWindow>();
 
     const jobs = createRenderJobs({
-        run: print,
+        run,
         // Hex, since the token is a host and a host has one case.
         newToken: () => randomBytes(24).toString('hex'),
         setTimer: (fire, ms) => {
@@ -144,7 +168,7 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
         });
     }
 
-    async function print(job: RenderJob): Promise<Uint8Array> {
+    async function run(job: RenderJob): Promise<Uint8Array> {
         const asker = askers.get(job.request);
         const current = (): void => {
             if (asker !== undefined && !asker.isDestroyed()) {
@@ -212,6 +236,12 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
                 throw new RenderFailure('failed', `${readiness.brokenImages} images and ${readiness.brokenFonts} fonts of the document did not load`);
             }
             current();
+            if (request.format === 'print') {
+                // From here the job waits on the person, for as long as they take; the window, the page and a crash still end it.
+                job.waitForPerson();
+                await step(dialogPrint((answer) => contents.print(dialogOptions(request.page), answer)));
+                return new Uint8Array();
+            }
             if (request.format === 'pdf') {
                 const pdf = await step(contents.printToPDF(pdfOptions(request.page)));
                 current();
@@ -280,7 +310,22 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
         }
         watch(window);
         askers.set(request, window);
-        return jobs.submit(window.id, wiring.projectOf(window), request);
+        return documentResult(await jobs.submit(window.id, wiring.projectOf(window), request));
+    });
+
+    ipc.handle('render:print', async (event, value: unknown): Promise<PrintDocumentResult> => {
+        const window = ipc.senderWindow(event);
+        if (window === null) {
+            return { ok: false, code: 'failed', message: 'no window asked' };
+        }
+        const parsed = parsePrintRequest(value);
+        if (parsed === null) {
+            return { ok: false, code: 'failed', message: 'not a print request' };
+        }
+        const request: RenderJobRequest = { format: 'print', ...parsed };
+        watch(window);
+        askers.set(request, window);
+        return printResult(await jobs.submit(window.id, wiring.projectOf(window), request));
     });
 
     return {

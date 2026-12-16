@@ -9,7 +9,7 @@ import type { MenuSpec } from './menu.ts';
 import type { MicrophoneBridge } from './microphone.ts';
 import type { OpenedFile, OpenFileRequest } from './open-file.ts';
 import type { KeepAwakeRequest, SystemIdleState } from './power.ts';
-import type { RenderDocumentRequest, RenderDocumentResult } from './render.ts';
+import type { PrintDocumentRequest, PrintDocumentResult, RenderDocumentRequest, RenderDocumentResult } from './render.ts';
 import type { BackgroundServiceState } from './service.ts';
 import type { SpeechBridge } from './speech.ts';
 import type { AgentActivity, ReleaseNotesState, UpdateState, UpdateTrack } from './update.ts';
@@ -265,6 +265,9 @@ export interface DesktopBridge {
     /* The formats `renderDocument` makes. A shell from before PNGs names none and prints only a `pdf`; it would answer
        a `png` request with `failed`, so the page asks it nothing it does not name. */
     renderFormats?: readonly RenderDocumentRequest['format'][];
+    /* Hands such a document to the system's print dialog from the same hidden window, and answers once the person
+       printed or cancelled. Without it a page cannot print its own content. */
+    printDocument?(request: PrintDocumentRequest): Promise<PrintDocumentResult>;
     /* Opens a temporary image copy in the system viewer; older shells fall back to a download. */
     openImage?(suggestedName: string, bytes: Uint8Array, mime: string): Promise<void>;
     /* A native save dialog that writes nothing itself. Without it a database offers no export. */

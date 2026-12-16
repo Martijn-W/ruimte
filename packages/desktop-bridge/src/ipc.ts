@@ -17,7 +17,7 @@ import type { MachineStopPreview } from './machine.ts';
 import type { MenuSpec } from './menu.ts';
 import type { OpenedFile, OpenFileRequest } from './open-file.ts';
 import type { KeepAwakeRequest, SystemIdleState } from './power.ts';
-import type { RenderDocumentRequest, RenderDocumentResult } from './render.ts';
+import type { PrintDocumentRequest, PrintDocumentResult, RenderDocumentRequest, RenderDocumentResult } from './render.ts';
 import type { BackgroundServiceState } from './service.ts';
 import type { SpeechEvent, SpeechState } from './speech.ts';
 import type { AgentActivity, ReleaseNotesState, UpdateState, UpdateTrack } from './update.ts';
@@ -131,7 +131,8 @@ export const IPC_INVOKE = {
     'pulsar:refresh': invoke<[], unknown>(),
     'pulsar:restore': invoke<[], unknown>(),
     'pulsar:sign-out': invoke<[]>(),
-    'render:document': invoke<[request: RenderDocumentRequest], RenderDocumentResult>()
+    'render:document': invoke<[request: RenderDocumentRequest], RenderDocumentResult>(),
+    'render:print': invoke<[request: PrintDocumentRequest], PrintDocumentResult>()
 };
 
 /* The page tells and goes on (`ipcRenderer.send`, `ipc.on`). */
