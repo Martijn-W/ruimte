@@ -7,6 +7,8 @@ import {
     hardenGuestPreferences,
     isSystemSettingsPane,
     RENDER_PARTITION,
+    renderJobToken,
+    renderJobUrl,
     renderRequestAllowed,
     type GuestWebPreferences
 } from './web-guards';
@@ -195,9 +197,13 @@ describe('hardenGuestPreferences', () => {
     });
 });
 
+const JOB_TOKEN = '0123456789abcdef0123456789abcdef0123456789abcdef';
+
 describe('the render window', () => {
     test('loads its job document on the app scheme and the data URLs inside it', () => {
-        expect(renderRequestAllowed('app://ruimte/__render/Ab3_-xYz0123456789abcdef')).toBe(true);
+        expect(renderRequestAllowed(renderJobUrl(JOB_TOKEN))).toBe(true);
+        expect(renderRequestAllowed(`app://${JOB_TOKEN}.render/__render/`)).toBe(true);
+        expect(renderJobToken(renderJobUrl(JOB_TOKEN))).toBe(JOB_TOKEN);
         expect(renderRequestAllowed('data:image/png;base64,iVBORw0KGgo=')).toBe(true);
         expect(renderRequestAllowed('DATA:font/woff2;base64,d09GMg==')).toBe(true);
     });
@@ -208,8 +214,12 @@ describe('the render window', () => {
             'app://ruimte/assets/app.js',
             'app://ruimte/__visual/',
             'app://ruimte/__extensions/x/index.js',
-            'app://elsewhere/__render/Ab3_-xYz0123456789abcdef',
-            'http://localhost:4212/__render/Ab3_-xYz0123456789abcdef',
+            `app://ruimte/__render/${JOB_TOKEN}`,
+            `app://${JOB_TOKEN}.elsewhere/__render/`,
+            `app://${JOB_TOKEN}.render/__render/x`,
+            `app://${JOB_TOKEN}.render/__render/?q=1`,
+            `app://${JOB_TOKEN.toUpperCase()}x.render/__render/`,
+            `http://${JOB_TOKEN}.render/__render/`,
             'http://127.0.0.1:4211/fs/file?path=/etc/hosts',
             'https://example.com/image.png',
             'file:///etc/hosts',
@@ -219,6 +229,12 @@ describe('the render window', () => {
         ]) {
             expect(renderRequestAllowed(url)).toBe(false);
         }
+    });
+
+    test('gives every job a host of its own, so a zoom Chromium keeps per host never reaches the next job', () => {
+        const other = 'fedcba9876543210fedcba9876543210fedcba9876543210';
+        expect(new URL(renderJobUrl(JOB_TOKEN)).host).not.toBe(new URL(renderJobUrl(other)).host);
+        expect(renderJobToken(renderJobUrl(other))).toBe(other);
     });
 
     test('has an in-memory partition of its own that no webview may name', () => {

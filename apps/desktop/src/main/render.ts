@@ -1,10 +1,9 @@
 import { randomBytes } from 'node:crypto';
-import { DESKTOP_APP_ORIGIN, DESKTOP_APP_SCHEME } from '@ruimte/contracts';
-import { RENDER_HOST_PATH } from '@ruimte/csp';
+import { DESKTOP_APP_SCHEME } from '@ruimte/contracts';
 import type { RenderDocumentRequest, RenderDocumentResult, RenderPage } from '@ruimte/desktop-bridge';
 import { electron } from '../electron';
 import { createRenderJobs, parseRenderRequest, RenderFailure, type RenderJob } from '../render-jobs';
-import { RENDER_PARTITION, renderRequestAllowed } from '../web-guards';
+import { RENDER_PARTITION, renderJobUrl, renderRequestAllowed } from '../web-guards';
 import type { DesktopIpc } from './ipc';
 
 const { BrowserWindow, session } = electron;
@@ -81,7 +80,8 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
 
     const jobs = createRenderJobs({
         run: print,
-        newToken: () => randomBytes(24).toString('base64url'),
+        // Hex, since the token is a host and a host has one case.
+        newToken: () => randomBytes(24).toString('hex'),
         setTimer: (fire, ms) => {
             const timer = setTimeout(fire, ms);
             return () => clearTimeout(timer);
@@ -170,7 +170,7 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
         // Held only to race against; a crash after the job ended has nobody left to tell.
         stopped.catch(() => undefined);
         try {
-            await Promise.race([contents.loadURL(`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${job.token}`), stopped]);
+            await Promise.race([contents.loadURL(renderJobUrl(job.token)), stopped]);
             if (!served.delete(job.token)) {
                 throw new RenderFailure('failed', 'the document was not served');
             }

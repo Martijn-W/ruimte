@@ -1,5 +1,5 @@
 import type { NavigationVerdict } from '@adecore/shell';
-import { DESKTOP_APP_ORIGIN } from '@ruimte/contracts';
+import { DESKTOP_APP_SCHEME } from '@ruimte/contracts';
 import { EXTENSION_FILES_PATH, RENDER_HOST_PATH, VISUAL_HOST_PATH } from '@ruimte/csp';
 
 /*
@@ -21,17 +21,45 @@ export const MACHINE_PARTITION_PREFIX = 'ruimte-machine-';
  */
 export const RENDER_PARTITION = 'ruimte-render';
 
+// A job's host is its token and this, so a host of the app's page never answers as a job.
+const RENDER_HOST_SUFFIX = '.render';
+const RENDER_TOKEN = /^[0-9a-f]{32,62}$/;
+
+/*
+ * The address of a job's document. Each job is a host of its own, since Chromium keeps a page's zoom
+ * per host in a session and every render window shares one: a job would otherwise lay out at the
+ * zoom an earlier one left on the host.
+ */
+export function renderJobUrl(token: string): string {
+    return `${DESKTOP_APP_SCHEME}://${token}${RENDER_HOST_SUFFIX}${RENDER_HOST_PATH}`;
+}
+
+/* The token of a job's document address, or null for any other address, one with a query included. */
+export function renderJobToken(url: string): string | null {
+    const parsed = URL.parse(url);
+    if (
+        parsed === null ||
+        parsed.protocol !== `${DESKTOP_APP_SCHEME}:` ||
+        parsed.pathname !== RENDER_HOST_PATH ||
+        parsed.search !== '' ||
+        parsed.hash !== '' ||
+        parsed.port !== '' ||
+        parsed.username !== '' ||
+        parsed.password !== '' ||
+        !parsed.hostname.endsWith(RENDER_HOST_SUFFIX)
+    ) {
+        return null;
+    }
+    const token = parsed.hostname.slice(0, -RENDER_HOST_SUFFIX.length);
+    return RENDER_TOKEN.test(token) ? token : null;
+}
+
 /*
  * What the render window may load: its job's document on the app scheme and the data URLs inside it.
  * Everything else, the client and the network included, is cancelled before it leaves.
  */
 export function renderRequestAllowed(url: string): boolean {
-    if (/^data:/i.test(url)) {
-        return true;
-    }
-    const parsed = URL.parse(url);
-    // Node gives a custom scheme no origin, so the scheme and host are compared on their own.
-    return parsed !== null && `${parsed.protocol}//${parsed.host}` === DESKTOP_APP_ORIGIN && parsed.pathname.startsWith(RENDER_HOST_PATH);
+    return /^data:/i.test(url) || renderJobToken(url) !== null;
 }
 
 /* The System Settings panes the app's page may open: the two grants computer use needs, and nothing a URL could smuggle beside them. */
