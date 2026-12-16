@@ -1,18 +1,16 @@
-import { FileLinkContext } from '@adecore/agents-react/chat/ui';
 import type { FsReadText } from '@ruimte/contracts';
 import { Eye } from 'lucide-react';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CodeFile } from '@/files/CodeFile';
-import { FileMarkdown } from '@/files/FileMarkdown';
 import { FileScroll } from '@/files/FileScroll';
 import { FileToolbar } from '@/files/FileToolbar';
+import { MarkdownDocument } from '@/files/MarkdownDocument';
 import { useSourceToggle } from '@/files/use-source-toggle';
 import { FindBar } from '@/find/FindBar';
 import { FindMarks } from '@/find/FindMarks';
 import { useDomFind } from '@/find/use-dom-find';
 import { useFind } from '@/find/use-find';
-import { dirnameOf } from '@/paths/file-path';
 
 /*
  * A markdown file the way it is meant to be read, with the source a click away and editable. Both
@@ -38,10 +36,7 @@ export function MarkdownFile({ path, read }: { path: string; read: FsReadText })
                 {find.open && <FindBar find={find} total={domFind.total} current={domFind.current} invalid={domFind.invalid} onStep={domFind.step} />}
                 <FileScroll className="px-4 py-3">
                     <div ref={content} className="mx-auto max-w-[768px]">
-                        {/* A link in a document counts from the folder that document sits in, the way it would on a forge. */}
-                        <FileLinkContext.Provider value={dirnameOf(path)}>
-                            <FileMarkdown text={read.text} />
-                        </FileLinkContext.Provider>
+                        <MarkdownDocument path={path} text={read.text} />
                     </div>
                 </FileScroll>
                 {find.open && <FindMarks marks={domFind.marks} current={domFind.currentMark} />}

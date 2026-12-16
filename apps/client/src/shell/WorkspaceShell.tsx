@@ -14,6 +14,7 @@ import { ProjectBanner } from '@/project/ProjectBanner';
 import { ProjectSwitchScreen } from '@/project/ProjectSwitchScreen';
 import { workspaceDialogs } from '@/registry/dialogs';
 import { workspaceEffects } from '@/registry/workspace-effects';
+import { RenderStage } from '@/render/stage';
 import { StationMenu } from '@/shell/menu/StationMenu';
 import { Panel } from '@/shell/Panel';
 import { ShellRail } from '@/shell/ShellRail';
@@ -159,6 +160,8 @@ export function WorkspaceShell({ workspace }: { workspace: Workspace }) {
                     <MachineLostScreen />
                 </ErrorBoundary>
                 {!aux && <VoiceOverlay />}
+                {/* Out of view, where an export draws with every provider of this workspace. */}
+                <RenderStage />
                 {/* About the project that is open, so they belong to its workspace and not to the shell. */}
                 {dialogs.map((dialog) =>
                     dialog.surface === null ? (
