@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from 'bun:test';
 import * as client from '@ruimte/extension/client';
-import { createTestHost, createTestServer, type TestNode } from '@ruimte/extension/testing';
+import { createTestHost, createTestServer, refusal, type TestNode } from '@ruimte/extension/testing';
 import * as ui from '@ruimte/extension/ui';
 import { createElement, useState } from 'react';
 import { clientContract, NAME, SEED, type SeedAgent, type WorldSeed } from '../contract/client';
@@ -59,6 +59,15 @@ clientContract(async (permissions, seed = {}) => {
         answers: {
             ...(seed.server === undefined ? {} : { server: seed.server }),
             ...(seed.dialogs === undefined ? {} : { saveFile: seed.dialogs.save, pickFile: seed.dialogs.pick }),
+            ...(seed.clipboard === undefined
+                ? {}
+                : {
+                      copy: () => {
+                          throw seed.clipboard === 'refused'
+                              ? refusal('refused', 'The clipboard refused the copy: Document is not focused.')
+                              : refusal('unavailable', 'This window cannot copy png');
+                      }
+                  }),
             ...(seed.stream === undefined
                 ? {}
                 : {
@@ -115,7 +124,8 @@ clientContract(async (permissions, seed = {}) => {
         focused: () => [...host.focused],
         // An extension under test is never one Ruimte ships, which alone gets a section of its own.
         settingsSections: () => [],
-        saved: () => host.saved.map(({ path, bytes }) => ({ path, bytes }))
+        saved: () => host.saved.map(({ path, bytes }) => ({ path, bytes })),
+        copied: async () => [...host.clipboard]
     };
 });
 

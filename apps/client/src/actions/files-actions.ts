@@ -1,8 +1,8 @@
 import { ActionRefusal, FILE_READ_MAX_LINES, type ActionActorKind, type ActionHandlers } from '@ruimte/actions';
 import { absoluteOf, isAbsolutePath, isPathBelow, relativeTo } from '@ruimte/contracts';
 import type { FileLocation } from '@ruimte/contracts';
-import { copyTextOrRefuse } from '@/actions/clipboard';
 import { refusing, type Requester } from '@/actions/refusal';
+import { copyTextOrRefuse } from '@/clipboard';
 import { desktop } from '@/desktop/bridge';
 import { basenameOf } from '@/paths/file-path';
 import { currentEndpointId } from '@/state/current-endpoint';

@@ -6231,6 +6231,67 @@ function pickFileProblem(options) {
   }
   return null;
 }
+var EXTENSION_COPY_FORMATS = ["text", "html", "png"];
+var EXTENSION_IMAGE_MAX_PIXELS = 32 * 1000 * 1000;
+var PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+function pngSize(bytes) {
+  if (bytes.length < 33 || PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) {
+    return null;
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const type = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+  if (view.getUint32(8) !== 13 || type !== "IHDR") {
+    return null;
+  }
+  const width = view.getUint32(16);
+  const height = view.getUint32(20);
+  return width > 0 && height > 0 ? { width, height } : null;
+}
+function copyContentProblem(content) {
+  if (typeof content !== "object" || content === null || Array.isArray(content)) {
+    return "copy: content is a string or an object with text, html or png";
+  }
+  const { text, html, png } = content;
+  if (Object.values(content).every((value) => value === undefined)) {
+    return "copy: content has text, html or png";
+  }
+  if (text !== undefined && typeof text !== "string") {
+    return "copy: text must be a string";
+  }
+  if (html !== undefined && typeof html !== "string") {
+    return "copy: html must be a string";
+  }
+  if (png !== undefined && (Object.prototype.toString.call(png) !== "[object Uint8Array]" || pngSize(png) === null)) {
+    return "copy: png must be the bytes of a PNG image as a Uint8Array";
+  }
+  return null;
+}
+function copyContentRefusal(content) {
+  const unknown = Object.keys(content).filter((key) => !EXTENSION_COPY_FORMATS.includes(key) && content[key] !== undefined);
+  if (unknown.length > 0) {
+    return { code: "unavailable", message: `This Ruimte cannot copy ${unknown.join(", ")}` };
+  }
+  const { text, html, png } = content;
+  const encoder = new TextEncoder;
+  for (const [format, value] of [
+    ["text", text],
+    ["html", html]
+  ]) {
+    if (value !== undefined && value.length * 3 > EXTENSION_FILE_MAX_BYTES && encoder.encode(value).byteLength > EXTENSION_FILE_MAX_BYTES) {
+      return { code: "limit", message: `The ${format} to copy is larger than ${EXTENSION_FILE_MAX_BYTES / 1024 / 1024} MiB` };
+    }
+  }
+  if (png !== undefined) {
+    if (png.length > EXTENSION_FILE_MAX_BYTES) {
+      return { code: "limit", message: `The png to copy is larger than ${EXTENSION_FILE_MAX_BYTES / 1024 / 1024} MiB` };
+    }
+    const size = pngSize(png);
+    if (size !== null && size.width * size.height > EXTENSION_IMAGE_MAX_PIXELS) {
+      return { code: "limit", message: `The png to copy is ${size.width} by ${size.height}, more than ${EXTENSION_IMAGE_MAX_PIXELS} pixels` };
+    }
+  }
+  return null;
+}
 function wordsOver(english, own) {
   const merged = { ...english };
   for (const [key, value] of Object.entries(own)) {
@@ -7011,6 +7072,7 @@ class TestHost {
   opened = [];
   panels = {};
   copied = [];
+  clipboard = [];
   saved = [];
   calls = [];
   logs = [];
@@ -8136,8 +8198,26 @@ function clientApi(host) {
       openUrl(url) {
         host.opened.push({ kind: "url", id: url });
       },
-      copy(text) {
-        host.copied.push(text);
+      copy: (content) => {
+        if (typeof content !== "object" || content === null) {
+          host.copied.push(content);
+          return;
+        }
+        assertShape(copyContentProblem(content));
+        const given = content;
+        return host.settle("host.copy", [content], async () => {
+          const refusal = copyContentRefusal(given);
+          if (refusal !== null) {
+            throw new Refused(refusal.code, refusal.message);
+          }
+          const entry = {
+            ...given.text === undefined ? {} : { text: given.text },
+            ...given.html === undefined ? {} : { html: given.html },
+            ...given.png === undefined ? {} : { png: given.png.slice() }
+          };
+          await host.answers.copy?.({ ...entry, ...entry.png === undefined ? {} : { png: entry.png.slice() } });
+          host.clipboard.push(entry);
+        });
       }
     },
     files: {
@@ -8570,6 +8650,7 @@ function publicHost(host, api) {
     opened: host.opened,
     panels: host.panels,
     copied: host.copied,
+    clipboard: host.clipboard,
     saved: host.saved,
     server: {
       get calls() {
@@ -8608,6 +8689,7 @@ var ANSWERS = Object.keys({
   pickFolder: true,
   saveFile: true,
   pickFile: true,
+  copy: true,
   overlays: true,
   server: true,
   "agents.run": true,

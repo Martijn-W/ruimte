@@ -77,6 +77,18 @@ const host = await createTestHost({
 });
 ```
 
+The clipboard takes every rich `host.copy` unless `answers.copy` throws. Throw `refusal('refused', message)` to act like a window that has no focus, or `refusal('unavailable', message)` to act like one that cannot hold a format. `host.clipboard` lists each rich copy as your extension handed it over. Ruimte cleans the `html` and adds its text where you gave no `text`, but the test host does neither. `host.copied` still lists the plain text copies:
+
+```ts
+const host = await createTestHost({
+    answers: {
+        copy: () => {
+            throw refusal('refused', 'Document is not focused.');
+        }
+    }
+});
+```
+
 A call that asks the machine, such as `git.log`, answers what you put under its name in `answers`. `launches`, `routines`, `artifacts`, `browser` and `devices` answer under `answers['machine.run']`, by the action each call is: `launches.start` is `launch.start`. Throw `refusal(code, message)` to answer a failure. A call nothing answers is `unavailable`, so a test never passes on a value it did not choose.
 
 `createTestHost` throws for an option or an answer it does not know, so a misspelled name fails the test at once instead of leaving a call unanswered.

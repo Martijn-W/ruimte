@@ -34,6 +34,7 @@ const mounts: Mounted[] = [];
 let disconnect: (() => void) | null = null;
 let stopAnswering: (() => void) | null = null;
 let stopFocus: (() => void) | null = null;
+let restoreClipboard: (() => void) | null = null;
 
 afterEach(async () => {
     for (const mounted of mounts.splice(0)) {
@@ -46,6 +47,8 @@ afterEach(async () => {
     stopAnswering = null;
     forgetExtension(ID);
     removeDesktop();
+    restoreClipboard?.();
+    restoreClipboard = null;
     delete document.documentElement.dataset.theme;
     useChats.setState({ byKey: {}, statusByKey: {} });
     useSessions.setState({ byKey: {} });
@@ -56,6 +59,55 @@ afterEach(async () => {
         localStorage.removeItem(key);
     }
 });
+
+/*
+ * The browser's async clipboard, as the window has it: each entry a rich copy wrote, and what it does with one. It
+ * refuses as a window without focus does, or holds no picture, as `ClipboardItem.supports` says.
+ */
+function installClipboard(behavior: 'refused' | 'unavailable' | undefined): Record<string, Blob>[] {
+    // A second world in one test starts from the window's own clipboard, so the first one's fake is never what comes back.
+    restoreClipboard?.();
+
+    const copies: Record<string, Blob>[] = [];
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const itemBefore = (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
+
+    class Item {
+        readonly entries: Record<string, Blob>;
+
+        constructor(entries: Record<string, Blob>) {
+            this.entries = entries;
+        }
+
+        static supports(type: string): boolean {
+            return behavior !== 'unavailable' || type !== 'image/png';
+        }
+    }
+
+    Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+            write: async (items: Item[]) => {
+                if (behavior === 'refused') {
+                    throw new DOMException('Document is not focused.', 'NotAllowedError');
+                }
+                copies.push(...items.map((item) => item.entries));
+            },
+            writeText: async () => undefined
+        }
+    });
+    (globalThis as { ClipboardItem?: unknown }).ClipboardItem = Item;
+    restoreClipboard = () => {
+        if (descriptor === undefined) {
+            delete (navigator as { clipboard?: unknown }).clipboard;
+        } else {
+            Object.defineProperty(navigator, 'clipboard', descriptor);
+        }
+        (globalThis as { ClipboardItem?: unknown }).ClipboardItem = itemBefore;
+    };
+
+    return copies;
+}
 
 function entryOf(action: string) {
     const entry = useContributions.getState().slotEntries.find((each) => each.id === `${ID}/${action}`);
@@ -363,6 +415,7 @@ clientContract(async (permissions, seed = {}) => {
         });
     }
 
+    const copies = installClipboard(seed.clipboard);
     const api = clientApiFor(extension);
     const draw = async (element: ReactElement): Promise<ContractScreen> => {
         const mounted = mount();
@@ -457,6 +510,14 @@ clientContract(async (permissions, seed = {}) => {
                 .edges.map((edge) => ({ from: edge.from, to: edge.to })),
         focused: () => [...focused],
         saved: () => [...saved],
+        copied: async () =>
+            Promise.all(
+                copies.map(async (entry) => ({
+                    ...(entry['text/plain'] === undefined ? {} : { text: await entry['text/plain'].text() }),
+                    ...(entry['text/html'] === undefined ? {} : { html: await entry['text/html'].text() }),
+                    ...(entry['image/png'] === undefined ? {} : { png: new Uint8Array(await entry['image/png'].arrayBuffer()) })
+                }))
+            ),
         settingsSections: () =>
             useContributions
                 .getState()

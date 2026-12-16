@@ -5,6 +5,8 @@ import { parseExtensionActionInput, type ExtensionActionName } from '@ruimte/con
  * member the API gains and the fake lacks breaks the check rather than an author's test.
  */
 import {
+    copyContentProblem,
+    copyContentRefusal,
     EXTENSION_FILE_MAX_BYTES,
     extensionWord,
     lazyComponentProblem,
@@ -748,9 +750,35 @@ export function clientApi(host: TestHost) {
             openUrl(url: string): void {
                 host.opened.push({ kind: 'url', id: url });
             },
-            copy(text: string): void {
-                host.copied.push(text);
-            }
+            copy: ((content: unknown) => {
+                if (typeof content !== 'object' || content === null) {
+                    host.copied.push(content as string);
+
+                    return;
+                }
+
+                assertShape(copyContentProblem(content));
+
+                const given = content as PublicClient.ClipboardContent;
+
+                return host.settle('host.copy', [content], async () => {
+                    const refusal = copyContentRefusal(given);
+
+                    if (refusal !== null) {
+                        throw new Refused(refusal.code, refusal.message);
+                    }
+
+                    // As it was handed over: Ruimte cleans the html and adds its text, which this host leaves to the client.
+                    const entry: PublicClient.ClipboardContent = {
+                        ...(given.text === undefined ? {} : { text: given.text }),
+                        ...(given.html === undefined ? {} : { html: given.html }),
+                        ...(given.png === undefined ? {} : { png: given.png.slice() })
+                    };
+
+                    await host.answers.copy?.({ ...entry, ...(entry.png === undefined ? {} : { png: entry.png.slice() }) });
+                    host.clipboard.push(entry);
+                });
+            }) as typeof PublicClient.host.copy
         },
         files: {
             readText: (path: string) => inFolder<string>('files.readText', path, [path]),

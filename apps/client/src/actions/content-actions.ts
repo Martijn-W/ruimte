@@ -16,10 +16,10 @@ import {
 import { z } from 'zod';
 import type { StoreApi } from 'zustand';
 import { isOnScreen, unknownCanvas } from '@/actions/action-reach';
-import { clipboardOrRefuse, copyTextOrRefuse } from '@/actions/clipboard';
 import { asksFirst } from '@/actions/developer-actions';
 import { plural } from '@/actions/words';
 import { fitTextBox } from '@/canvas-model/drawing-measure';
+import { copyTextOrRefuse, writeClipboardItem } from '@/clipboard';
 import { lineElement, noteElement, shapeElement, textElement } from '@/drawing/gestures';
 import { liveCanvas, nextId, type CanvasState } from '@/state/canvas';
 import { defaultDiagrams, type DiagramState } from '@/state/diagram';
@@ -52,7 +52,7 @@ function diagramExport() {
 
 const LIVE_MACHINE: ContentMachine = {
     writeText: copyTextOrRefuse,
-    writePng: (png) => clipboardOrRefuse().write([new ClipboardItem({ 'image/png': png })]),
+    writePng: (png) => writeClipboardItem({ 'image/png': png }),
     save: async (blob, name, mime) => (await drawingExport()).download(blob, name, mime),
     drawingPng: async (store) => (await drawingExport()).drawingPng(store),
     drawingSvg: async (store) => (await drawingExport()).drawingSvg(store),
