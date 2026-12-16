@@ -1,7 +1,8 @@
 /*
  * What a page hands the shell to print in the hidden render window, and what comes back. The page's
- * snapshot is the whole document: one static html string with every image and font inside it, under its
- * own `@page` rules. The page options are for a document without `@page`, since its rules win.
+ * snapshot is the whole document: one static html string with every image and font inside it. For a
+ * PDF it carries its own `@page` rules, and the page options are for a document without them, since
+ * its rules win. A PNG is the whole document at a width the page chose, in pixels of that width times `scale`.
  */
 
 export const RENDER_PAPER_SIZES = ['A4', 'A3', 'Letter', 'Legal'] as const;
@@ -14,13 +15,31 @@ export interface RenderPage {
     margins: 'default' | 'none';
 }
 
-export interface RenderDocumentRequest {
+export interface RenderPdfRequest {
     format: 'pdf';
     html: string;
     page: RenderPage;
 }
 
-/* `limit`: the document or the queue is too large. `timeout`: not printed within the deadline. `failed`: anything else, with why. */
+export interface RenderPngRequest {
+    format: 'png';
+    html: string;
+    /* The width the document lays out at, in CSS pixels: a node's width, or one the extension gave. */
+    width: number;
+    /* Image pixels per CSS pixel, whatever the screen's density: 1 for the width as is, 2 for twice as sharp. */
+    scale: number;
+}
+
+export type RenderDocumentRequest = RenderPdfRequest | RenderPngRequest;
+
+export const RENDER_PNG_MIN_SCALE = 0.5;
+export const RENDER_PNG_MAX_SCALE = 4;
+/* The widest layout a PNG takes, in CSS pixels. */
+export const RENDER_PNG_MAX_WIDTH = 8192;
+/* An image larger than this, in pixels of the result, answers `limit`. */
+export const RENDER_PNG_MAX_PIXELS = 32_000_000;
+
+/* `limit`: the document, the image or the queue is too large. `timeout`: not printed within the deadline. `failed`: anything else, with why. */
 export type RenderErrorCode = 'limit' | 'timeout' | 'failed';
 
 export type RenderDocumentResult = { ok: true; bytes: Uint8Array } | { ok: false; code: RenderErrorCode; message: string };

@@ -1,9 +1,14 @@
 import {
     RENDER_DOCUMENT_MAX_BYTES,
     RENDER_PAPER_SIZES,
+    RENDER_PNG_MAX_PIXELS,
+    RENDER_PNG_MAX_SCALE,
+    RENDER_PNG_MAX_WIDTH,
+    RENDER_PNG_MIN_SCALE,
     type RenderDocumentRequest,
     type RenderDocumentResult,
-    type RenderErrorCode
+    type RenderErrorCode,
+    type RenderPaperSize
 } from '@ruimte/desktop-bridge';
 
 /*
@@ -83,16 +88,112 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function isFiniteBetween(value: unknown, min: number, max: number): value is number {
+    return typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
+}
+
 /* The request as the preload sent it, or null for anything else: the page is trusted, its shape is not assumed. */
 export function parseRenderRequest(value: unknown): RenderDocumentRequest | null {
-    if (!isRecord(value) || value.format !== 'pdf' || typeof value.html !== 'string' || !isRecord(value.page)) {
+    if (!isRecord(value) || typeof value.html !== 'string') {
+        return null;
+    }
+    if (value.format === 'png') {
+        const { width, scale } = value;
+        if (!isFiniteBetween(width, 1, RENDER_PNG_MAX_WIDTH) || !isFiniteBetween(scale, RENDER_PNG_MIN_SCALE, RENDER_PNG_MAX_SCALE)) {
+            return null;
+        }
+        return { format: 'png', html: value.html, width, scale };
+    }
+    if (value.format !== 'pdf' || !isRecord(value.page)) {
         return null;
     }
     const { size, landscape, margins } = value.page;
     if (!(RENDER_PAPER_SIZES as readonly unknown[]).includes(size) || typeof landscape !== 'boolean' || (margins !== 'default' && margins !== 'none')) {
         return null;
     }
-    return { format: 'pdf', html: value.html, page: { size: size as RenderDocumentRequest['page']['size'], landscape, margins } };
+    return { format: 'pdf', html: value.html, page: { size: size as RenderPaperSize, landscape, margins } };
+}
+
+/* The largest side of a capture, in device pixels, that the shell asks of Chromium; a taller document is refused, never cut. */
+export const RENDER_PNG_MAX_EDGE = 16384;
+
+/* Chromium's page zoom goes from a quarter to five times. */
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 5;
+
+export interface PngLimits {
+    maxPixels: number;
+    maxEdge: number;
+}
+
+const PNG_LIMITS: PngLimits = { maxPixels: RENDER_PNG_MAX_PIXELS, maxEdge: RENDER_PNG_MAX_EDGE };
+
+export interface PngLayout {
+    /* The size of the image that comes back. */
+    width: number;
+    height: number;
+    /*
+     * The page zoom that has the screen draw `scale` device pixels per CSS pixel, so the capture is sharp
+     * at any scale; the CSS width stays the asked one, since the window grows by the same zoom.
+     */
+    zoom: number;
+    /* The content size of the window, in screen points. */
+    windowWidth: number;
+    windowHeight: number;
+}
+
+export type Sized<T> = { ok: true; value: T } | { ok: false; code: RenderErrorCode; message: string };
+
+/*
+ * How to capture a document `width` CSS pixels wide and `height` high at `scale`, on a screen of
+ * `deviceScale` device pixels per point. Checked before the window grows, so a document too large never
+ * takes the memory of its capture.
+ */
+export function pngLayout(width: number, height: number, scale: number, deviceScale: number, limits: PngLimits = PNG_LIMITS): Sized<PngLayout> {
+    const outWidth = Math.max(1, Math.round(width * scale));
+    const outHeight = Math.max(1, Math.round(height * scale));
+    if (outWidth * outHeight > limits.maxPixels) {
+        return {
+            ok: false,
+            code: 'limit',
+            message: `the image would be ${outWidth} by ${outHeight} pixels, more than ${limits.maxPixels / 1_000_000} megapixels`
+        };
+    }
+    const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale / deviceScale));
+    const windowWidth = Math.max(1, Math.ceil(width * zoom));
+    const windowHeight = Math.max(1, Math.ceil(height * zoom));
+    const edge = Math.max(windowWidth, windowHeight) * deviceScale;
+    if (edge > limits.maxEdge) {
+        return {
+            ok: false,
+            code: 'limit',
+            message: `the document is ${Math.ceil(height)} pixels high, more than one capture of ${limits.maxEdge} device pixels holds at this scale`
+        };
+    }
+    return { ok: true, value: { width: outWidth, height: outHeight, zoom, windowWidth, windowHeight } };
+}
+
+/*
+ * What the capture must be, checked after it: whole (the window really grew to the document's height,
+ * so its proportions are the window's) and within the limit. A capture at another density than the
+ * screen said is scaled to the asked size; one with other proportions was cut and is refused.
+ */
+export function pngCapture(captured: { width: number; height: number }, layout: PngLayout, limits: PngLimits = PNG_LIMITS): Sized<{ resize: boolean }> {
+    if (captured.width <= 0 || captured.height <= 0) {
+        return { ok: false, code: 'failed', message: 'the capture is empty' };
+    }
+    if (captured.width * captured.height > limits.maxPixels * 4 || Math.max(captured.width, captured.height) > limits.maxEdge) {
+        return { ok: false, code: 'limit', message: `the capture is ${captured.width} by ${captured.height} pixels, larger than the limit` };
+    }
+    const density = captured.width / layout.windowWidth;
+    if (Math.abs(captured.height - layout.windowHeight * density) > density + 1) {
+        return {
+            ok: false,
+            code: 'limit',
+            message: `the capture is ${captured.height} pixels high where ${Math.round(layout.windowHeight * density)} were asked; the window did not grow to the document`
+        };
+    }
+    return { ok: true, value: { resize: captured.width !== layout.width || captured.height !== layout.height } };
 }
 
 export function createRenderJobs(options: RenderJobsOptions): RenderJobs {

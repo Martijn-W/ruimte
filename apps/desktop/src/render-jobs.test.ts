@@ -1,10 +1,19 @@
 import { describe, expect, test } from 'bun:test';
-import type { RenderDocumentRequest } from '@ruimte/desktop-bridge';
-import { createRenderJobs, parseRenderRequest, RenderFailure, type RenderJob, type RenderJobsOptions } from './render-jobs';
+import type { RenderPdfRequest, RenderPngRequest } from '@ruimte/desktop-bridge';
+import {
+    createRenderJobs,
+    parseRenderRequest,
+    pngCapture,
+    pngLayout,
+    RENDER_PNG_MAX_EDGE,
+    RenderFailure,
+    type RenderJob,
+    type RenderJobsOptions
+} from './render-jobs';
 
 const PAGE = { size: 'A4', landscape: false, margins: 'default' } as const;
 
-function request(html = '<!doctype html><p>synthetic</p>'): RenderDocumentRequest {
+function request(html = '<!doctype html><p>synthetic</p>'): RenderPdfRequest {
     return { format: 'pdf', html, page: PAGE };
 }
 
@@ -221,7 +230,8 @@ describe('ending a job without its result', () => {
 describe('a request from the preload', () => {
     test('is taken in the shape of the bridge', () => {
         expect(parseRenderRequest(request())).toEqual(request());
-        expect(parseRenderRequest({ ...request(), page: { size: 'Letter', landscape: true, margins: 'none' } })?.page).toEqual({
+        const letter = parseRenderRequest({ ...request(), page: { size: 'Letter', landscape: true, margins: 'none' } });
+        expect(letter?.format === 'pdf' ? letter.page : null).toEqual({
             size: 'Letter',
             landscape: true,
             margins: 'none'
@@ -241,5 +251,117 @@ describe('a request from the preload', () => {
         ]) {
             expect(parseRenderRequest(value)).toBeNull();
         }
+    });
+});
+
+function pngRequest(overrides: Partial<RenderPngRequest> = {}): RenderPngRequest {
+    return { format: 'png', html: '<!doctype html><p>synthetic</p>', width: 640, scale: 2, ...overrides };
+}
+
+describe('a PNG request from the preload', () => {
+    test('is taken with a width and a scale', () => {
+        expect(parseRenderRequest(pngRequest())).toEqual(pngRequest());
+        expect(parseRenderRequest(pngRequest({ width: 1, scale: 0.5 }))).toEqual(pngRequest({ width: 1, scale: 0.5 }));
+        expect(parseRenderRequest(pngRequest({ width: 8192, scale: 4 }))).toEqual(pngRequest({ width: 8192, scale: 4 }));
+        expect(parseRenderRequest(pngRequest({ width: 412.5 }))?.format).toBe('png');
+    });
+
+    test('is refused with a width or scale out of range, or without them', () => {
+        for (const value of [
+            pngRequest({ width: 0 }),
+            pngRequest({ width: 8193 }),
+            pngRequest({ width: Number.NaN }),
+            pngRequest({ width: Number.POSITIVE_INFINITY }),
+            pngRequest({ scale: 0.25 }),
+            pngRequest({ scale: 4.5 }),
+            { ...pngRequest(), width: '640' },
+            { format: 'png', html: '<p>x</p>' },
+            { ...pngRequest(), html: null }
+        ]) {
+            expect(parseRenderRequest(value)).toBeNull();
+        }
+    });
+});
+
+describe('the layout of a PNG', () => {
+    test('is the asked width times the scale, by the document height times the scale', () => {
+        const layout = pngLayout(640, 1000.4, 2, 2);
+        expect(layout).toEqual({ ok: true, value: { width: 1280, height: 2001, zoom: 1, windowWidth: 640, windowHeight: 1001 } });
+    });
+
+    test('zooms the page so the screen draws the asked scale, sharp on any display', () => {
+        // Scale 1 on a Retina display: half the zoom, half the window, the same CSS width.
+        expect(pngLayout(800, 600, 1, 2)).toEqual({ ok: true, value: { width: 800, height: 600, zoom: 0.5, windowWidth: 400, windowHeight: 300 } });
+        // Scale 2 on a plain display: twice the zoom, so the capture is drawn at twice the pixels instead of stretched.
+        expect(pngLayout(800, 600, 2, 1)).toEqual({ ok: true, value: { width: 1600, height: 1200, zoom: 2, windowWidth: 1600, windowHeight: 1200 } });
+        expect(pngLayout(800, 600, 3, 1.5)).toMatchObject({ ok: true, value: { width: 2400, height: 1800, zoom: 2 } });
+    });
+
+    test('keeps the zoom within what Chromium takes, and leaves the rest to scaling the capture', () => {
+        const low = pngLayout(800, 600, 0.5, 3);
+        expect(low).toMatchObject({ ok: true, value: { width: 400, height: 300, zoom: 0.25, windowWidth: 200, windowHeight: 150 } });
+    });
+
+    test('never answers an image of no pixels', () => {
+        expect(pngLayout(1, 0, 0.5, 2)).toMatchObject({ ok: true, value: { width: 1, height: 1 } });
+    });
+
+    test('refuses more than 32 megapixels with limit, before anything grows', () => {
+        // 4000 by 8000 is 32 megapixels exactly, and one row more is over.
+        expect(pngLayout(2000, 4000, 2, 2, { maxPixels: 32_000_000, maxEdge: 1_000_000 }).ok).toBe(true);
+        expect(pngLayout(2000, 4000.5, 2, 2, { maxPixels: 32_000_000, maxEdge: 1_000_000 })).toEqual({
+            ok: false,
+            code: 'limit',
+            message: 'the image would be 4000 by 8001 pixels, more than 32 megapixels'
+        });
+    });
+
+    test('refuses a document taller than one capture holds, rather than cutting it', () => {
+        // 1000 by 16385 is 16 megapixels, under the limit, but a capture is 16384 device pixels high at most, whatever the display.
+        expect(pngLayout(1000, 16384, 1, 2).ok).toBe(true);
+        expect(pngLayout(1000, 16385, 1, 2)).toMatchObject({ ok: false, code: 'limit' });
+        expect(pngLayout(400, 20_000, 1, 1)).toMatchObject({ ok: false, code: 'limit' });
+        expect(RENDER_PNG_MAX_EDGE).toBe(16384);
+    });
+
+    test('refuses a width the capture cannot hold at the asked scale', () => {
+        expect(pngLayout(8192, 1, 4, 2)).toMatchObject({ ok: false, code: 'limit' });
+    });
+});
+
+describe('the capture of a PNG', () => {
+    const layout = { width: 1280, height: 2000, zoom: 1, windowWidth: 640, windowHeight: 1000 };
+
+    test('is taken as is when it has the asked size', () => {
+        expect(pngCapture({ width: 1280, height: 2000 }, layout)).toEqual({ ok: true, value: { resize: false } });
+    });
+
+    test('is scaled to the asked size when the display had another density than it said', () => {
+        expect(pngCapture({ width: 640, height: 1000 }, layout)).toEqual({ ok: true, value: { resize: true } });
+        expect(pngCapture({ width: 1920, height: 3000 }, layout)).toEqual({ ok: true, value: { resize: true } });
+    });
+
+    test('allows a pixel of rounding in the height', () => {
+        expect(pngCapture({ width: 1280, height: 2002 }, layout).ok).toBe(true);
+        expect(pngCapture({ width: 1280, height: 1998 }, layout).ok).toBe(true);
+    });
+
+    test('refuses a capture the window could not grow to, instead of stretching it', () => {
+        expect(pngCapture({ width: 1280, height: 1800 }, layout)).toEqual({
+            ok: false,
+            code: 'limit',
+            message: 'the capture is 1800 pixels high where 2000 were asked; the window did not grow to the document'
+        });
+    });
+
+    test('refuses an empty capture as failed and a giant one as limit, checked again after the capture', () => {
+        expect(pngCapture({ width: 0, height: 0 }, layout)).toMatchObject({ ok: false, code: 'failed' });
+        expect(pngCapture({ width: 1280, height: 20_000 }, { ...layout, windowHeight: 10_000 })).toMatchObject({ ok: false, code: 'limit' });
+        expect(
+            pngCapture({ width: 12_000, height: 12_000 }, { ...layout, windowWidth: 6000, windowHeight: 6000 }, { maxPixels: 32_000_000, maxEdge: 100_000 })
+        ).toMatchObject({
+            ok: false,
+            code: 'limit'
+        });
     });
 });
