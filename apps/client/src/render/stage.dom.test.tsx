@@ -57,6 +57,8 @@ interface Staged {
     diagrams: number;
     // What a snapshot copies of the container itself: its own attributes, without what it holds.
     root: string;
+    // How the client's own page and the host around the container stood while the render was on the stage.
+    page: { background: string; contain: string; color: string | null };
 }
 
 async function render(target: RenderTarget, request: Partial<StageRequest> = {}) {
@@ -72,7 +74,12 @@ async function render(target: RenderTarget, request: Partial<StageRequest> = {})
                 theme: container.dataset.theme,
                 images: [...container.querySelectorAll('img')].map((image) => ({ src: image.getAttribute('src'), alt: image.alt })),
                 diagrams: container.querySelectorAll('[data-render-diagram] img').length,
-                root: (container.cloneNode(false) as HTMLElement).outerHTML
+                root: (container.cloneNode(false) as HTMLElement).outerHTML,
+                page: {
+                    background: getComputedStyle(document.body).backgroundColor,
+                    contain: container.parentElement?.style.getPropertyValue('contain') ?? '',
+                    color: ((paragraph) => (paragraph === null ? null : getComputedStyle(paragraph).color))(container.querySelector('p'))
+                }
             })
         ).then(
             (value) => {
@@ -230,6 +237,25 @@ describe('the render stage', () => {
         expect(staged.error).toBeNull();
         expect(staged.value?.root).toBe('<div data-theme="light" style="width: 718px;"></div>');
         expect(stages()).toBe(0);
+    });
+
+    test('keeps the styles and fixed layout of foreign HTML to what it draws, never the page of the client', async () => {
+        const html = [
+            '<style>body { background: rgb(255, 0, 0); } p { color: rgb(0, 0, 255); } @font-face { font-family: Inter; }</style>',
+            '<p data-render-pending="forever">Report</p>',
+            '<div style="position: fixed; inset: 0">Overlay</div>'
+        ].join('');
+
+        const staged = await render({ kind: 'html', html });
+
+        await until(() => staged.done);
+
+        expect(staged.error).toBeNull();
+        expect(staged.value?.page.background).not.toBe('rgb(255, 0, 0)');
+        expect(staged.value?.page.color).toBe('rgb(0, 0, 255)');
+        expect(staged.value?.page.contain).toBe('layout paint');
+        expect(staged.value?.html).not.toContain('@font-face');
+        expect(staged.value?.html).not.toContain('data-render-pending');
     });
 
     test('names what it still waits on when the deadline passes, and takes the stage down', async () => {

@@ -56,7 +56,9 @@ function stageContainer(request: StageRequest): { host: HTMLDivElement; containe
     host.dataset.renderStage = '';
     host.inert = true;
     host.setAttribute('aria-hidden', 'true');
-    Object.assign(host.style, { position: 'fixed', left: '-100000px', top: '0', pointerEvents: 'none' });
+    // Contained, so an element of foreign HTML with `position: fixed` is laid out against the host out of view, never
+    // against the window, where it would lie over the app while the render runs.
+    Object.assign(host.style, { position: 'fixed', left: '-100000px', top: '0', pointerEvents: 'none', contain: 'layout paint' });
 
     container.dataset.theme = request.theme;
     container.style.width = `${request.width}px`;

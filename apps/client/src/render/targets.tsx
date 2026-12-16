@@ -7,7 +7,7 @@ import type { RenderTarget } from '@/render-port/render-port';
 import { drawsImageMime, extensionOf, isHtmlName, isMarkdownName } from '@/surface/panels/file-kind';
 import { StageImage } from './images';
 import { RENDER_ERROR, RENDER_ERROR_CODE, RENDER_PENDING } from './ready';
-import { foreignHtmlFragment } from './sanitize';
+import { FOREIGN_SCOPE_ATTRIBUTE, foreignHtmlFragment } from './sanitize';
 import { failureOf, readStageFile, StageSourcesContext, type Failure } from './sources';
 
 /*
@@ -129,7 +129,7 @@ function ComponentTarget({ load, props }: { load: () => Promise<{ default: Compo
 
 /*
  * Foreign HTML, cleaned of scripts, handlers, frames and anything it would fetch, and put in as nodes, so its markup is
- * never parsed again in the page of the client.
+ * never parsed again in the page of the client. Its styles hold only inside this element (`scopeForeignCss`).
  */
 function HtmlTarget({ html }: { html: string }) {
     const holder = useRef<HTMLDivElement>(null);
@@ -140,7 +140,7 @@ function HtmlTarget({ html }: { html: string }) {
         element?.replaceChildren(foreignHtmlFragment(html, element.ownerDocument));
     }, [html]);
 
-    return <div ref={holder} />;
+    return <div ref={holder} {...{ [FOREIGN_SCOPE_ATTRIBUTE]: '' }} />;
 }
 
 function TargetBody({ target }: { target: RenderTarget }) {

@@ -87,7 +87,113 @@ export function foreignHtmlFragment(html: string, target: Document): DocumentFra
     for (const node of [...parsed.head.querySelectorAll('style'), ...parsed.body.childNodes]) {
         fragment.append(target.importNode(node, true));
     }
+    for (const style of fragment.querySelectorAll('style')) {
+        style.textContent = scopeForeignCss(style.textContent ?? '', target);
+    }
     return fragment;
+}
+
+// The attribute on the element that holds foreign HTML on the stage, which its styles are kept to.
+export const FOREIGN_SCOPE_ATTRIBUTE = 'data-render-foreign';
+
+// Rules that only group others, rewritten inside; keyframes, which style nothing by themselves, kept as they are.
+const GROUP_RULE = /^@(media|supports|container|layer|scope)\b/i;
+const KEPT_AT_RULE = /^@(-webkit-)?keyframes\b/i;
+
+/*
+ * Foreign CSS kept to the element that holds its HTML: a style element in the client's page applies to all of it, so a
+ * report's `body { background: white }` would turn the whole window white while it is drawn. Every rule goes in `@scope`
+ * of `[data-render-foreign]`, with `html`, `body` and `:root` read as that element, and what is global by nature
+ * (`@font-face`, `@page`, `@property`, `@counter-style` and the like) is left out. Parsed by the target page's own CSS
+ * parser, so the rules come out as the browser reads them.
+ */
+export function scopeForeignCss(css: string, target: Document): string {
+    const Sheet = target.defaultView?.CSSStyleSheet;
+    if (Sheet === undefined) {
+        return '';
+    }
+
+    const sheet = new Sheet();
+    try {
+        sheet.replaceSync(css);
+    } catch {
+        return '';
+    }
+
+    const inner = scopedRules(sheet.cssRules);
+    return inner === '' ? '' : `@scope ([${FOREIGN_SCOPE_ATTRIBUTE}]) {\n${inner}\n}`;
+}
+
+function scopedRules(rules: CSSRuleList): string {
+    return [...rules]
+        .map(scopedRule)
+        .filter((text) => text !== '')
+        .join('\n');
+}
+
+function scopedRule(rule: CSSRule): string {
+    const text = rule.cssText;
+
+    if (!text.startsWith('@')) {
+        const selector = (rule as CSSStyleRule).selectorText;
+        const body = text.startsWith(selector) ? text.slice(selector.length) : ` { ${(rule as CSSStyleRule).style.cssText} }`;
+        return `${scopedSelectors(selector)}${body}`;
+    }
+
+    if (GROUP_RULE.test(text) && 'cssRules' in rule) {
+        const open = text.indexOf('{');
+        const inner = open < 0 ? '' : scopedRules((rule as CSSGroupingRule).cssRules);
+        return inner === '' ? '' : `${text.slice(0, open)}{\n${inner}\n}`;
+    }
+
+    return KEPT_AT_RULE.test(text) ? text : '';
+}
+
+// A selector list split on its own commas, never those inside `:is(a, b)` or `[title="a, b"]`.
+function scopedSelectors(list: string): string {
+    const selectors: string[] = [];
+    let depth = 0;
+    let quote: string | null = null;
+    let start = 0;
+
+    for (let i = 0; i < list.length; i++) {
+        const char = list[i];
+        if (quote !== null) {
+            if (char === '\\') {
+                i += 1;
+            } else if (char === quote) {
+                quote = null;
+            }
+        } else if (char === '"' || char === "'") {
+            quote = char;
+        } else if (char === '(' || char === '[') {
+            depth += 1;
+        } else if (char === ')' || char === ']') {
+            depth -= 1;
+        } else if (char === ',' && depth === 0) {
+            selectors.push(list.slice(start, i));
+            start = i + 1;
+        }
+    }
+    selectors.push(list.slice(start));
+
+    return selectors.map((selector) => scopedSelector(selector.trim())).join(', ');
+}
+
+// `html`, `:root` and `body` at the start of a selector name the element that holds the foreign HTML.
+function scopedSelector(selector: string): string {
+    let rest = selector;
+    const root = /^(html|:root)(?![-\w])/i.exec(rest);
+    if (root !== null) {
+        rest = rest.slice(root[0].length);
+    }
+
+    const body = (root === null ? /^body(?![-\w])/i : /^(\s*>\s*|\s+)body(?![-\w])/i).exec(rest);
+    if (body !== null) {
+        rest = rest.slice(body[0].length);
+    }
+
+    return root === null && body === null ? selector : `:scope${rest}`;
 }
 
 function serialized(parsed: Document): string {
@@ -127,7 +233,8 @@ function cleanForeignAttributes(element: Element): void {
         const lower = name.toLowerCase();
         const trimmed = value.trim();
 
-        if (lower.startsWith('on') || DROPPED_ATTRIBUTES.has(lower)) {
+        // A `data-render-*` attribute speaks to the stage, such as one that holds it until its deadline.
+        if (lower.startsWith('on') || lower.startsWith('data-render') || DROPPED_ATTRIBUTES.has(lower)) {
             element.removeAttribute(name);
             continue;
         }
