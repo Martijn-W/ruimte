@@ -1340,7 +1340,9 @@ describe('a render to PDF', () => {
             ok: true,
             value: PDF
         });
-        expect(printed.map(({ format, page }) => ({ format, page }))).toEqual([{ format: 'pdf', page: { size: 'A4', landscape: true, margins: 'default' } }]);
+        expect(printed.map((request) => (request.format === 'pdf' ? { format: request.format, page: request.page } : request))).toEqual([
+            { format: 'pdf', page: { size: 'A4', landscape: true, margins: 'default' } }
+        ]);
         expect(printed[0]?.html).toContain('<title>plan.md</title>');
         expect(printed[0]?.html).toContain('data-theme="dark"');
         expect(printed[0]?.html).toContain('Quarterly notes');
