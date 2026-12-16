@@ -87,6 +87,7 @@ var EXTENSION_CLIENT_PERMISSIONS = {
 };
 var EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;
 var FILE_NAME_BYTES = new TextEncoder;
+var EXTENSION_IMAGE_MAX_PIXELS = 32 * 1000 * 1000;
 
 // apps/server/src/extensions/policy.ts
 var STORAGE_ASKS = new Set(["storage.get", "storage.set", "storage.delete"]);

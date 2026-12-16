@@ -2,7 +2,10 @@ import { readChatPreferences } from '@adecore/agents-react/chat';
 import { useChats, useProvidersStore } from '@adecore/agents-react/state';
 import { ErrorBoundary } from '@adecore/ui';
 import * as format from '@adecore/ui/format';
+import { ActionRefusal } from '@ruimte/actions';
 import {
+    copyContentProblem,
+    copyContentRefusal,
     EXTENSION_FILE_MAX_BYTES,
     extensionActionCall,
     extensionAgentStatus,
@@ -39,6 +42,7 @@ import { createContext, createElement, lazy, Suspense, use, useContext, useEffec
 import { useTranslation } from 'react-i18next';
 import { create } from 'zustand';
 import { accentColor } from '@/canvas-model/accents';
+import { clipboardTypesMissing, NO_CLIPBOARD, writeClipboardItem } from '@/clipboard';
 import { folderWatches } from '@/controllers/fs-watch';
 import { databaseConnections } from '@/database/connections';
 import { desktop } from '@/desktop/bridge';
@@ -66,6 +70,7 @@ import { namedIcon } from '@/extensions/host/named-icon';
 import { extensionRequest } from '@/extensions/machine-request';
 import { baseContext, nodeInfoIn, useNodeInfo, useNodeSources, type NodeInfo } from '@/extensions/slots';
 import { focusView } from '@/extensions/view-focus';
+import { sanitizeForeignHtml } from '@/foreign-html';
 import { basenameOf, isUnderFolder } from '@/paths/file-path';
 import { revealNode } from '@/project/views';
 import { RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
@@ -410,6 +415,78 @@ function warnUnsaved(extension: LoadedExtension, endpointId: string, path: strin
             title: i18next.t('shell:extensions.renderUnsaved', { name: extension.manifest.name, file: basenameOf(path) })
         });
     }
+}
+
+type PublicHost = typeof PublicClient.host;
+
+const CLIPBOARD_TYPES = { text: 'text/plain', html: 'text/html', png: 'image/png' } as const;
+
+/*
+ * Formats of one thing on the clipboard as one entry, through the same writer as the content actions. The HTML is
+ * cleaned as HTML from outside, and its text goes along where the extension gave none, so a plain field pastes words.
+ */
+async function copiedContent(content: PublicClient.ClipboardContent): Promise<void> {
+    const refusal = copyContentRefusal(content);
+
+    if (refusal !== null) {
+        throw new Refused(refusal.code, refusal.message);
+    }
+
+    const html = content.html === undefined ? undefined : sanitizeForeignHtml(content.html);
+    const text = content.text ?? (html === undefined ? undefined : textOfHtml(html));
+    const blobs: Partial<Record<keyof typeof CLIPBOARD_TYPES, Blob>> = {
+        ...(text === undefined ? {} : { text: new Blob([text], { type: CLIPBOARD_TYPES.text }) }),
+        ...(html === undefined ? {} : { html: new Blob([html], { type: CLIPBOARD_TYPES.html }) }),
+        // A copy, so what the extension changes in its array meanwhile is not what is pasted.
+        ...(content.png === undefined ? {} : { png: new Blob([content.png.slice()], { type: CLIPBOARD_TYPES.png }) })
+    };
+    const formats = Object.keys(blobs) as (keyof typeof CLIPBOARD_TYPES)[];
+    const missing = clipboardTypesMissing(formats.map((format) => CLIPBOARD_TYPES[format]));
+
+    if (missing.length > 0) {
+        throw new Refused('unavailable', `This window cannot copy ${formats.filter((format) => missing.includes(CLIPBOARD_TYPES[format])).join(', ')}`);
+    }
+
+    try {
+        await writeClipboardItem(Object.fromEntries(formats.map((format) => [CLIPBOARD_TYPES[format], blobs[format] as Blob])));
+    } catch (e) {
+        throw clipboardRefusal(e);
+    }
+}
+
+/* What the cleaned HTML reads as text, parsed where nothing runs or loads; a style's rules are no words. */
+function textOfHtml(html: string): string {
+    const parsed = new DOMParser().parseFromString(html, 'text/html');
+
+    for (const style of [...parsed.querySelectorAll('style')]) {
+        style.remove();
+    }
+
+    return (parsed.body.textContent ?? '').trim();
+}
+
+/*
+ * A failed write as an extension reads it: no clipboard or a format the window cannot hold is `unavailable`, the browser
+ * or the system saying no (no focus, no permission) is `refused`, and anything else, such as a picture that would not
+ * decode, stays a failure.
+ */
+function clipboardRefusal(e: unknown): unknown {
+    if (e instanceof ActionRefusal && e.code === NO_CLIPBOARD) {
+        return new Refused('unavailable', e.message);
+    }
+
+    const name = (e as { name?: unknown } | null)?.name;
+    const message = e instanceof Error ? e.message : String(e);
+
+    if (name === 'NotAllowedError' || name === 'SecurityError') {
+        return new Refused('refused', `The clipboard refused the copy: ${message}`);
+    }
+
+    if (name === 'NotSupportedError') {
+        return new Refused('unavailable', `This window cannot copy that: ${message}`);
+    }
+
+    return e;
 }
 
 /*
@@ -827,6 +904,10 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                 run(...args);
             }
         };
+    // The copy of text as it always was: no answer, and nothing once the load went.
+    const copyText = whileLive((text: string) => {
+        void navigator.clipboard.writeText(text);
+    });
     const ask = (request: Parameters<typeof askHost>[0]): ReturnType<typeof askHost> => (live() ? askHost(request) : Promise.resolve(null));
     const attempt = <Value,>(what: string, run: () => Value): ExtensionResult<Value> => {
         try {
@@ -1653,9 +1734,17 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
             openUrl: whileLive((url: string) => {
                 window.open(url, '_blank', 'noopener');
             }),
-            copy: whileLive((text: string) => {
-                void navigator.clipboard.writeText(text);
-            })
+            copy: ((content: unknown) => {
+                if (typeof content !== 'object' || content === null) {
+                    copyText(content as string);
+
+                    return;
+                }
+
+                assertShape(copyContentProblem(content));
+
+                return settle('host.copy', () => copiedContent(content as PublicClient.ClipboardContent));
+            }) as PublicHost['copy']
         },
         files: {
             readText: (path: string) =>

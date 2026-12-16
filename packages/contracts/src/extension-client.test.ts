@@ -3,6 +3,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BYTES_READ_MAX_BYTES } from './bytes.ts';
 import {
+    EXTENSION_IMAGE_MAX_PIXELS,
+    copyContentProblem,
+    copyContentRefusal,
+    pngSize,
     EXTENSION_CALLS_WITHOUT_PERMISSION,
     EXTENSION_CLIENT_PERMISSIONS,
     EXTENSION_FILE_MAX_BYTES,
@@ -274,5 +278,63 @@ describe('bytes of a project file', () => {
         expect(writeBytesProblem(Buffer.from([1]), undefined)).toBeNull();
         expect(writeBytesProblem(Uint8Array.from([1]), null)).toContain('options');
         expect(writeBytesProblem(Uint8Array.from([1]), { replace: 'yes' })).toContain('replace');
+    });
+});
+
+/* The header of a PNG of this size, which is all `host.copy` reads before the clipboard decodes it. */
+function pngOf(width: number, height: number): Uint8Array {
+    const bytes = new Uint8Array(33);
+    const view = new DataView(bytes.buffer);
+
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    view.setUint32(8, 13);
+    bytes.set([0x49, 0x48, 0x44, 0x52], 12);
+    view.setUint32(16, width);
+    view.setUint32(20, height);
+
+    return bytes;
+}
+
+describe('what an extension copies', () => {
+    test('reads the size of a PNG from its header', () => {
+        expect(pngSize(pngOf(640, 480))).toEqual({ width: 640, height: 480 });
+        expect(pngSize(pngOf(640, 480).subarray(0, 32))).toBeNull();
+        expect(pngSize(pngOf(0, 480))).toBeNull();
+        expect(pngSize(new TextEncoder().encode('GIF89a and then some more bytes to be long enough'))).toBeNull();
+
+        const noHeader = pngOf(640, 480);
+        noHeader[12] = 0x49 + 1;
+        expect(pngSize(noHeader)).toBeNull();
+    });
+
+    test.each([[{ text: 'Hi' }], [{ html: '<b>Hi</b>' }], [{ png: pngOf(1, 1) }], [{ text: 'Hi', html: '<b>Hi</b>', png: pngOf(2, 2) }], [{ svg: '<svg/>' }]])(
+        'takes %p',
+        (content) => {
+            expect(copyContentProblem(content)).toBeNull();
+        }
+    );
+
+    test.each([
+        [null],
+        [[]],
+        [{}],
+        [{ text: undefined }],
+        [{ text: 1 }],
+        [{ html: ['<b>'] }],
+        [{ png: [0x89] }],
+        [{ png: new Uint8Array([1, 2, 3]) }],
+        [{ text: 'Hi', png: new TextEncoder().encode('not a png at all, only text bytes here') }]
+    ])('throws for %p', (content) => {
+        expect(copyContentProblem(content)).toStartWith('copy: ');
+    });
+
+    test('answers unavailable for a format this Ruimte does not know, and limit past what one copy holds', () => {
+        expect(copyContentRefusal({ text: 'Hi', html: '<b>Hi</b>', png: pngOf(4000, 3000) })).toBeNull();
+        expect(copyContentRefusal({ text: 'Hi', svg: '<svg/>' })).toEqual({ code: 'unavailable', message: 'This Ruimte cannot copy svg' });
+        expect(copyContentRefusal({ png: pngOf(8000, 4001) })).toMatchObject({ code: 'limit' });
+        expect(copyContentRefusal({ png: pngOf(EXTENSION_IMAGE_MAX_PIXELS, 1) })).toBeNull();
+        expect(copyContentRefusal({ text: 'x'.repeat(EXTENSION_FILE_MAX_BYTES + 1) })).toMatchObject({ code: 'limit' });
+        expect(copyContentRefusal({ html: 'é'.repeat(EXTENSION_FILE_MAX_BYTES / 2 + 1) })).toMatchObject({ code: 'limit' });
+        expect(copyContentRefusal({ text: 'é'.repeat(EXTENSION_FILE_MAX_BYTES / 2) })).toBeNull();
     });
 });

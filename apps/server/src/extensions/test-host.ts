@@ -171,6 +171,7 @@ export class TestHost {
     readonly opened: PublicTesting.TestHost['opened'] = [];
     readonly panels: PublicTesting.TestHost['panels'] = {};
     readonly copied: string[] = [];
+    readonly clipboard: PublicTesting.TestHost['clipboard'] = [];
     readonly saved: PublicTesting.TestHost['saved'] = [];
     readonly calls: PublicTesting.TestCall[] = [];
     readonly logs: string[] = [];

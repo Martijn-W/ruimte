@@ -6,6 +6,13 @@ export const metadata = { title: 'Changes to the API' };
 
 API version `1` is a preview. It goes to a small group of invited developers first, and it can still change before Ruimte offers extensions to everyone. Every change lands on this page, newest first, with what an extension has to do about it.
 
+## 1, preview, copying more than text (December 2026)
+
+- `host.copy({ text, html, png })` puts more than one format of one thing on the clipboard as one entry, and answers a `Result`. Ruimte cleans the `html`, and adds its text where you gave no `text`. A picture over 32 megapixels answers `limit`. A window that cannot hold a format answers `unavailable`, and one the browser or system will not let write answers `refused`.
+- `host.copy(text)` works as before and still answers nothing.
+- In the test host, `answers.copy` stands in for the clipboard, and `clipboard` lists each rich copy.
+- An extension needs no change.
+
 ## 1, preview, rendering to PDF (December 2026)
 
 - `host.render(target, { format: 'pdf' })` draws a file of the project, a component of your own or HTML out of view, and answers the bytes of a PDF. You choose the theme, the page, extra `css` and a `title`. A file needs `files.read`. In a browser it answers `unavailable`.

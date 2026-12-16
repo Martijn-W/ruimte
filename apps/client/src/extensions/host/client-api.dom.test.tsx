@@ -24,6 +24,7 @@ import { useTextDrafts } from '@/state/text-drafts';
 import { useToasts } from '@/state/toasts';
 import { useUi } from '@/state/ui';
 import { TransportError } from '@/transport';
+import type { ClipboardContent } from '../../../../../packages/extension/client';
 import { clickOn, mount, until, type Mounted } from '../../../testing/dom';
 import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
@@ -1427,5 +1428,215 @@ describe('a render to PDF', () => {
             error: { code: 'unavailable', message: 'Probe was turned off or replaced' }
         });
         expect(printed).toEqual([]);
+    });
+});
+
+/* The header of a PNG of this size, which is all `host.copy` reads before the clipboard decodes it. */
+function pngOf(width: number, height: number): Uint8Array {
+    const bytes = new Uint8Array(40);
+    const view = new DataView(bytes.buffer);
+
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    view.setUint32(8, 13);
+    bytes.set([0x49, 0x48, 0x44, 0x52], 12);
+    view.setUint32(16, width);
+    view.setUint32(20, height);
+
+    return bytes;
+}
+
+/*
+ * The browser's async clipboard: what each write took, item by item, and what `writeText` took. `supports` stands for
+ * `ClipboardItem.supports` (absent in an older engine) and `refuse` for the error a write rejects with.
+ */
+function fakeClipboard(options: { supports?: (type: string) => boolean; refuse?: Error; noItem?: boolean } = {}) {
+    const writes: Record<string, Blob>[][] = [];
+    const texts: string[] = [];
+    const navigatorDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const itemBefore = (globalThis as { ClipboardItem?: unknown }).ClipboardItem;
+
+    class FakeClipboardItem {
+        readonly entries: Record<string, Blob>;
+
+        constructor(entries: Record<string, Blob>) {
+            this.entries = entries;
+        }
+
+        get types(): string[] {
+            return Object.keys(this.entries);
+        }
+    }
+
+    if (options.supports !== undefined) {
+        Object.assign(FakeClipboardItem, { supports: options.supports });
+    }
+
+    Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+            write: async (items: FakeClipboardItem[]) => {
+                if (options.refuse !== undefined) {
+                    throw options.refuse;
+                }
+                writes.push(items.map((item) => item.entries));
+            },
+            writeText: async (text: string) => {
+                texts.push(text);
+            }
+        }
+    });
+    (globalThis as { ClipboardItem?: unknown }).ClipboardItem = options.noItem === true ? undefined : FakeClipboardItem;
+
+    return {
+        writes,
+        texts,
+        restore: () => {
+            if (navigatorDescriptor === undefined) {
+                delete (navigator as { clipboard?: unknown }).clipboard;
+            } else {
+                Object.defineProperty(navigator, 'clipboard', navigatorDescriptor);
+            }
+            (globalThis as { ClipboardItem?: unknown }).ClipboardItem = itemBefore;
+        }
+    };
+}
+
+describe('copying to the clipboard', () => {
+    let clipboard: ReturnType<typeof fakeClipboard> | null = null;
+
+    afterEach(() => {
+        clipboard?.restore();
+        clipboard = null;
+    });
+
+    test('copies text as it always did: no answer, and no rich write', async () => {
+        clipboard = fakeClipboard();
+        const { api } = loaded();
+
+        expect(api.host.copy('Hello')).toBeUndefined();
+        await Promise.resolve();
+
+        expect(clipboard.texts).toEqual(['Hello']);
+        expect(clipboard.writes).toEqual([]);
+    });
+
+    test('puts text, cleaned html and a png on the clipboard in one write of one entry', async () => {
+        clipboard = fakeClipboard({ supports: () => true });
+        const { api } = loaded();
+        const png = pngOf(2, 1);
+
+        const answer = api.host.copy({
+            text: 'Report',
+            html: '<h1 onclick="steal()">Report</h1><script>steal()</script><img src="https://tracker.example/p.gif">',
+            png
+        });
+
+        // What the extension changes in its array after the call is not what is pasted.
+        png[30] = 0xff;
+
+        expect(await answer).toEqual({ ok: true, value: undefined });
+        expect(clipboard.writes).toHaveLength(1);
+        expect(clipboard.writes[0]).toHaveLength(1);
+
+        const entry = clipboard.writes[0][0];
+
+        expect(Object.keys(entry).sort()).toEqual(['image/png', 'text/html', 'text/plain']);
+        expect(await entry['text/plain'].text()).toBe('Report');
+        expect(await entry['text/html'].text()).toBe('<h1>Report</h1><img>');
+        expect(entry['image/png'].type).toBe('image/png');
+        expect([...new Uint8Array(await entry['image/png'].arrayBuffer())]).toEqual([...pngOf(2, 1)]);
+        expect(clipboard.texts).toEqual([]);
+    });
+
+    test('takes the text of the cleaned html along where the extension gave none', async () => {
+        clipboard = fakeClipboard();
+        const { api } = loaded();
+
+        expect(await api.host.copy({ html: '<style>p { color: red; }</style><p>Total <b>42</b></p><script>leak()</script>' })).toMatchObject({
+            ok: true
+        });
+
+        const entry = clipboard.writes[0][0];
+
+        expect(await entry['text/plain'].text()).toBe('Total 42');
+        expect(await entry['text/html'].text()).not.toContain('script');
+    });
+
+    test('answers refused when the browser or the system will not let it write', async () => {
+        clipboard = fakeClipboard({ refuse: new DOMException('Document is not focused.', 'NotAllowedError') });
+        const { api } = loaded();
+
+        expect(await api.host.copy({ text: 'Hi', png: pngOf(1, 1) })).toEqual({
+            ok: false,
+            error: { code: 'refused', message: 'The clipboard refused the copy: Document is not focused.' }
+        });
+    });
+
+    test('answers unavailable where the window cannot hold a format, and writes nothing then', async () => {
+        clipboard = fakeClipboard({ supports: (type) => type !== 'image/png' });
+        const { api } = loaded();
+
+        expect(await api.host.copy({ text: 'Hi', png: pngOf(1, 1) })).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'This window cannot copy png' }
+        });
+        expect(clipboard.writes).toEqual([]);
+    });
+
+    test('answers unavailable without ClipboardItem or a clipboard, and for a format this Ruimte does not know', async () => {
+        const { api } = loaded();
+
+        clipboard = fakeClipboard({ noItem: true });
+        expect(await api.host.copy({ text: 'Hi', html: '<b>Hi</b>' })).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'This window cannot copy text, html' }
+        });
+        clipboard.restore();
+
+        clipboard = fakeClipboard();
+        expect(await api.host.copy({ text: 'Hi', svg: '<svg/>' } as ClipboardContent)).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'This Ruimte cannot copy svg' }
+        });
+        expect(clipboard.writes).toEqual([]);
+        clipboard.restore();
+
+        clipboard = fakeClipboard({ refuse: new DOMException('Type image/png not supported on write.', 'NotSupportedError') });
+        expect(await api.host.copy({ png: pngOf(1, 1) })).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+    });
+
+    test('answers limit for a picture past 32 megapixels before anything is decoded or written', async () => {
+        clipboard = fakeClipboard();
+        const { api } = loaded();
+
+        expect(await api.host.copy({ png: pngOf(8000, 4001) })).toEqual({
+            ok: false,
+            error: { code: 'limit', message: 'The png to copy is 8000 by 4001, more than 32000000 pixels' }
+        });
+        expect(clipboard.writes).toEqual([]);
+    });
+
+    test('throws for content of the wrong shape, and for bytes that are no PNG', () => {
+        clipboard = fakeClipboard();
+        const { api } = loaded();
+
+        expect(() => api.host.copy({})).toThrow(TypeError);
+        expect(() => api.host.copy({ text: 42 } as unknown as ClipboardContent)).toThrow(TypeError);
+        expect(() => api.host.copy({ png: new Uint8Array([1, 2, 3]) })).toThrow(TypeError);
+        expect(clipboard.writes).toEqual([]);
+    });
+
+    test('writes nothing once its extension was turned off', async () => {
+        clipboard = fakeClipboard();
+        const manifest: ExtensionManifest = { id: 'acme.probe', name: 'Probe', version: '0.1.0', api: 1, permissions: {} };
+        const extension: LoadedExtension = { manifest, base: '/', disposers: [], settings: null };
+        const api = clientApiFor(extension, registerExtension(extension));
+
+        forgetExtension('acme.probe');
+
+        expect(await api.host.copy({ text: 'Late' })).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+        api.host.copy('Late');
+        expect(clipboard.writes).toEqual([]);
+        expect(clipboard.texts).toEqual([]);
     });
 });

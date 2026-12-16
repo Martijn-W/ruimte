@@ -5,6 +5,7 @@ import type {
     CanvasArea,
     CanvasView,
     ClientEvents,
+    ClipboardContent,
     ContextOf,
     ContextSource,
     DatabaseValue,
@@ -97,6 +98,11 @@ export interface TestHostAnswers {
      * `unavailable`, as in a browser. The permission and the project folder are held first, as in Ruimte.
      */
     render?(target: RenderTarget<unknown>, options: RenderOptions): Answer<Uint8Array>;
+    /**
+     * What the clipboard does with a rich `host.copy`, which takes it by default, as the desktop app does. Throw
+     * `refusal('refused', ...)` for a window without focus or `refusal('unavailable', ...)` for one that cannot hold a format.
+     */
+    copy?(content: ClipboardContent): Answer<void>;
     /** What an overlay closes with, by the id it gave `defineOverlay`. Null, by default, is a dismissed one. */
     overlays?: Record<string, (params: never) => unknown>;
     /**
@@ -291,7 +297,13 @@ export interface TestHost {
     opened: { kind: 'panel' | 'view' | 'overlay' | 'file' | 'url' | 'settings'; id?: string; params?: unknown }[];
     /** Each panel's state, by the id it gave `definePanel`. */
     panels: Record<string, { title: string; badge: string | null; open: boolean; params: unknown }>;
+    /** What `host.copy` copied as text, in order. */
     copied: string[];
+    /**
+     * Each rich `host.copy` the clipboard took, as the extension handed it over: Ruimte cleans the `html` and adds its text
+     * where no `text` was given, which this host does not.
+     */
+    clipboard: ClipboardContent[];
     /** Each file `host.saveFile` wrote, where the person saved it, in order. */
     saved: { name: string; mime: string; bytes: Uint8Array; path: string }[];
     server: { calls: TestCall[] };

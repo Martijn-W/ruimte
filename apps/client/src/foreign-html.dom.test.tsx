@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { foreignHtmlFragment, sanitizeForeignCss, scopeForeignCss, sanitizeForeignHtml } from './sanitize';
+import { foreignHtmlFragment, sanitizeForeignCss, scopeForeignCss, sanitizeForeignHtml } from './foreign-html';
 
 const realFetch = globalThis.fetch;
 

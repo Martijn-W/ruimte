@@ -570,7 +570,27 @@ export const host: {
     pick<Item>(options: { title: string; items: readonly Item[]; label(item: Item): string }): Promise<Item | null>;
     openUrl(url: string): void;
     copy(text: string): void;
+    /**
+     * Puts formats of one thing on the clipboard as one entry, so a paste takes the richest its target reads: `text` for
+     * a plain field, `html` for a document or a mail, `png` for an image app. Give at least one. `html` is cleaned first
+     * as HTML from outside: no scripts, handlers, frames, forms, outside pictures or links other than the web, a mail or
+     * a place in the document. Without `text`, the text of the cleaned `html` goes along. `png` is checked from its header:
+     * bytes that are no PNG throw, and more than 32 megapixels answers `limit`, as does any format past 32 MiB.
+     *
+     * Answers `unavailable` where this window cannot copy a format, or for a format this Ruimte does not know, and
+     * `refused` when the browser or the system will not let it write, such as from a window without focus. Needs no
+     * permission. Throws for content of the wrong shape.
+     */
+    copy(content: ClipboardContent): Promise<Result<void>>;
 };
+
+/** What `host.copy` puts on the clipboard at once, each format optional. */
+export interface ClipboardContent {
+    text?: string;
+    html?: string;
+    /** The bytes of a PNG image. */
+    png?: Uint8Array;
+}
 
 export interface FileEntry {
     path: string;

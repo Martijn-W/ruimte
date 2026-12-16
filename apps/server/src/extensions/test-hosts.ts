@@ -128,6 +128,7 @@ function publicHost(host: TestHost, api: ClientApi): PublicTesting.TestHost {
         opened: host.opened,
         panels: host.panels,
         copied: host.copied,
+        clipboard: host.clipboard,
         saved: host.saved,
         server: {
             get calls() {
@@ -169,6 +170,7 @@ const ANSWERS = Object.keys({
     saveFile: true,
     pickFile: true,
     render: true,
+    copy: true,
     overlays: true,
     server: true,
     'agents.run': true,

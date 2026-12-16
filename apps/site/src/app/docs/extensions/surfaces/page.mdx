@@ -140,6 +140,33 @@ const name = await rename.open({ name: 'Draft' });
 
 For a plain question, `host.confirm`, `host.prompt` and `host.pick` ask through Ruimte's own dialogs. To save a file or read one the person picks, `host.saveFile` and `host.pickFile` open the system's dialogs ([Files on this computer](/docs/extensions/machine#files-on-this-computer)).
 
+## The clipboard
+
+`host.copy(text)` copies text and answers nothing. To copy one thing in more than one format, hand `host.copy` an object instead. Ruimte puts every format on the clipboard as one entry, so each app pastes the richest format it reads: a text field takes `text`, a document or a mail takes `html`, an image app takes `png`.
+
+```ts
+const copied = await host.copy({
+    text: 'Q3 report',
+    html: '<h1>Q3 report</h1><p>Revenue up 12%.</p>',
+    png: chartBytes
+});
+
+if (!copied.ok) {
+    host.notify(copied.error.message, { tone: 'error' });
+}
+```
+
+Give at least one format. Ruimte cleans `html` before it copies it: scripts, event handlers, frames and forms go, and so do pictures that are not data URLs and links that do not go to the web, a mail address or a place in the document. Leave out `text` and the text of the cleaned `html` goes along. `png` is the bytes of a PNG image. Bytes that are not a PNG throw. A picture over 32 megapixels, or any format over 32 MiB, answers `limit` before anything is decoded.
+
+The rich form answers a `Result`. It needs no permission, but the browser and the system decide:
+
+| Answer | When |
+| --- | --- |
+| `unavailable` | The window has no clipboard for one of the formats, or this Ruimte does not know a format you passed. |
+| `refused` | The browser or the system will not let the window write, for instance while it does not have focus. |
+
+The desktop app copies all three formats. In a browser, it depends on what that browser's clipboard supports.
+
 `defineCanvasOverlay` draws over the whole canvas, under Ruimte's own controls. It lets clicks through; set `pointer-events: auto` on what should take them. No kind draws while a node is maximized.
 
 With `space: 'canvas'` the overlay draws in the canvas's own coordinates instead, over every node, and pans and zooms with them. A node's `bounds` are then where it stands:

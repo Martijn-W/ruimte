@@ -12,6 +12,20 @@ import type * as Ui from '../../../../packages/extension/ui';
 
 type Result<Value> = Client.Result<Value>;
 
+/* The header of a PNG of this size, all a copy reads of it before the clipboard decodes it. */
+function pngOf(width: number, height: number): Uint8Array {
+    const bytes = new Uint8Array(40);
+    const view = new DataView(bytes.buffer);
+
+    bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    view.setUint32(8, 13);
+    bytes.set([0x49, 0x48, 0x44, 0x52], 12);
+    view.setUint32(16, width);
+    view.setUint32(20, height);
+
+    return bytes;
+}
+
 export const NAME = 'POC contract';
 
 export const SEED = {
@@ -83,6 +97,8 @@ export interface WorldSeed {
      * the world has nothing to print with, as in a browser.
      */
     printer?: { pdf: Uint8Array } | { fails: { code: 'timeout' | 'limit' | 'failed'; message: string } };
+    /* What the clipboard does with a rich copy: it takes it by default, refuses as a window without focus, or holds no such format. */
+    clipboard?: 'refused' | 'unavailable';
 }
 
 export interface ClientWorld {
@@ -123,6 +139,8 @@ export interface ClientWorld {
     settingsSections(): string[];
     /* Each file `host.saveFile` wrote, where the person saved it, in order. */
     saved(): { path: string; bytes: Uint8Array }[];
+    /* Each rich copy the clipboard took, one entry each, in order. */
+    copied(): Promise<Client.ClipboardContent[]>;
 }
 
 export type OpenClientWorld = (permissions: Record<string, string>, seed?: WorldSeed) => Promise<ClientWorld>;
@@ -971,6 +989,42 @@ export function clientContract(open: OpenClientWorld): void {
             expect(() => world.api.host.saveFile({ ...file, mime: 'binary' })).toThrow(TypeError);
             expect(() => world.api.host.pickFile({ extensions: ['.bin'] })).toThrow(TypeError);
             expect(world.saved()).toEqual([]);
+        });
+
+        test('copies text as it always did, and every format of a rich copy as one entry', async () => {
+            const world = await open({});
+            const png = pngOf(3, 2);
+
+            expect(world.api.host.copy('Plain')).toBeUndefined();
+            expect(await world.api.host.copy({ text: 'Report', html: '<p>Report</p>', png })).toStrictEqual({ ok: true, value: undefined });
+            expect(await world.copied()).toEqual([{ text: 'Report', html: '<p>Report</p>', png }]);
+        });
+
+        test('answers refused when the clipboard will not take a copy, and unavailable when it holds no such format', async () => {
+            const refusing = await open({}, { clipboard: 'refused' });
+
+            expect(await refusing.api.host.copy({ text: 'Hi' })).toMatchObject({ ok: false, error: { code: 'refused' } });
+            expect(await refusing.copied()).toEqual([]);
+
+            const lacking = await open({}, { clipboard: 'unavailable' });
+
+            expect(await lacking.api.host.copy({ png: pngOf(1, 1) })).toMatchObject({ ok: false, error: { code: 'unavailable' } });
+            expect(await lacking.api.host.copy({ text: 'Hi', svg: '<svg/>' } as Client.ClipboardContent)).toStrictEqual({
+                ok: false,
+                error: { code: 'unavailable', message: 'This Ruimte cannot copy svg' }
+            });
+        });
+
+        test('holds a rich copy to 32 megapixels and throws for what is no PNG or no content', async () => {
+            const world = await open({});
+
+            expect(await world.api.host.copy({ png: pngOf(8000, 4001) })).toStrictEqual({
+                ok: false,
+                error: { code: 'limit', message: 'The png to copy is 8000 by 4001, more than 32000000 pixels' }
+            });
+            expect(() => world.api.host.copy({})).toThrow(TypeError);
+            expect(() => world.api.host.copy({ png: new Uint8Array([1, 2, 3]) })).toThrow(TypeError);
+            expect(await world.copied()).toEqual([]);
         });
 
         test('saves bytes where the person points the dialog, and picks a file back as it was', async () => {

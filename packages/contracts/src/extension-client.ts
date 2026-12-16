@@ -270,6 +270,109 @@ export function pickFileProblem(options: unknown): string | null {
 
     return null;
 }
+/* The formats `host.copy` puts on the clipboard in one entry. */
+export const EXTENSION_COPY_FORMATS = ['text', 'html', 'png'] as const;
+export type ExtensionCopyFormat = (typeof EXTENSION_COPY_FORMATS)[number];
+
+/* The most pixels of a picture `host.copy` decodes onto the clipboard, the same bound as a picture Ruimte renders. */
+export const EXTENSION_IMAGE_MAX_PIXELS = 32 * 1000 * 1000;
+
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/*
+ * The width and height a PNG says it has, read from its header without decoding a pixel, or null for bytes that are no
+ * PNG: the signature, then `IHDR` as the first chunk, of 13 bytes, with a width and height above zero.
+ */
+export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
+    if (bytes.length < 33 || PNG_SIGNATURE.some((byte, index) => bytes[index] !== byte)) {
+        return null;
+    }
+
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const type = String.fromCharCode(bytes[12], bytes[13], bytes[14], bytes[15]);
+
+    if (view.getUint32(8) !== 13 || type !== 'IHDR') {
+        return null;
+    }
+
+    const width = view.getUint32(16);
+    const height = view.getUint32(20);
+
+    return width > 0 && height > 0 ? { width, height } : null;
+}
+
+/*
+ * Why what the rich `host.copy` is handed is of the wrong shape, or null when it is right: an object with at least one of
+ * `text` and `html` as a string or `png` as the bytes of a PNG. A format this Ruimte does not know is no question of shape
+ * but `unavailable` (`copyContentRefusal`), so an extension can copy what a later Ruimte adds and hear it is missing here.
+ */
+export function copyContentProblem(content: unknown): string | null {
+    if (typeof content !== 'object' || content === null || Array.isArray(content)) {
+        return 'copy: content is a string or an object with text, html or png';
+    }
+
+    const { text, html, png } = content as { text?: unknown; html?: unknown; png?: unknown };
+
+    if (Object.values(content).every((value) => value === undefined)) {
+        return 'copy: content has text, html or png';
+    }
+
+    if (text !== undefined && typeof text !== 'string') {
+        return 'copy: text must be a string';
+    }
+
+    if (html !== undefined && typeof html !== 'string') {
+        return 'copy: html must be a string';
+    }
+
+    if (png !== undefined && (Object.prototype.toString.call(png) !== '[object Uint8Array]' || pngSize(png as Uint8Array) === null)) {
+        return 'copy: png must be the bytes of a PNG image as a Uint8Array';
+    }
+
+    return null;
+}
+
+/*
+ * Why the rich `host.copy` answers no before it reaches the clipboard, for content of the right shape: a format this
+ * Ruimte does not know is `unavailable`, and a format past 32 MiB or a picture past `EXTENSION_IMAGE_MAX_PIXELS` is `limit`,
+ * found before a pixel is decoded. Null when it may go on.
+ */
+export function copyContentRefusal(content: object): { code: 'unavailable' | 'limit'; message: string } | null {
+    const unknown = Object.keys(content).filter(
+        (key) => !(EXTENSION_COPY_FORMATS as readonly string[]).includes(key) && (content as Record<string, unknown>)[key] !== undefined
+    );
+
+    if (unknown.length > 0) {
+        return { code: 'unavailable', message: `This Ruimte cannot copy ${unknown.join(', ')}` };
+    }
+
+    const { text, html, png } = content as { text?: string; html?: string; png?: Uint8Array };
+    const encoder = new TextEncoder();
+
+    for (const [format, value] of [
+        ['text', text],
+        ['html', html]
+    ] as const) {
+        // A UTF-16 unit is at most three bytes of UTF-8, so only a long text is measured.
+        if (value !== undefined && value.length * 3 > EXTENSION_FILE_MAX_BYTES && encoder.encode(value).byteLength > EXTENSION_FILE_MAX_BYTES) {
+            return { code: 'limit', message: `The ${format} to copy is larger than ${EXTENSION_FILE_MAX_BYTES / 1024 / 1024} MiB` };
+        }
+    }
+
+    if (png !== undefined) {
+        if (png.length > EXTENSION_FILE_MAX_BYTES) {
+            return { code: 'limit', message: `The png to copy is larger than ${EXTENSION_FILE_MAX_BYTES / 1024 / 1024} MiB` };
+        }
+
+        const size = pngSize(png);
+
+        if (size !== null && size.width * size.height > EXTENSION_IMAGE_MAX_PIXELS) {
+            return { code: 'limit', message: `The png to copy is ${size.width} by ${size.height}, more than ${EXTENSION_IMAGE_MAX_PIXELS} pixels` };
+        }
+    }
+
+    return null;
+}
 
 /* The paper, orientation and margins of a page `host.render` prints on: A4 portrait with margins unless it says otherwise. */
 export const RENDER_PAPER_SIZES = ['A4', 'A3', 'Letter', 'Legal'] as const;
