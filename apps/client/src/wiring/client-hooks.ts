@@ -3,6 +3,7 @@ import { provideClientActionLoader } from '@/action-port/client-action-loader';
 import { watchNewClients } from '@/machine-ui/new-clients';
 import { provideExtensionChat } from '@/nodes/extension-chat';
 import { PlanSync } from '@/plan/plans';
+import { provideRender } from '@/render-port/render-port';
 import { useDocument } from '@/state/document';
 import { watchNodeActivity } from '@/state/node-activity';
 import { watchPushAttention } from '@/state/push-attention';
@@ -40,8 +41,8 @@ function loadActions(): Promise<ActionRegistry<void>> {
 }
 
 /*
- * Installs the late hooks: the loader of the action registry, the chat body of an extension, the live link of a text
- * draft and what every machine's link is watched for. Once per process, whoever calls it first: `main.tsx`,
+ * Installs the late hooks: the loader of the action registry, the chat body of an extension, the render stage, the
+ * live link of a text draft and what every machine's link is watched for. Once per process, whoever calls it first: `main.tsx`,
  * the DOM harness and the unit preload all take this same wiring.
  */
 export function installClientHooks(): ClientHooks {
@@ -50,6 +51,8 @@ export function installClientHooks(): ClientHooks {
     }
     provideClientActionLoader(loadActions);
     provideExtensionChat();
+    // The stage draws with the workspace, so it loads with the first render rather than with the start screen.
+    provideRender(async (request, take) => (await import('@/render/jobs')).renderOnStage(request, take));
     installCommands();
     installSettingsSections();
     installWindowDialogs();

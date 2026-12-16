@@ -3,7 +3,6 @@ import { useChats, useProvidersStore } from '@adecore/agents-react/state';
 import { ErrorBoundary } from '@adecore/ui';
 import * as format from '@adecore/ui/format';
 import {
-    BYTES_CHUNK_MAX,
     EXTENSION_FILE_MAX_BYTES,
     extensionActionCall,
     extensionAgentStatus,
@@ -89,7 +88,7 @@ import { useUi } from '@/state/ui';
 import { IS_STATION } from '@/station';
 import { openFileLink } from '@/surface/panels/file-links';
 import { machineTransport, TransportError, type Transport } from '@/transport';
-import { readFilePiece } from '@/transport-api/piece';
+import { FileBytesError, readFileWithin } from '@/transport-api/file-bytes';
 import { fireAndForget, orNull } from '@/transport-api/transport';
 import { machineAnswers } from '@/transport/features';
 import { uploadPieces } from '@/transport/upload-pieces';
@@ -444,38 +443,13 @@ function overLimit(e: unknown): unknown {
     return e instanceof TransportError && e.code === 'too-large' ? new Refused('limit', e.message) : e;
 }
 
-/*
- * Every byte of a file inside the project, in pieces that each name the version of the first, so the machine refuses a
- * piece of a file that changed in between rather than hand back a mix of two. `between` runs after every piece.
- */
+/* Every byte of a file inside the project, up to the bound of the API, under the code an extension reads. */
 async function readWholeFile(link: Transport, read: { path: string; within: string }, between: () => void): Promise<Uint8Array> {
-    let whole: Uint8Array | null = null;
-    let version: string | undefined;
-    let offset = 0;
-
-    do {
-        const piece = await readFilePiece(link, { ...read, offset, length: BYTES_CHUNK_MAX, ...(version === undefined ? {} : { version }) });
-
-        between();
-
-        if (whole === null) {
-            if (piece.size > EXTENSION_FILE_MAX_BYTES) {
-                throw new Refused('limit', `${read.path} is larger than ${EXTENSION_FILE_MAX_BYTES} bytes`);
-            }
-
-            whole = new Uint8Array(piece.size);
-            version = piece.version;
-        }
-
-        if (piece.offset !== offset || (piece.bytes.byteLength === 0 && offset < whole.byteLength) || offset + piece.bytes.byteLength > whole.byteLength) {
-            throw new Refused('failed', `The machine answered a piece of ${read.path} that does not fit`);
-        }
-
-        whole.set(piece.bytes, offset);
-        offset += piece.bytes.byteLength;
-    } while (offset < whole.byteLength);
-
-    return whole;
+    try {
+        return (await readFileWithin(link, read, { maxBytes: EXTENSION_FILE_MAX_BYTES, between })).bytes;
+    } catch (e) {
+        throw e instanceof FileBytesError ? new Refused(e.code, e.message) : e;
+    }
 }
 
 /* The canvas a new node goes on. A view that is no canvas reads a blank store without a view, which saves nothing. */
