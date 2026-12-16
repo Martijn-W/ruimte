@@ -36,6 +36,8 @@ export async function staged(request: KindExportRequest, target: RenderTarget, t
         print,
         between: request.between,
         ...(request.format === 'png' ? { image: { width, scale: request.scale, frame } } : {}),
+        // A PDF keeps the page's margins in place of the padding, but lies on the same ground, a note on its paper.
+        ...(request.format !== 'png' && frame.ground !== undefined ? { ground: frame.ground } : {}),
         ...(request.css === undefined ? {} : { css: request.css }),
         ...(named === undefined ? {} : { title: named })
     });

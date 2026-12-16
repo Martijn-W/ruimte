@@ -59,6 +59,7 @@ const RING: DrawingElement = { kind: 'ellipse', id: 'ring', x: 300, y: 200, w: 8
 const NODES: ProjectNode[] = [
     { id: 'plan-file', kind: 'file', title: 'plan.md', x: 0, y: 0, w: 480, h: 320, path: 'plan.md' },
     { id: 'idea', kind: 'note', title: 'Idea', x: 600, y: 0, w: 360, h: 200, body: '# Idea\n\nShip it.' },
+    { id: 'gray-note', kind: 'note', title: 'Gray', x: 600, y: 800, w: 360, h: 200, color: 'gray', body: 'On gray paper.' },
     { id: 'chart-note', kind: 'note', title: 'Chart', x: 1000, y: 0, w: 360, h: 200, accent: 'teal', body: '![Chart](img/chart.png)' },
     { id: 'sketch-node', kind: 'drawing', title: 'Sketch', x: 0, y: 400, w: 400, h: 300, viewId: 'sketch' },
     { id: 'shell', kind: 'terminal', title: 'Shell', x: 600, y: 400, w: 400, h: 300 }
@@ -120,7 +121,7 @@ const THREAD = Array.from({ length: 300 }, (_, index) => `## ${index % 2 === 0 ?
 /* Each theme's ground and ink as plain colors, so a picture says which theme it was read under. */
 const THEMES = `
 [data-theme='light'] { --canvas-bg: rgb(250, 250, 250); --draw-ink: rgb(20, 20, 20); }
-[data-theme='dark'] { --canvas-bg: rgb(16, 16, 16); --draw-ink: rgb(240, 240, 240); }
+[data-theme='dark'] { --canvas-bg: rgb(16, 16, 16); --draw-ink: rgb(240, 240, 240); --paper-neutral: rgb(40, 40, 40); }
 `;
 
 const NATURAL = { width: 400, height: 300 };
@@ -593,6 +594,25 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         expect(style).toContain(`--render-ground: color-mix(in srgb, ${NODE_ACCENT_COLORS.yellow} 20%, var(--surface-raised))`);
         expect(style).toContain('background-color: var(--render-ground)');
         expect(taken[0]?.html).toContain('data-theme="dark"');
+    });
+
+    test('lays a PDF of a note on its paper, its page margins too, in the theme asked', async () => {
+        const taken = camera();
+        const api = loaded(READS);
+
+        expect(await outsideAct(() => api.host.render({ node: { id: 'gray-note' } }, { format: 'pdf', theme: 'dark' }))).toEqual({ ok: true, value: PNG });
+
+        const html = taken[0]?.html ?? '';
+        const style = rootStyle(html);
+
+        expect(html).toContain('On gray paper.');
+        expect(style).toContain('--render-ground: var(--paper-neutral)');
+        expect(style).toContain('background-color: var(--render-ground)');
+        // A PDF keeps the page's margins in place of the node's padding.
+        expect(style).not.toContain('padding');
+        // The page box reads no custom property, so the paper goes there as the color it is in the dark theme.
+        expect(html).toContain('@page { background: rgb(40, 40, 40); }');
+        expect(html).toContain('html, body { background: rgb(40, 40, 40); }');
     });
 
     test('gives a PNG of a file node the padding the node draws its markdown in, on the theme ground', async () => {

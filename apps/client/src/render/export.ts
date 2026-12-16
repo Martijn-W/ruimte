@@ -4,6 +4,14 @@ import { pageLayout, rowsTallerThanPage } from './page';
 import { snapshot, SnapshotError } from './snapshot';
 
 /*
+ * The ground as the theme of the render paints it, which the page box needs as a plain color: a custom property does not
+ * reach it. Empty where the page cannot work one out, and then the pages keep the theme's surface.
+ */
+function resolvedGround(container: HTMLElement): string {
+    return container.ownerDocument.defaultView?.getComputedStyle(container).backgroundColor ?? '';
+}
+
+/*
  * A whole export to PDF: the target drawn on the stage at the width of a page's content, in the theme asked for, taken as
  * one self-contained document once it settled, and printed by the shell in a hidden window of its own. With `image` it is
  * a PNG instead, drawn at that width and captured whole. Each step throws a `RenderError` under the code an extension
@@ -20,6 +28,7 @@ export async function exportDocument(request: ExportRequest): Promise<Uint8Array
             theme: request.theme,
             width: image?.width ?? layout.contentWidthPx,
             ...(image?.frame === undefined ? {} : { frame: image.frame }),
+            ...(image === undefined && request.ground !== undefined ? { ground: request.ground } : {}),
             ...(request.deadlineMs === undefined ? {} : { deadlineMs: request.deadlineMs }),
             ...(request.clock === undefined ? {} : { clock: request.clock })
         },
@@ -36,6 +45,7 @@ export async function exportDocument(request: ExportRequest): Promise<Uint8Array
                     format: image === undefined ? 'pdf' : 'png',
                     theme: request.theme,
                     ...(image === undefined ? { page: request.page } : {}),
+                    ...(image === undefined && request.ground !== undefined ? { ground: resolvedGround(container) } : {}),
                     privatePaths: request.privatePaths,
                     ...(request.css === undefined ? {} : { css: request.css }),
                     ...(request.title === undefined ? {} : { title: request.title })

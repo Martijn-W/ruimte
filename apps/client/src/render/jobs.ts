@@ -65,15 +65,17 @@ function stageContainer(request: StageRequest): { host: HTMLDivElement; containe
 
     if (request.frame !== undefined) {
         // On the container, which the snapshot copies, and inside its width, as a node holds its padding inside its own.
-        const { padding, ground } = request.frame;
+        const { padding } = request.frame;
 
         Object.assign(container.style, { boxSizing: 'border-box', padding: `${padding.y}px ${padding.x}px` });
+    }
 
-        if (ground !== undefined) {
-            // A property keeps the color as written, a `color-mix` of theme tokens too, and the ground reads it.
-            container.style.setProperty('--render-ground', ground);
-            container.style.backgroundColor = 'var(--render-ground)';
-        }
+    const ground = request.frame?.ground ?? request.ground;
+
+    if (ground !== undefined) {
+        // A property keeps the color as written, a `color-mix` of theme tokens too, and the ground reads it.
+        container.style.setProperty('--render-ground', ground);
+        container.style.backgroundColor = 'var(--render-ground)';
     }
 
     // Until the first commit of what it draws, so an empty container never reads as ready.

@@ -21,6 +21,8 @@ export interface SnapshotOptions {
     appStyles?: boolean;
     lang?: string;
     title?: string;
+    // A plain color every page lies on, its margins too, such as a note's paper; the theme's surface when empty.
+    ground?: string;
     // Folders whose path must not stay behind in an attribute, such as the project folder; home folders always count.
     privatePaths?: readonly string[];
 }
@@ -118,8 +120,10 @@ export async function snapshot(container: HTMLElement, options: SnapshotOptions,
 
     const appCss = options.appStyles === false ? '' : await collectCss(used, options.format, budget);
     const layout = pageLayout(options.page);
-    const ground = safeCssValue(used.pageBackground(container));
-    const groundCss = ground === null ? '' : `\n@page { background: ${ground}; }`;
+    const own = safeCssValue(options.ground ?? '');
+    const ground = own ?? safeCssValue(used.pageBackground(container));
+    // A ground of its own lies under the whole document too, so the content box of a page wears what its margins do.
+    const groundCss = ground === null ? '' : `\n@page { background: ${ground}; }${own === null ? '' : `\nhtml, body { background: ${own}; }`}`;
     // A PNG has no page: it is captured at the width the stage laid it out at, and a page's content width would center
     // anything wider at that width and push the rest out of the picture.
     const pageCss = options.format === 'png' ? groundCss : `${layout.css}${groundCss}`;

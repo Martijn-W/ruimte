@@ -514,8 +514,8 @@ export interface PickedFile {
  * `permission-denied` before anything is drawn. A file or a note renders to `pdf` and `png`, a drawing or a diagram to
  * `png` and `svg`, and a chat, a node or a view of its own, to `pdf` and `png` with `chats.read` and `files.read`: its
  * whole thread as the machine keeps it, with its plans first, never only what its view shows. Every other kind answers
- * `unavailable`, naming it. A PNG of a file, a note or a chat wears the node's padding, and a note its own paper in the
- * theme asked.
+ * `unavailable`, naming it. A PNG of a file, a note or a chat wears the node's padding, and a PNG or a PDF of a note
+ * lies on its own paper in the theme asked, the margins of each page too.
  *
  * A canvas `view` is every node on it, and `nodes` some nodes of one canvas, such as a selection, in its stacking order
  * and where they stand on it, with the lines between them, whatever part of it is in sight or selected. Either needs

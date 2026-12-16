@@ -271,6 +271,23 @@ describe('a snapshot', () => {
         expect(pdf).toContain('--render-page-content-width: 680px;');
     });
 
+    test('lays the whole document on a ground of its own, its page margins too, and never one that breaks out', async () => {
+        const deps = depsOf({ pageBackground: () => 'rgb(9, 9, 9)' });
+        const papered = await snapshot(containerOf('<p>Paper</p>'), { format: 'pdf', theme: 'dark', ground: 'rgb(40, 40, 40)' }, deps);
+        const broken = await snapshot(containerOf('<p>Paper</p>'), { format: 'pdf', theme: 'dark', ground: 'red; } body { display: none' }, deps);
+        const plain = await snapshot(containerOf('<p>Paper</p>'), { format: 'pdf', theme: 'dark', ground: '' }, deps);
+
+        expect(papered).toContain('@page { background: rgb(40, 40, 40); }');
+        expect(papered).toContain('html, body { background: rgb(40, 40, 40); }');
+        expect(papered).not.toContain('rgb(9, 9, 9)');
+        // Without a ground it can use, the pages keep the theme's surface, as a document without one does.
+        for (const html of [broken, plain]) {
+            expect(html).toContain('@page { background: rgb(9, 9, 9); }');
+            expect(html).not.toContain('html, body { background');
+            expect(html).not.toContain('display: none');
+        }
+    });
+
     test('lays out on the page it is given', async () => {
         const container = containerOf('<p>Wide</p>');
 

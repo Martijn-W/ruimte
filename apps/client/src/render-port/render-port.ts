@@ -73,6 +73,8 @@ export interface StageRequest {
     width: number;
     /* The padding and ground of a PNG of a node, inside `width`. */
     frame?: ImageFrame;
+    /* A CSS color, read in the theme of the render, that what is drawn lies on; a frame's ground wins. */
+    ground?: string;
     /* How long the stage waits for what it draws to settle; 30 seconds by default. */
     deadlineMs?: number;
     /* The page's own by default. */
@@ -104,6 +106,11 @@ export interface ExportRequest {
     theme: RenderTheme;
     page: ExtensionRenderPage;
     image?: ImageOutput;
+    /*
+     * A CSS color, read in the theme of the render, that every page of a PDF lies on, its margins too, such as a note's
+     * paper; the theme's surface without it. A PNG takes its ground from `image.frame`.
+     */
+    ground?: string;
     css?: string;
     title?: string;
     /* Paths no attribute of the document may keep, such as the project folder. */
