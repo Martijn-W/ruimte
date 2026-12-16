@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { ProjectNode } from '@ruimte/contracts';
-import { nestedSvg, prefixSvgIds, SCENE_MARGIN, sceneOf } from './scene';
+import { markOf, nestedSvg, prefixSvgIds, SCENE_MARGIN, sceneOf, textLines } from './scene';
 
 function node(id: string, x: number, y: number, w = 200, h = 120, kind: ProjectNode['kind'] = 'note'): ProjectNode {
     return { id, kind, title: id, x, y, w, h } as ProjectNode;
@@ -30,10 +30,10 @@ describe('the scene of a canvas', () => {
             { id: 'self', from: 'a', to: 'a' }
         ]);
 
-        expect(scene.lines.map((line) => line.id)).toEqual(['ab']);
-        expect(scene.lines[0]!.d).toStartWith('M ');
+        expect(scene.edges.map((line) => line.id)).toEqual(['ab']);
+        expect(scene.edges[0]!.d).toStartWith('M ');
         // The line runs from the right side of a, left of the origin, to the left side of b.
-        expect(scene.lines[0]!.d).toContain('-');
+        expect(scene.edges[0]!.d).toContain('-');
     });
 
     test('grows its box around a line that leaves the nodes', () => {
@@ -41,6 +41,50 @@ describe('the scene of a canvas', () => {
         const held = sceneOf(nodes, [{ id: 'ab', from: 'a', to: 'b', fromSide: 'right', toSide: 'right' }]);
 
         expect(held.x + held.width).toBeGreaterThan(100 + SCENE_MARGIN);
+    });
+});
+
+describe('what is drawn on a canvas beside its nodes', () => {
+    const line = { id: 'arrow', x: 0, y: 0, endX: 100, endY: 0, stroke: 'blue', strokeWidth: 2, strokeStyle: 'dashed', arrowEnd: true } as const;
+
+    test('takes a free text and a drawn line into the box, an arrowhead and half the stroke too', () => {
+        const scene = sceneOf([node('a', 0, 0, 100, 100)], [], {
+            texts: [{ id: 'title', x: -300, y: -200, text: 'Plan', size: 20 }],
+            lines: [{ ...line, x: 200, endX: 400, y: 50, endY: 50 }]
+        });
+
+        expect(scene.x).toBe(-300 - SCENE_MARGIN);
+        expect(scene.y).toBe(-200 - SCENE_MARGIN);
+        // The arrowhead reaches 8 + 2 * 2 past the end, and half the stroke on top.
+        expect(scene.x + scene.width).toBe(400 + 13 + SCENE_MARGIN);
+        expect(scene.texts.map((text) => text.id)).toEqual(['title']);
+        expect(scene.marks.map((mark) => mark.id)).toEqual(['arrow']);
+    });
+
+    test('draws a canvas of texts and lines alone, without a node', () => {
+        const scene = sceneOf([], [], { lines: [{ ...line, arrowEnd: false }] });
+
+        expect([scene.x, scene.y, scene.width, scene.height]).toEqual([-1 - SCENE_MARGIN, -1 - SCENE_MARGIN, 102 + SCENE_MARGIN * 2, 2 + SCENE_MARGIN * 2]);
+    });
+
+    test('strokes a drawn line with its dash and an arrowhead at each end it has one', () => {
+        expect(markOf(line)).toEqual({
+            id: 'arrow',
+            d: 'M0,0 L100,0',
+            arrows: [expect.stringMatching(/ L100,0 /) as unknown as string],
+            stroke: 'blue',
+            width: 2,
+            dash: '8 6'
+        });
+        expect(markOf({ ...line, strokeStyle: 'solid', arrowStart: true }).arrows).toHaveLength(2);
+        expect(markOf({ ...line, strokeStyle: 'solid', arrowEnd: false })).not.toHaveProperty('dash');
+    });
+
+    test('breaks a text at its own breaks, and within its width before the word that runs past it', () => {
+        expect(textLines({ text: 'One\nTwo three', size: 10 })).toEqual(['One', 'Two three']);
+        // 5.5 units a glyph and 8 of padding: 63 holds ten glyphs.
+        expect(textLines({ text: 'alpha beta gamma\ndelta', size: 10, maxWidth: 63 })).toEqual(['alpha beta', 'gamma', 'delta']);
+        expect(textLines({ text: 'unbreakablewordhere', size: 10, maxWidth: 30 })).toEqual(['unbreakablewordhere']);
     });
 });
 

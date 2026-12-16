@@ -1,5 +1,7 @@
 import { CodeBlock } from '@adecore/agents-react/chat/ui';
+import type { ProjectText } from '@ruimte/contracts';
 import { Component, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { accentColor, lineStroke } from '@/canvas-model/accents';
 import { DocumentImageContext, type DocumentImageProps } from '@/files/document-image';
 import { MarkdownDocument } from '@/files/MarkdownDocument';
 import { FOREIGN_SCOPE_ATTRIBUTE, foreignHtmlFragment } from '@/foreign-html';
@@ -14,7 +16,8 @@ import { failureOf, readStageFile, StageSourcesContext, type Failure } from './s
  * What each target draws on the stage. A file is drawn as a document: markdown as the files panel reads it, code as a code
  * block and an image as itself, and any other kind of file is unavailable. A component of an extension draws inside a
  * boundary that turns a throw into a failure, and foreign HTML is drawn once it is cleaned. A scene is a canvas: each node
- * a frame with its title where it stands, back to front, over the lines between them.
+ * a frame with its title where it stands, back to front, and groups under the lines and texts and every other node over
+ * them, as on the canvas.
  */
 
 function drawStageImage(props: DocumentImageProps) {
@@ -185,10 +188,46 @@ function SceneNode({ part, scene }: { part: SceneNodePart; scene: SceneTarget })
     );
 }
 
+function decorationOf(text: ProjectText): string | undefined {
+    const lines = [text.underline === true ? 'underline' : null, text.strikethrough === true ? 'line-through' : null].filter((line) => line !== null);
+
+    return lines.length === 0 ? undefined : lines.join(' ');
+}
+
+/* A free text as the canvas sets it (`TextElementView`), where it stands in the box. */
+function SceneText({ text, scene }: { text: ProjectText; scene: SceneTarget }) {
+    return (
+        <div
+            data-scene-text={text.id}
+            className={`absolute rounded-sm px-1 py-0.5 leading-tight text-text ${text.bold === true ? 'font-bold' : 'font-medium'} ${text.italic === true ? 'italic' : ''}`}
+            style={{
+                left: text.x - scene.x,
+                top: text.y - scene.y,
+                fontSize: text.size,
+                color: accentColor(text.color),
+                fontFamily: `var(--font-${text.font ?? 'sans'})`,
+                width: text.maxWidth,
+                maxWidth: text.maxWidth,
+                whiteSpace: text.maxWidth === undefined ? 'pre' : 'pre-wrap',
+                overflowWrap: 'anywhere',
+                textAlign: text.align ?? 'left',
+                textDecorationLine: decorationOf(text)
+            }}
+        >
+            {text.text}
+        </div>
+    );
+}
+
 /* One world unit is one CSS pixel, so the box is as wide as the canvas it shows, whatever the camera. */
 function SceneTargetBody({ scene }: { scene: SceneTarget }) {
     return (
         <div data-scene="" className="relative overflow-hidden bg-canvas-bg" style={{ width: scene.width, height: scene.height }}>
+            {scene.nodes
+                .filter((part) => part.kind === 'group')
+                .map((part) => (
+                    <SceneNode key={part.id} part={part} scene={scene} />
+                ))}
             <svg
                 className="absolute left-0 top-0"
                 width={scene.width}
@@ -196,13 +235,26 @@ function SceneTargetBody({ scene }: { scene: SceneTarget }) {
                 viewBox={`${scene.x} ${scene.y} ${scene.width} ${scene.height}`}
                 aria-hidden
             >
-                {scene.lines.map((line) => (
-                    <path key={line.id} d={line.d} fill="none" stroke="var(--edge-line)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                {scene.edges.map((edge) => (
+                    <path key={edge.id} d={edge.d} fill="none" stroke="var(--edge-line)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                ))}
+                {scene.marks.map((mark) => (
+                    <g key={mark.id} data-scene-mark={mark.id} stroke={lineStroke(mark.stroke)} strokeWidth={mark.width} fill="none" strokeLinecap="round">
+                        <path d={mark.d} strokeDasharray={mark.dash} />
+                        {mark.arrows.map((arrow) => (
+                            <path key={arrow} d={arrow} strokeLinejoin="round" />
+                        ))}
+                    </g>
                 ))}
             </svg>
-            {scene.nodes.map((part) => (
-                <SceneNode key={part.id} part={part} scene={scene} />
+            {scene.texts.map((text) => (
+                <SceneText key={text.id} text={text} scene={scene} />
             ))}
+            {scene.nodes
+                .filter((part) => part.kind !== 'group')
+                .map((part) => (
+                    <SceneNode key={part.id} part={part} scene={scene} />
+                ))}
         </div>
     );
 }

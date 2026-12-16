@@ -1,4 +1,4 @@
-import type { ExtensionErrorCode, ExtensionRenderPage } from '@ruimte/contracts';
+import type { ExtensionErrorCode, ExtensionRenderPage, ProjectText } from '@ruimte/contracts';
 import type { RenderDocumentRequest, RenderDocumentResult } from '@ruimte/desktop-bridge';
 import type { ComponentType } from 'react';
 import type { Transport } from '@/transport-api/transport';
@@ -14,7 +14,8 @@ export type RenderTheme = 'light' | 'dark';
  * What is drawn. A file is read as the machine holds it, never from an open editor, and drawn as a document: markdown,
  * code or an image. Markdown is text such as a note's, drawn as a file at `path` would be, which its links and pictures
  * count from. A component is an extension's own, loaded lazily. HTML is foreign markup, cleaned before it is drawn. A
- * scene is nodes of a canvas where they stand in the world, with the lines between them, in a box of its own.
+ * scene is nodes of a canvas where they stand in the world, with the lines between them and the texts and lines drawn on
+ * it, in a box of its own.
  */
 export type RenderTarget =
     | { kind: 'file'; path: string }
@@ -41,7 +42,20 @@ export interface SceneNodePart {
     body: SceneBody;
 }
 
-/* The box is in world coordinates: its corner `x`, `y` may be negative, and one world unit is one CSS pixel. */
+/* A line drawn on a canvas, in world coordinates: its stroke as the canvas names it (`lineStroke`), and its arrowheads. */
+export interface SceneMark {
+    id: string;
+    d: string;
+    arrows: readonly string[];
+    stroke: string;
+    width: number;
+    dash?: string;
+}
+
+/*
+ * The box is in world coordinates: its corner `x`, `y` may be negative, and one world unit is one CSS pixel. A group lies
+ * under the lines, the drawn lines and the texts, and every other node over them, as on the canvas.
+ */
 export interface SceneTarget {
     kind: 'scene';
     x: number;
@@ -50,7 +64,9 @@ export interface SceneTarget {
     height: number;
     /* Back to front. */
     nodes: readonly SceneNodePart[];
-    lines: readonly { id: string; d: string }[];
+    edges: readonly { id: string; d: string }[];
+    marks: readonly SceneMark[];
+    texts: readonly ProjectText[];
 }
 
 /* Time as the stage reads it. A frame of the page is optional: a covered window gets none, and a timer stands in. */

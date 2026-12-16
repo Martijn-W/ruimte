@@ -21,6 +21,11 @@ export function accentColor(id: string | null | undefined): string | undefined {
     return NODE_ACCENTS.find((entry) => entry.id === id)?.color;
 }
 
+/* What a line drawn on a canvas is stroked with: an accent as itself, and ink, muted and accent as the theme's. */
+export function lineStroke(stroke: string): string {
+    return accentColor(stroke) ?? (stroke === 'accent' ? 'var(--accent)' : stroke === 'muted' ? 'var(--text-muted)' : 'var(--text)');
+}
+
 /*
  * A line to what a node draws beside itself (`DerivedSet.tsx`): about half the weight of a line a person
  * drew. Solid, mixed into the canvas ground rather than made transparent, or the branches where the

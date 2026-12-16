@@ -86,13 +86,14 @@ export interface CanvasColors {
     border: string;
     text: string;
     muted: string;
+    accent: string;
 }
 
 export function readCanvasColors(scope?: Element): CanvasColors {
-    const [ground, line, frame, border, text, muted] = resolveColors(
-        ['--canvas-bg', '--edge-line', '--surface-raised', '--separator', '--text', '--text-muted'],
+    const [ground, line, frame, border, text, muted, accent] = resolveColors(
+        ['--canvas-bg', '--edge-line', '--surface-raised', '--separator', '--text', '--text-muted', '--accent'],
         scope
     );
 
-    return { ground: ground!, line: line!, frame: frame!, border: border!, text: text!, muted: muted! };
+    return { ground: ground!, line: line!, frame: frame!, border: border!, text: text!, muted: muted!, accent: accent! };
 }

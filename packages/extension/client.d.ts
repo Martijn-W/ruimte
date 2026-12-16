@@ -523,7 +523,8 @@ export interface PickedFile {
  * `files.read`, asked before anything is drawn. A node of a kind that does not render, such as a terminal, is drawn as
  * its frame and title alone and asks nothing. It renders to `png`, laid out at its own width in world units, and to `svg`
  * only while every node is a drawing, a diagram or a group, each in an `<svg>` of its own with its own `viewBox`; any
- * other node answers `unavailable`. Its free texts and drawn lines are not drawn yet.
+ * other node answers `unavailable`. A canvas `view` also draws the free texts and lines drawn on it, which `nodes`
+ * leaves out, since it names nodes alone.
  */
 export type RenderTarget<Props = {}> =
     | { file: string }

@@ -3,7 +3,7 @@ import type { ProjectCanvasLine } from '@ruimte/contracts';
 import { Copy, FlipHorizontal2, SlidersHorizontal, Trash } from 'lucide-react';
 import { memo, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { accentColor, accentLabel, NODE_ACCENTS } from '@/canvas-model/accents';
+import { accentLabel, lineStroke, NODE_ACCENTS } from '@/canvas-model/accents';
 import { constrainedLineEnd, LINE_GRID, lineArrow, lineBounds, lineDash } from '@/canvas-model/line-geometry';
 import { snapPoint, toWorld, type Point } from '@/canvas-model/math';
 import { carrySelection, selectionCanLeave } from '@/canvas/move-drop';
@@ -33,7 +33,7 @@ function LinePaint({ line }: { line: ProjectCanvasLine }) {
     const from = { x: line.x, y: line.y };
     const to = { x: line.endX, y: line.endY };
     const d = `M${from.x},${from.y} L${to.x},${to.y}`;
-    const stroke = accentColor(line.stroke) ?? (line.stroke === 'accent' ? 'var(--accent)' : line.stroke === 'muted' ? 'var(--text-muted)' : 'var(--text)');
+    const stroke = lineStroke(line.stroke);
     const arrow = (at: Point, away: Point) => (
         <path
             d={lineArrow(at, away, line.strokeWidth)}

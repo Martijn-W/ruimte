@@ -1,15 +1,25 @@
-import { absoluteOf, RENDER_PNG_MAX_WIDTH, renderVectorProblem, resolveStoredPath, type ProjectNode } from '@ruimte/contracts';
+import {
+    absoluteOf,
+    RENDER_PNG_MAX_WIDTH,
+    renderVectorProblem,
+    resolveStoredPath,
+    type DrawingFont,
+    type ProjectNode,
+    type ProjectText
+} from '@ruimte/contracts';
 import { base64Of } from '@/base64';
-import { inTheme, readCanvasColors, type CanvasColors } from '@/canvas-model/drawing-palette';
+import { accentColor } from '@/canvas-model/accents';
+import { inTheme, readCanvasColors, readFontStacks, type CanvasColors } from '@/canvas-model/drawing-palette';
 import { assertImageFits, exportKindRegistry, type ExportKindDefinition, type KindExportRequest } from '@/registry/export-kinds';
-import { RenderError, renderExport, type SceneBody, type SceneNodePart } from '@/render-port/render-port';
-import { canvasEdges, canvasMembers } from '@/state/canvas-members';
+import { RenderError, renderExport, type SceneBody, type SceneMark, type SceneNodePart } from '@/render-port/render-port';
+import { canvasEdges, canvasMarks, canvasMembers } from '@/state/canvas-members';
+import { textRect } from '@/state/edge-lines';
 import { readChatTranscript } from './export-kinds';
-import { escapeXml, nestedSvg, prefixSvgIds, SCENE_TITLE_HEIGHT, sceneOf, type Scene } from './scene';
+import { escapeXml, nestedSvg, prefixSvgIds, SCENE_TITLE_HEIGHT, sceneOf, textLines, type Scene } from './scene';
 
 /*
  * A canvas view, or some nodes of one, drawn whole in world units: every node where it stands, back to front, with the
- * lines between them, whatever the camera shows or the person selected. As an SVG it holds only vectors, each drawing
+ * lines between them, and for a view the texts and lines drawn on it, whatever the camera shows or the person selected. As an SVG it holds only vectors, each drawing
  * or diagram in an `<svg>` of its own; as a PNG each node is drawn on the stage as Ruimte shows its kind, and a kind that
  * does not render is its frame and title alone.
  */
@@ -71,10 +81,54 @@ function frameSvg(node: ProjectNode, colors: CanvasColors): string {
     return `${frame}${title}`;
 }
 
-/* The whole scene as one SVG, its `viewBox` in world coordinates, so a node left or above the origin stays where it is. */
+function markColor(stroke: string, colors: CanvasColors): string {
+    return accentColor(stroke) ?? (stroke === 'accent' ? colors.accent : stroke === 'muted' ? colors.muted : colors.text);
+}
+
+/* A drawn line as `LinePaint` strokes it, in the colors of the theme asked. */
+function markSvg(mark: SceneMark, colors: CanvasColors): string {
+    const stroke = escapeXml(markColor(mark.stroke, colors));
+    const line = `<path d="${mark.d}" fill="none" stroke="${stroke}" stroke-width="${mark.width}"${mark.dash === undefined ? '' : ` stroke-dasharray="${mark.dash}"`} stroke-linecap="round"/>`;
+    const arrows = mark.arrows.map(
+        (d) => `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${mark.width}" stroke-linecap="round" stroke-linejoin="round"/>`
+    );
+
+    return `<g data-mark="${escapeXml(mark.id)}">${line}${arrows.join('')}</g>`;
+}
+
+/*
+ * A free text as the canvas sets it: in its box (`textRect`), with its padding, line height and alignment, one `<tspan>`
+ * per line, since an SVG wraps nothing of itself.
+ */
+function textSvg(text: ProjectText, colors: CanvasColors, fonts: Record<DrawingFont, string>): string {
+    const box = textRect(text);
+    const align = text.align ?? 'left';
+    const x = align === 'center' ? box.x + box.w / 2 : align === 'right' ? box.x + box.w - 4 : box.x + 4;
+    const decoration = [text.underline === true ? 'underline' : null, text.strikethrough === true ? 'line-through' : null]
+        .filter((part) => part !== null)
+        .join(' ');
+    const spans = textLines(text).map((line, i) => `<tspan x="${x}" y="${text.y + 2 + text.size * (1.25 * i + 0.95)}">${escapeXml(line)}</tspan>`);
+    const attributes = [
+        `font-family="${escapeXml(fonts[text.font ?? 'sans'])}"`,
+        `font-size="${text.size}"`,
+        `font-weight="${text.bold === true ? 700 : 500}"`,
+        ...(text.italic === true ? ['font-style="italic"'] : []),
+        ...(decoration === '' ? [] : [`text-decoration="${decoration}"`]),
+        `text-anchor="${align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start'}"`,
+        `fill="${escapeXml(accentColor(text.color) ?? colors.text)}"`
+    ];
+
+    return `<text data-text="${escapeXml(text.id)}" ${attributes.join(' ')} xml:space="preserve">${spans.join('')}</text>`;
+}
+
+/*
+ * The whole scene as one SVG, its `viewBox` in world coordinates, so a node left or above the origin stays where it is.
+ * Groups lie under the lines and texts and every other node over them, as on the canvas.
+ */
 async function sceneSvg(request: KindExportRequest, scene: Scene): Promise<string> {
-    const colors = inTheme(request.theme, (scope) => readCanvasColors(scope));
-    const pictures: string[] = [];
+    const { colors, fonts } = inTheme(request.theme, (scope) => ({ colors: readCanvasColors(scope), fonts: readFontStacks(scope) }));
+    const groups: string[] = [];
+    const others: string[] = [];
 
     for (const [index, node] of scene.nodes.entries()) {
         const vector = isVector(node) ? await vectorOf(request, node) : null;
@@ -83,16 +137,19 @@ async function sceneSvg(request: KindExportRequest, scene: Scene): Promise<strin
 
         const nested = vector === null ? '' : nestedSvg(prefixSvgIds(vector, `n${index}-`), contentBox(node));
 
-        pictures.push(`<g data-node="${escapeXml(node.id)}">${frameSvg(node, colors)}${nested}</g>`);
+        (node.kind === 'group' ? groups : others).push(`<g data-node="${escapeXml(node.id)}">${frameSvg(node, colors)}${nested}</g>`);
     }
 
-    const lines = scene.lines.map((line) => `<path d="${line.d}"/>`).join('');
+    const edges = scene.edges.map((edge) => `<path d="${edge.d}"/>`).join('');
 
     return [
         `<svg xmlns="http://www.w3.org/2000/svg" width="${scene.width}" height="${scene.height}" viewBox="${scene.x} ${scene.y} ${scene.width} ${scene.height}">`,
         `<rect x="${scene.x}" y="${scene.y}" width="${scene.width}" height="${scene.height}" fill="${escapeXml(colors.ground)}"/>`,
-        `<g fill="none" stroke="${escapeXml(colors.line)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${lines}</g>`,
-        ...pictures,
+        ...groups,
+        `<g fill="none" stroke="${escapeXml(colors.line)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${edges}</g>`,
+        ...scene.marks.map((mark) => markSvg(mark, colors)),
+        ...scene.texts.map((text) => textSvg(text, colors, fonts)),
+        ...others,
         '</svg>'
     ].join('');
 }
@@ -147,7 +204,17 @@ async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8
     }
 
     return renderExport({
-        target: { kind: 'scene', x: scene.x, y: scene.y, width: scene.width, height: scene.height, nodes, lines: scene.lines },
+        target: {
+            kind: 'scene',
+            x: scene.x,
+            y: scene.y,
+            width: scene.width,
+            height: scene.height,
+            nodes,
+            edges: scene.edges,
+            marks: scene.marks,
+            texts: scene.texts
+        },
         within: request.within,
         link: request.link,
         theme: request.theme,
@@ -171,11 +238,13 @@ export const canvasExportKind: ExportKindDefinition = {
             throw new RenderError('unavailable', 'A node renders as its own kind, never as a canvas');
         }
 
-        if (nodes.length === 0) {
+        const marks = canvasMarks(subject);
+
+        if (nodes.length === 0 && marks.texts.length === 0 && marks.lines.length === 0) {
             throw new RenderError('failed', 'The canvas is empty');
         }
 
-        const scene = sceneOf(nodes, canvasEdges(subject.view));
+        const scene = sceneOf(nodes, canvasEdges(subject.view), marks);
 
         if (request.format === 'svg') {
             const problem = renderVectorProblem(nodes.map((node) => node.kind));

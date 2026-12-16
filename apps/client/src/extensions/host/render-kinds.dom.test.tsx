@@ -86,6 +86,21 @@ const VECTORS = {
     layouts: []
 } as unknown as ProjectView;
 
+/* A canvas a person wrote on: a heading of free text left of and above it all, and a dashed arrow out of the group. */
+const ANNOTATED = {
+    kind: 'canvas',
+    id: 'annotated',
+    name: 'Annotated',
+    nodes: [
+        { id: 'plan-group', kind: 'group', title: 'Plan', x: -100, y: -100, w: 800, h: 500 },
+        { id: 'plan-sketch', kind: 'drawing', title: 'Sketch', x: 0, y: 0, w: 300, h: 200, viewId: 'sketch' }
+    ],
+    edges: [],
+    texts: [{ id: 'heading', x: -400, y: -300, text: 'Release plan\nPhase one', size: 24, bold: true }],
+    lines: [{ id: 'arrow', x: 350, y: 100, endX: 900, endY: 100, stroke: 'blue', strokeWidth: 2, strokeStyle: 'dashed', arrowEnd: true }],
+    layouts: []
+} as unknown as ProjectView;
+
 /* A canvas with a file and a chat, each of which reads under a permission of its own. */
 const MIXED_NODES: ProjectNode[] = [
     { id: 'readme', kind: 'file', title: 'readme.md', x: 0, y: 0, w: 400, h: 300, path: 'readme.md' },
@@ -93,11 +108,12 @@ const MIXED_NODES: ProjectNode[] = [
 ];
 
 const VIEWS: ProjectView[] = [
-    { kind: 'canvas', id: 'board', name: 'Board', nodes: NODES, edges: [] } as unknown as ProjectView,
+    { kind: 'canvas', id: 'board', name: 'Board', nodes: NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView,
     { kind: 'diagram', id: 'flow', name: 'Flow' },
     { kind: 'drawing', id: 'sketch', name: 'Sketch' },
     VECTORS,
-    { kind: 'canvas', id: 'mixed', name: 'Mixed', nodes: MIXED_NODES, edges: [] } as unknown as ProjectView
+    ANNOTATED,
+    { kind: 'canvas', id: 'mixed', name: 'Mixed', nodes: MIXED_NODES, edges: [], texts: [], layouts: [] } as unknown as ProjectView
 ];
 
 const FILES: Record<string, string> = { '/work/a/plan.md': '# Plan\n\nThe plan file.', '/work/a/readme.md': '# Readme\n\nThe readme file.' };
@@ -476,6 +492,47 @@ describe('a render of a canvas or some nodes of one', () => {
         expect(viewBoxOf(svg).slice(0, 2)).toEqual([-2032, -632]);
     });
 
+    test('draws the texts and lines a person drew on a canvas, between its groups and its other nodes as on the canvas', async () => {
+        const svg = await svgOf(loaded(READS).host.render({ view: { id: 'annotated' } }, { format: 'svg', theme: 'dark' }));
+        const at = (part: string) => svg.indexOf(part);
+
+        // The heading spans -400..-234 by -300..-236 and the arrow, its head included, ends at 913; the group ends at 400 below.
+        expect(viewBoxOf(svg)).toEqual([-432, -332, 1377, 764]);
+        expect(svg).toContain('<tspan x="-396" y="-275.2">Release plan</tspan><tspan x="-396" y="-245.2">Phase one</tspan>');
+        expect(svg).toMatch(/<text data-text="heading" [^>]*font-weight="700"/);
+        expect(svg).toMatch(
+            new RegExp(
+                `<g data-mark="arrow"><path d="M350,100 L900,100" fill="none" stroke="${NODE_ACCENT_COLORS.blue}" stroke-width="2" stroke-dasharray="8 6"`
+            )
+        );
+        expect(svg.match(/<g data-mark="arrow">(.*?)<\/g>/)?.[1]?.match(/<path /g)).toHaveLength(2);
+        expect(at('data-node="plan-group"')).toBeLessThan(at('<g fill="none" stroke='));
+        expect(at('<g fill="none" stroke=')).toBeLessThan(at('data-mark="arrow"'));
+        expect(at('data-mark="arrow"')).toBeLessThan(at('data-text="heading"'));
+        expect(at('data-text="heading"')).toBeLessThan(at('data-node="plan-sketch"'));
+    });
+
+    test('leaves the texts and lines of the canvas out of some nodes of it, which name nodes alone', async () => {
+        const svg = await svgOf(loaded(READS).host.render({ nodes: [{ id: 'plan-sketch' }] }, { format: 'svg' }));
+
+        expect(svg).not.toContain('data-text');
+        expect(svg).not.toContain('data-mark');
+        expect(viewBoxOf(svg)).toEqual([-32, -32, 364, 264]);
+    });
+
+    test('draws the texts and lines of a canvas on screen as it holds them, and none a collapsed group hides', async () => {
+        const live = defaultCanvases.of('annotated');
+
+        live.getState().loadView(ANNOTATED as Parameters<ReturnType<typeof live.getState>['loadView']>[0], null);
+        live.setState({ texts: { heading: { ...live.getState().texts.heading!, text: 'Moved on screen' } }, hidden: new Set(['arrow']) });
+
+        const svg = await svgOf(loaded(READS).host.render({ view: { id: 'annotated' } }, { format: 'svg' }));
+
+        defaultCanvases.release('annotated');
+        expect(svg).toContain('Moved on screen');
+        expect(svg).not.toContain('data-mark');
+    });
+
     test('answers unavailable for an SVG of a canvas that holds more than vectors, and for nodes of two canvases', async () => {
         const api = loaded(READS);
 
@@ -691,6 +748,23 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         expect(mixedHtml).toContain('The readme file.');
         expect(mixedHtml).toContain('turn 1 of the thread.');
         expect(mixedHtml).toContain('turn 300 of the thread.');
+    });
+
+    test('captures the texts and lines drawn on a canvas, laid out with the box they widen', async () => {
+        const taken = camera();
+        const api = loaded(READS);
+
+        expect(await outsideAct(() => api.host.render({ view: { id: 'annotated' } }, { format: 'png', scale: 1 }))).toEqual({ ok: true, value: PNG });
+        expect(taken[0]?.format === 'png' ? taken[0].width : null).toBe(1377);
+
+        const html = taken[0]?.html ?? '';
+
+        expect(html).toContain('data-scene-text="heading"');
+        expect(html).toContain('Release plan\nPhase one');
+        expect(html).toMatch(/data-scene-mark="arrow"[^>]*stroke-width="2"/);
+        expect(html).toContain('stroke-dasharray="8 6"');
+        expect(html.indexOf('data-scene-node="plan-group"')).toBeLessThan(html.indexOf('data-scene-text="heading"'));
+        expect(html.indexOf('data-scene-text="heading"')).toBeLessThan(html.indexOf('data-scene-node="plan-sketch"'));
     });
 
     test('draws a chat as its whole thread, its first turn and its last, never only what a view of it shows', async () => {
