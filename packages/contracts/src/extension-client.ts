@@ -89,7 +89,7 @@ export const EXTENSION_CALLS_WITHOUT_PERMISSION: readonly string[] = [
     // The dialog is the person's consent, and it reaches only the file they chose.
     'host.saveFile',
     'host.pickFile',
-    // A file asks `files.read`, which depends on the target, so the call asks it itself (`renderPermission`).
+    // What it asks depends on the target and, for a node or a view, on its kind, so the call asks it itself (`renderPermissions`).
     'host.render',
     'host.openSettings',
     'host.confirm',
@@ -378,9 +378,26 @@ export function copyContentRefusal(content: object): { code: 'unavailable' | 'li
 export const RENDER_PAPER_SIZES = ['A4', 'A3', 'Letter', 'Legal'] as const;
 export const RENDER_ORIENTATIONS = ['portrait', 'landscape'] as const;
 export const RENDER_MARGINS = ['default', 'none'] as const;
-export const RENDER_FORMATS = ['pdf'] as const;
+export const RENDER_FORMATS = ['pdf', 'png', 'svg'] as const;
+export type ExtensionRenderFormat = (typeof RENDER_FORMATS)[number];
 const RENDER_THEMES = ['light', 'dark'];
-const RENDER_TARGET_KEYS = ['file', 'component', 'html'];
+const RENDER_TARGET_KEYS = ['file', 'component', 'html', 'node', 'view'];
+/* The bounds of a PNG's layout width and scale, the same as the shell's (`RENDER_PNG_MAX_WIDTH`, `@ruimte/desktop-bridge`). */
+export const RENDER_PNG_MAX_WIDTH = 8192;
+export const RENDER_PNG_MIN_SCALE = 0.5;
+export const RENDER_PNG_MAX_SCALE = 4;
+
+/*
+ * What a node or a view of each kind renders to, and the permissions it asks beside `context.read`. Every other kind
+ * answers `unavailable`. A file, a component or HTML handed in directly renders to `pdf` and `png`.
+ */
+export const RENDER_KINDS: Readonly<Record<string, { formats: readonly ExtensionRenderFormat[]; permissions: readonly string[] }>> = {
+    file: { formats: ['pdf', 'png'], permissions: ['files.read'] },
+    note: { formats: ['pdf', 'png'], permissions: [] },
+    drawing: { formats: ['png', 'svg'], permissions: [] },
+    diagram: { formats: ['png', 'svg'], permissions: [] }
+};
+const DIRECT_RENDER_FORMATS: readonly ExtensionRenderFormat[] = ['pdf', 'png'];
 
 export interface ExtensionRenderPage {
     size?: (typeof RENDER_PAPER_SIZES)[number];
@@ -401,10 +418,10 @@ export function renderProblem(target: unknown, options: unknown): string | null 
     const named = typeof target === 'object' && target !== null ? RENDER_TARGET_KEYS.filter((key) => key in target) : [];
 
     if (named.length !== 1) {
-        return 'render: target is one of { file }, { component } or { html }';
+        return 'render: target is one of { file }, { component }, { html }, { node } or { view }';
     }
 
-    const { file, component, props, html } = target as { file?: unknown; component?: unknown; props?: unknown; html?: unknown };
+    const { file, component, props, html, node, view } = target as Record<string, unknown>;
 
     if (named[0] === 'file' && (typeof file !== 'string' || file === '')) {
         return 'render: file is the path of a file of the project';
@@ -426,14 +443,42 @@ export function renderProblem(target: unknown, options: unknown): string | null 
         return 'render: html must be a string';
     }
 
+    for (const [key, ref] of [
+        ['node', node],
+        ['view', view]
+    ] as const) {
+        if (
+            named[0] === key &&
+            (typeof ref !== 'object' || ref === null || typeof (ref as { id?: unknown }).id !== 'string' || (ref as { id: string }).id === '')
+        ) {
+            return `render: ${key} is a ${key === 'node' ? 'NodeRef' : 'ViewRef'}, { id }`;
+        }
+    }
+
     if (typeof options !== 'object' || options === null) {
         return `render: options name a format, one of ${RENDER_FORMATS.join(', ')}`;
     }
 
-    const { format, theme, page, css, title } = options as Record<string, unknown>;
+    const { format, theme, page, css, title, width, scale } = options as Record<string, unknown>;
 
     if (format === undefined || !oneOf(format, RENDER_FORMATS)) {
         return `render: format is one of ${RENDER_FORMATS.join(', ')}`;
+    }
+
+    if (page !== undefined && format !== 'pdf') {
+        return 'render: page is for a pdf';
+    }
+
+    if ((width !== undefined || scale !== undefined) && format !== 'png') {
+        return 'render: width and scale are for a png';
+    }
+
+    if (width !== undefined && (typeof width !== 'number' || !Number.isInteger(width) || width < 1 || width > RENDER_PNG_MAX_WIDTH)) {
+        return `render: width is a whole number of pixels from 1 to ${RENDER_PNG_MAX_WIDTH}`;
+    }
+
+    if (scale !== undefined && (typeof scale !== 'number' || !(scale >= RENDER_PNG_MIN_SCALE && scale <= RENDER_PNG_MAX_SCALE))) {
+        return `render: scale is a number from ${RENDER_PNG_MIN_SCALE} to ${RENDER_PNG_MAX_SCALE}`;
     }
 
     if (!oneOf(theme, RENDER_THEMES)) {
@@ -471,9 +516,37 @@ export function renderProblem(target: unknown, options: unknown): string | null 
     return null;
 }
 
-/* The permission a render of this target needs: a file is read, as `files.readBytes` reads it; a component or HTML needs none. */
-export function renderPermission(target: object): string | null {
-    return 'file' in target ? 'files.read' : null;
+/*
+ * The permissions a render of this target needs before it is looked at: a file is read, as `files.readBytes` reads it; a
+ * node or a view needs `context.read`, and then what its kind asks (`renderKindPermissions`); a component or HTML none.
+ */
+export function renderPermissions(target: object): readonly string[] {
+    if ('file' in target) {
+        return ['files.read'];
+    }
+
+    return 'node' in target || 'view' in target ? ['context.read'] : [];
+}
+
+/* What a node or a view of this kind asks beside `context.read`, or null for a kind that does not render. */
+export function renderKindPermissions(kind: string): readonly string[] | null {
+    return Object.hasOwn(RENDER_KINDS, kind) ? RENDER_KINDS[kind]!.permissions : null;
+}
+
+/*
+ * Why a render to `format` is unavailable for what it draws, or null when it renders: a node or a view by its kind, or
+ * null for a file, a component or HTML handed in directly. SVG is only for a drawing or a diagram, which are vectors.
+ */
+export function renderUnavailable(kind: string | null, format: ExtensionRenderFormat): string | null {
+    if (kind === null) {
+        return DIRECT_RENDER_FORMATS.includes(format) ? null : `Only a drawing or a diagram renders to ${format}`;
+    }
+
+    if (!Object.hasOwn(RENDER_KINDS, kind)) {
+        return `A ${kind} cannot be rendered`;
+    }
+
+    return RENDER_KINDS[kind]!.formats.includes(format) ? null : `A ${kind} cannot be rendered to ${format}`;
 }
 
 /* What an extension's `locales/<language>.json` holds: words, by key, nested as deep as it likes. */

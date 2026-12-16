@@ -5,18 +5,20 @@ import { snapshot, SnapshotError } from './snapshot';
 
 /*
  * A whole export to PDF: the target drawn on the stage at the width of a page's content, in the theme asked for, taken as
- * one self-contained document once it settled, and printed by the shell in a hidden window of its own. Each step throws a
- * `RenderError` under the code an extension reads, and the stage comes down whatever happens.
+ * one self-contained document once it settled, and printed by the shell in a hidden window of its own. With `image` it is
+ * a PNG instead, drawn at that width and captured whole. Each step throws a `RenderError` under the code an extension
+ * reads, and the stage comes down whatever happens.
  */
 export async function exportDocument(request: ExportRequest): Promise<Uint8Array> {
     const layout = pageLayout(request.page);
+    const { image } = request;
     const html = await renderOnStage(
         {
             target: request.target,
             within: request.within,
             link: request.link,
             theme: request.theme,
-            width: layout.contentWidthPx,
+            width: image?.width ?? layout.contentWidthPx,
             ...(request.deadlineMs === undefined ? {} : { deadlineMs: request.deadlineMs }),
             ...(request.clock === undefined ? {} : { clock: request.clock })
         },
@@ -24,15 +26,15 @@ export async function exportDocument(request: ExportRequest): Promise<Uint8Array
             request.between();
 
             // A row never breaks across pages and does not shrink, so one taller than a page would lose its end.
-            if (rowsTallerThanPage(container, layout).length > 0) {
+            if (image === undefined && rowsTallerThanPage(container, layout).length > 0) {
                 throw new RenderError('failed', `A table row is taller than a ${layout.size} page and would be cut off`);
             }
 
             try {
                 return await snapshot(container, {
-                    format: 'pdf',
+                    format: image === undefined ? 'pdf' : 'png',
                     theme: request.theme,
-                    page: request.page,
+                    ...(image === undefined ? { page: request.page } : {}),
                     privatePaths: request.privatePaths,
                     ...(request.css === undefined ? {} : { css: request.css }),
                     ...(request.title === undefined ? {} : { title: request.title })
@@ -45,11 +47,11 @@ export async function exportDocument(request: ExportRequest): Promise<Uint8Array
 
     request.between();
 
-    const printed = await request.print({
-        format: 'pdf',
-        html,
-        page: { size: layout.size, landscape: layout.orientation === 'landscape', margins: layout.margins }
-    });
+    const printed = await request.print(
+        image === undefined
+            ? { format: 'pdf', html, page: { size: layout.size, landscape: layout.orientation === 'landscape', margins: layout.margins } }
+            : { format: 'png', html, width: image.width, scale: image.scale }
+    );
 
     request.between();
 

@@ -1064,7 +1064,9 @@ export function clientContract(open: OpenClientWorld): void {
                 error: { code: 'unavailable', message: 'Rendering to PDF needs the desktop app' }
             });
             expect(() => world.api.host.render({} as never, { format: 'pdf' })).toThrow(TypeError);
-            expect(() => world.api.host.render({ html: '<p>Hi</p>' }, { format: 'png' } as never)).toThrow(TypeError);
+            expect(() => world.api.host.render({ html: '<p>Hi</p>' }, { format: 'jpeg' } as never)).toThrow(TypeError);
+            expect(() => world.api.host.render({ html: '<p>Hi</p>' }, { format: 'svg', scale: 2 })).toThrow(TypeError);
+            expect(() => world.api.host.render({ node: 'note-1' } as never, { format: 'png' })).toThrow(TypeError);
             expect(() => world.api.host.render({ html: '<p>Hi</p>' }, { format: 'pdf', page: { size: 'A5' } } as never)).toThrow(TypeError);
             expect(() => world.api.host.render({ component: ((props: object) => props) as never }, { format: 'pdf' })).toThrow(TypeError);
         });
@@ -1083,6 +1085,45 @@ export function clientContract(open: OpenClientWorld): void {
             expect(await reading.api.host.render({ file: '../elsewhere.md' }, { format: 'pdf' })).toMatchObject({
                 ok: false,
                 error: { code: 'outside-project' }
+            });
+        });
+
+        test('asks context.read for a node or a view, and answers which kinds and formats it renders', async () => {
+            const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+            const seed: WorldSeed = { nodes: [{ id: 'shell-1', kind: 'terminal', title: 'Shell', text: '$ ls' }] };
+            const browser = await open({ 'context.read': 'Reads' }, seed);
+
+            expect(await browser.api.host.render({ node: { id: SEED.node.id } }, { format: 'png' })).toStrictEqual({
+                ok: false,
+                error: { code: 'unavailable', message: 'Rendering to PNG needs the desktop app' }
+            });
+
+            const without = await open({}, { printer: { pdf: png } });
+
+            expect(await without.api.host.render({ node: { id: SEED.node.id } }, { format: 'png' })).toStrictEqual({
+                ok: false,
+                error: { code: 'permission-denied', message: `${NAME} did not ask for the permission context.read in its manifest` }
+            });
+
+            const reading = await open({ 'context.read': 'Reads' }, { ...seed, printer: { pdf: png } });
+            const answers = await Promise.all([
+                reading.api.host.render({ node: { id: 'shell-1' } }, { format: 'png' }),
+                reading.api.host.render({ view: { id: SEED.view.id } }, { format: 'png' }),
+                reading.api.host.render({ node: { id: SEED.node.id } }, { format: 'svg' }),
+                reading.api.host.render({ html: '<p>Hi</p>' }, { format: 'svg' }),
+                reading.api.host.render({ node: { id: 'gone' } }, { format: 'png' })
+            ]);
+
+            expect(answers).toStrictEqual([
+                { ok: false, error: { code: 'unavailable', message: 'A terminal cannot be rendered' } },
+                { ok: false, error: { code: 'unavailable', message: 'A canvas cannot be rendered' } },
+                { ok: false, error: { code: 'unavailable', message: 'A note cannot be rendered to svg' } },
+                { ok: false, error: { code: 'unavailable', message: 'Only a drawing or a diagram renders to svg' } },
+                { ok: false, error: { code: 'not-found', message: 'There is no node gone in this project' } }
+            ]);
+            expect(await reading.api.host.render({ node: { id: SEED.node.id } }, { format: 'png', width: 320, scale: 1 })).toStrictEqual({
+                ok: true,
+                value: png
             });
         });
 

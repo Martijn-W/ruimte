@@ -11,8 +11,10 @@ import {
     extensionWord,
     lazyComponentProblem,
     pickFileProblem,
-    renderPermission,
+    renderKindPermissions,
+    renderPermissions,
     renderProblem,
+    renderUnavailable,
     saveFileProblem,
     shortcutProblem,
     writeBytesProblem
@@ -48,6 +50,33 @@ function assertLazy(surface: Lazy, what: string): void {
     if (problem !== null) {
         throw new TypeError(problem);
     }
+}
+
+/* The kind of the node or view a render names, or null for a file, a component or HTML; one the host lacks is `not-found`. */
+function renderedKind(host: TestHost, target: object): string | null {
+    if ('node' in target) {
+        const { id } = target.node as NodeRef;
+        const node = host.nodes.get(id);
+
+        if (node === undefined) {
+            throw new Refused('not-found', `There is no node ${id} in this project`);
+        }
+
+        return node.kind;
+    }
+
+    if ('view' in target) {
+        const { id } = target.view as ViewRef;
+        const view = host.views.find((candidate) => candidate.id === id);
+
+        if (view === undefined) {
+            throw new Refused('not-found', `There is no view ${id} in this project`);
+        }
+
+        return view.kind;
+    }
+
+    return null;
 }
 
 function useHost(host: TestHost): void {
@@ -740,16 +769,27 @@ export function clientApi(host: TestHost) {
                 assertShape(renderProblem(target, options));
 
                 return host.settle('host.render', [target, options], async () => {
-                    const permission = renderPermission(target);
-
-                    if (permission !== null) {
+                    for (const permission of renderPermissions(target)) {
                         host.permit(permission);
+                    }
+
+                    // A node or a view asks what its kind reads too, all of it before anything is drawn.
+                    const kind = renderedKind(host, target);
+
+                    for (const permission of (kind === null ? null : renderKindPermissions(kind)) ?? []) {
+                        host.permit(permission);
+                    }
+
+                    const unavailable = renderUnavailable(kind, options.format);
+
+                    if (unavailable !== null) {
+                        throw new Refused('unavailable', unavailable);
                     }
 
                     const answer = host.answers.render;
 
                     if (answer === undefined) {
-                        throw new Refused('unavailable', 'Rendering to PDF needs the desktop app');
+                        throw new Refused('unavailable', `Rendering to ${options.format.toUpperCase()} needs the desktop app`);
                     }
 
                     if ('file' in target) {

@@ -12,10 +12,12 @@ export type RenderTheme = 'light' | 'dark';
 
 /*
  * What is drawn. A file is read as the machine holds it, never from an open editor, and drawn as a document: markdown,
- * code or an image. A component is an extension's own, loaded lazily. HTML is foreign markup, cleaned before it is drawn.
+ * code or an image. Markdown is text such as a note's, drawn as a file at `path` would be, which its links and pictures
+ * count from. A component is an extension's own, loaded lazily. HTML is foreign markup, cleaned before it is drawn.
  */
 export type RenderTarget =
     | { kind: 'file'; path: string }
+    | { kind: 'markdown'; text: string; path: string }
     | { kind: 'component'; load: () => Promise<{ default: ComponentType<object> }>; props?: object }
     | { kind: 'html'; html: string };
 
@@ -43,18 +45,28 @@ export interface StageRequest {
     clock?: RenderClock;
 }
 
-/* A whole export: drawn on the stage, taken as one document and printed by the shell. */
+/* What a PNG lays out at without a width of its own, such as a file or a view, in CSS pixels. */
+export const RENDER_IMAGE_WIDTH = 800;
+
+/* A PNG of what is drawn: laid out at `width` CSS pixels and taken at `scale` image pixels for each. */
+export interface ImageOutput {
+    width: number;
+    scale: number;
+}
+
+/* A whole export: drawn on the stage, taken as one document and printed by the shell, as a PDF or with `image` a PNG. */
 export interface ExportRequest {
     target: RenderTarget;
     within: string;
     link: Transport;
     theme: RenderTheme;
     page: ExtensionRenderPage;
+    image?: ImageOutput;
     css?: string;
     title?: string;
     /* Paths no attribute of the document may keep, such as the project folder. */
     privatePaths: readonly string[];
-    /* The shell's print of a document, which the caller found on the bridge. */
+    /* The shell's print or capture of a document, which the caller found on the bridge. */
     print: (request: RenderDocumentRequest) => Promise<RenderDocumentResult>;
     /* Throws once the call should go no further, between its steps: the window moved, or the extension went. */
     between: () => void;

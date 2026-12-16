@@ -14,7 +14,9 @@ import {
     extensionProjectPath,
     extensionWord,
     pickFileProblem,
-    renderPermission,
+    renderKindPermissions,
+    renderPermissions,
+    renderUnavailable,
     renderProblem,
     SAVE_FILE_NAME_MAX_BYTES,
     saveFileProblem,
@@ -222,7 +224,17 @@ describe('what an extension renders', () => {
         [{ html: 3 }, { format: 'pdf' }, 'html'],
         [{ html: '<p>' }, undefined, 'options'],
         [{ html: '<p>' }, {}, 'format'],
-        [{ html: '<p>' }, { format: 'png' }, 'format'],
+        [{ html: '<p>' }, { format: 'jpeg' }, 'format'],
+        [{ node: 'a' }, { format: 'png' }, 'node'],
+        [{ view: {} }, { format: 'png' }, 'view'],
+        [{ node: { id: 'a' }, view: { id: 'b' } }, { format: 'png' }, 'target'],
+        [{ html: '<p>' }, { format: 'png', page: { size: 'A4' } }, 'page'],
+        [{ html: '<p>' }, { format: 'svg', scale: 2 }, 'scale'],
+        [{ html: '<p>' }, { format: 'png', width: 0 }, 'width'],
+        [{ html: '<p>' }, { format: 'png', width: 8193 }, 'width'],
+        [{ html: '<p>' }, { format: 'png', width: 10.5 }, 'width'],
+        [{ html: '<p>' }, { format: 'png', scale: 5 }, 'scale'],
+        [{ html: '<p>' }, { format: 'png', scale: Number.NaN }, 'scale'],
         [{ html: '<p>' }, { format: 'pdf', theme: 'sepia' }, 'theme'],
         [{ html: '<p>' }, { format: 'pdf', page: { size: 'A5' } }, 'page.size'],
         [{ html: '<p>' }, { format: 'pdf', page: { orientation: 'upright' } }, 'page.orientation'],
@@ -234,10 +246,32 @@ describe('what an extension renders', () => {
         expect(renderProblem(target, options)).toContain(part === 'component' ? 'lazy import' : part);
     });
 
-    test('asks files.read for a file and nothing for a component or HTML', () => {
-        expect(renderPermission({ file: 'notes.md' })).toBe('files.read');
-        expect(renderPermission({ component: lazy })).toBeNull();
-        expect(renderPermission({ html: '<p>' })).toBeNull();
+    test('takes a node or a view by its id, and a png at a width and scale', () => {
+        expect(renderProblem({ node: { id: 'note-1' } }, { format: 'png', width: 640, scale: 2 })).toBeNull();
+        expect(renderProblem({ view: { id: 'diagram-1' } }, { format: 'svg', theme: 'dark' })).toBeNull();
+        expect(renderProblem({ view: { id: 'diagram-1' } }, { format: 'png', scale: 0.5 })).toBeNull();
+    });
+
+    test('asks files.read for a file, context.read for a node or a view and nothing for a component or HTML', () => {
+        expect(renderPermissions({ file: 'notes.md' })).toEqual(['files.read']);
+        expect(renderPermissions({ node: { id: 'a' } })).toEqual(['context.read']);
+        expect(renderPermissions({ view: { id: 'a' } })).toEqual(['context.read']);
+        expect(renderPermissions({ component: lazy })).toEqual([]);
+        expect(renderPermissions({ html: '<p>' })).toEqual([]);
+    });
+
+    test('asks what the kind reads on top, and says which kinds and formats render', () => {
+        expect(renderKindPermissions('file')).toEqual(['files.read']);
+        expect(renderKindPermissions('drawing')).toEqual([]);
+        expect(renderKindPermissions('terminal')).toBeNull();
+        expect(renderKindPermissions('toString')).toBeNull();
+        expect(renderUnavailable('diagram', 'svg')).toBeNull();
+        expect(renderUnavailable('note', 'png')).toBeNull();
+        expect(renderUnavailable('note', 'svg')).toBe('A note cannot be rendered to svg');
+        expect(renderUnavailable('drawing', 'pdf')).toBe('A drawing cannot be rendered to pdf');
+        expect(renderUnavailable('terminal', 'png')).toBe('A terminal cannot be rendered');
+        expect(renderUnavailable(null, 'png')).toBeNull();
+        expect(renderUnavailable(null, 'svg')).toBe('Only a drawing or a diagram renders to svg');
     });
 });
 

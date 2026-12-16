@@ -131,12 +131,12 @@ export function paintElements(ctx: CanvasRenderingContext2D, elements: readonly 
     }
 }
 
-export function paintOptions(): Pick<PaintOptions, 'palette' | 'paper' | 'edge' | 'fonts'> {
+export function paintOptions(scope?: Element): Pick<PaintOptions, 'palette' | 'paper' | 'edge' | 'fonts'> {
     return {
-        palette: readPalette(),
-        paper: readPaper(),
-        edge: readEdge(),
-        fonts: readFontStacks()
+        palette: readPalette(scope),
+        paper: readPaper(scope),
+        edge: readEdge(scope),
+        fonts: readFontStacks(scope)
     };
 }
 

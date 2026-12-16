@@ -93,9 +93,11 @@ export interface TestHostAnswers {
     /** The file the person picks in the dialog of `host.pickFile`; null is a cancelled dialog. Unanswered, it answers `unavailable`, as in a browser. */
     pickFile?: PickedFile | null | ((options: { extensions: string[] }) => PickedFile | null);
     /**
-     * The bytes of the PDF the desktop app prints for `host.render`, handed the target and options as the extension gave
+     * The bytes of the PDF, PNG or SVG Ruimte makes for `host.render`, handed the target and options as the extension gave
      * them; throw `refusal(code, message)` for a render that fails, such as `timeout`. Unanswered, it answers
-     * `unavailable`, as in a browser. The permission and the project folder are held first, as in Ruimte.
+     * `unavailable`, as in a browser. The permissions and the project folder are held first, as in Ruimte: a `node` or
+     * `view` is looked up in the host, `not-found` when it holds none, and asks what its kind reads, and a kind or format
+     * that does not render answers `unavailable` before this is asked.
      */
     render?(target: RenderTarget<unknown>, options: RenderOptions): Answer<Uint8Array>;
     /**

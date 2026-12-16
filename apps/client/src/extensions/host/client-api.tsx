@@ -21,8 +21,11 @@ import {
     lazyComponentProblem,
     missingPermissionMessage,
     pickFileProblem,
-    renderPermission,
+    renderKindPermissions,
+    renderPermissions,
     renderProblem,
+    renderUnavailable,
+    resolveStoredPath,
     saveFileProblem,
     type ExtensionActionInput,
     type ExtensionActionName,
@@ -30,6 +33,7 @@ import {
     type ExtensionDatabaseValue,
     type ExtensionErrorCode,
     type ExtensionManifest,
+    type ExtensionRenderFormat,
     type ExtensionRenderPage,
     type ExtensionResult,
     type NodeAccent,
@@ -73,7 +77,8 @@ import { focusView } from '@/extensions/view-focus';
 import { sanitizeForeignHtml } from '@/foreign-html';
 import { basenameOf, isUnderFolder } from '@/paths/file-path';
 import { revealNode } from '@/project/views';
-import { RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
+import { exportKindRegistry, filePathOf, type ExportSubject } from '@/registry/export-kinds';
+import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
 import { canvasOfNode, focusedCanvas, useCanvas, useCanvasStore, type CanvasState } from '@/state/canvas';
 import { currentEndpointId, useEndpointId } from '@/state/current-endpoint';
 import { useDocument } from '@/state/document';
@@ -95,6 +100,7 @@ import { isUnsavedDraft, useTextDrafts } from '@/state/text-drafts';
 import { useTheme as useUiTheme } from '@/state/theme';
 import { useToasts } from '@/state/toasts';
 import { useUi } from '@/state/ui';
+import { nodesOfView } from '@/state/view-nodes';
 import { IS_STATION } from '@/station';
 import { openFileLink } from '@/surface/panels/file-links';
 import { machineTransport, TransportError, type Transport } from '@/transport';
@@ -374,14 +380,60 @@ async function pickedFile(extensions: readonly string[]): Promise<{ name: string
 }
 
 /* What `host.render` is handed, as the API names it. */
-type PublicRenderTarget<Props> = { file: string } | { component: LazyComponent<Props>; props?: Props } | { html: string };
+type PublicRenderTarget<Props> =
+    | { file: string }
+    | { component: LazyComponent<Props>; props?: Props }
+    | { html: string }
+    | { node: { id: string } }
+    | { view: { id: string } };
 
 interface PublicRenderOptions {
-    format: 'pdf';
+    format: ExtensionRenderFormat;
     theme?: 'light' | 'dark';
     page?: ExtensionRenderPage;
     css?: string;
     title?: string;
+    width?: number;
+    scale?: number;
+}
+
+/* A PNG is twice as sharp as its layout unless the call says otherwise, so it still reads dropped into a document. */
+const RENDER_DEFAULT_SCALE = 2;
+
+/* The node or view a render names, in the project the call began in: a node on any canvas of it, never one elsewhere. */
+function renderedSubject(target: { node: { id: string } } | { view: { id: string } }): ExportSubject {
+    const { views } = useDocument.getState();
+
+    if ('view' in target) {
+        const view = views.find((candidate) => candidate.id === target.view.id);
+
+        if (view === undefined) {
+            throw new Refused('not-found', `There is no view ${target.view.id} in this project`);
+        }
+
+        return { from: 'view', view };
+    }
+
+    // A canvas on screen holds its nodes as they are now; one off screen as the document has them.
+    const live = canvasOfNode(target.node.id)?.getState().nodes[target.node.id];
+
+    if (live !== undefined) {
+        return { from: 'node', node: live };
+    }
+
+    for (const view of views) {
+        const node = nodesOfView(view).find((candidate) => candidate.id === target.node.id);
+
+        if (node !== undefined) {
+            return { from: 'node', node };
+        }
+    }
+
+    throw new Refused('not-found', `There is no node ${target.node.id} in this project`);
+}
+
+function kindOfSubject(subject: ExportSubject): string {
+    return subject.from === 'node' ? subject.node.kind : subject.view.kind;
 }
 
 /* A component of an extension as the stage draws it: under its own name for the hooks, and with no boundary, so a throw fails the render. */
@@ -1664,51 +1716,99 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                 assertShape(renderProblem(target, options));
 
                 return settle('host.render', async () => {
-                    const permission = renderPermission(target);
-
-                    if (permission !== null) {
+                    for (const permission of renderPermissions(target)) {
                         permit(permission);
                     }
 
-                    const print = desktop()?.renderDocument;
-
-                    if (print === undefined) {
-                        throw new Refused('unavailable', 'Rendering to PDF needs the desktop app');
-                    }
-
                     const scope = callScope();
-                    const folder = useProject.getState().current?.folder ?? null;
-                    let staged: RenderTarget;
+                    const subject = 'node' in target || 'view' in target ? renderedSubject(target) : null;
+                    const kind = subject === null ? null : kindOfSubject(subject);
 
-                    if ('file' in target) {
-                        const read = readInProject(target.file);
-
-                        assertAnswers(scope.link, 'fs.readBytes');
-                        warnUnsaved(extension, scope.endpointId, read.path);
-                        staged = { kind: 'file', path: read.path };
-                    } else if ('component' in target) {
-                        staged = renderedComponent(extension, target.component, target.props);
-                    } else {
-                        staged = { kind: 'html', html: target.html };
+                    // What the kind reads is asked too, every part of it before anything is drawn.
+                    for (const permission of (kind === null ? null : renderKindPermissions(kind)) ?? []) {
+                        permit(permission);
                     }
 
-                    const title = options.title ?? ('file' in target ? basenameOf(target.file) : undefined);
+                    const unavailable = renderUnavailable(kind, options.format);
+
+                    if (unavailable !== null) {
+                        throw new Refused('unavailable', unavailable);
+                    }
+
+                    const print = desktop()?.renderDocument ?? null;
+                    const folder = useProject.getState().current?.folder ?? null;
+                    const theme = options.theme ?? useUiTheme.getState().resolved;
+                    // A window that moved to another machine or project, or an extension that went, gets no document.
+                    const between = () => {
+                        assertScope(scope);
+                        assertLive();
+                    };
+                    const common = {
+                        within: folder ?? '',
+                        link: scope.link,
+                        theme,
+                        page: options.page ?? {},
+                        privatePaths: folder === null ? [] : [folder],
+                        between,
+                        ...(options.css === undefined ? {} : { css: options.css })
+                    };
 
                     try {
+                        if (subject !== null && kind !== null) {
+                            const exporter = exportKindRegistry.find(kind);
+
+                            if (exporter === undefined || scope.projectId === null) {
+                                throw new Refused('unavailable', `A ${kind} cannot be rendered in this window`);
+                            }
+
+                            const stored = kind === 'file' ? filePathOf(subject) : null;
+                            const path = stored === null || folder === null ? null : resolveStoredPath(folder, stored);
+
+                            if (path !== null) {
+                                warnUnsaved(extension, scope.endpointId, path);
+                            }
+
+                            return await exporter.export({
+                                ...common,
+                                subject,
+                                format: options.format,
+                                scale: options.scale ?? RENDER_DEFAULT_SCALE,
+                                projectId: scope.projectId,
+                                print,
+                                ...(options.width === undefined ? {} : { width: options.width }),
+                                ...(options.title === undefined ? {} : { title: options.title })
+                            });
+                        }
+
+                        if (print === null) {
+                            throw new Refused('unavailable', `Rendering to ${options.format.toUpperCase()} needs the desktop app`);
+                        }
+
+                        let staged: RenderTarget;
+
+                        if ('file' in target) {
+                            const read = readInProject(target.file);
+
+                            assertAnswers(scope.link, 'fs.readBytes');
+                            warnUnsaved(extension, scope.endpointId, read.path);
+                            staged = { kind: 'file', path: read.path };
+                        } else if ('component' in target) {
+                            staged = renderedComponent(extension, target.component, target.props);
+                        } else if ('html' in target) {
+                            staged = { kind: 'html', html: target.html };
+                        } else {
+                            throw new Refused('unavailable', 'This target cannot be rendered');
+                        }
+
+                        const title = options.title ?? ('file' in target ? basenameOf(target.file) : undefined);
+
                         return await renderExport({
+                            ...common,
                             target: staged,
-                            within: folder ?? '',
-                            link: scope.link,
-                            theme: options.theme ?? useUiTheme.getState().resolved,
-                            page: options.page ?? {},
-                            privatePaths: folder === null ? [] : [folder],
                             print: (request) => print(request),
-                            // A window that moved to another machine or project, or an extension that went, gets no document.
-                            between: () => {
-                                assertScope(scope);
-                                assertLive();
-                            },
-                            ...(options.css === undefined ? {} : { css: options.css }),
+                            ...(options.format === 'png'
+                                ? { image: { width: options.width ?? RENDER_IMAGE_WIDTH, scale: options.scale ?? RENDER_DEFAULT_SCALE } }
+                                : {}),
                             ...(title === undefined ? {} : { title })
                         });
                     } catch (e) {

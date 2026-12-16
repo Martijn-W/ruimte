@@ -507,8 +507,19 @@ export interface PickedFile {
  * it signals what it still waits on with `data-render-pending` on an element. `html` is markup, cleaned of scripts,
  * handlers, frames and anything it would fetch before it is drawn; its styles hold only for itself, and global rules
  * such as `@font-face` and `@page` are left out.
+ *
+ * `node` and `view` are a node on any canvas of the open project, or one of its views, drawn whole whatever is selected
+ * in it. Both need `context.read`, and then what the kind reads: a file node or view `files.read` too, a note, a
+ * drawing or a diagram nothing more; a call short of any of them answers `permission-denied` before anything is drawn.
+ * A file or a note renders to `pdf` and `png`, a drawing or a diagram to `png` and `svg`; every other kind answers
+ * `unavailable`, naming it.
  */
-export type RenderTarget<Props = {}> = { file: string } | { component: LazyComponent<Props>; props?: Props } | { html: string };
+export type RenderTarget<Props = {}> =
+    | { file: string }
+    | { component: LazyComponent<Props>; props?: Props }
+    | { html: string }
+    | { node: NodeRef }
+    | { view: ViewRef };
 
 /** The page a render is printed on: A4 portrait with margins unless it says otherwise. */
 export interface RenderPage {
@@ -519,14 +530,23 @@ export interface RenderPage {
 }
 
 export interface RenderOptions {
-    format: 'pdf';
-    /** The theme the document is drawn in, whatever the window's own. The window's by default. */
+    /** `svg` only for a drawing or a diagram, which are vectors. */
+    format: 'pdf' | 'png' | 'svg';
+    /** The theme it is drawn in, whatever the window's own. The window's by default. */
     theme?: 'light' | 'dark';
+    /** For a `pdf` only. */
     page?: RenderPage;
-    /** Rules after Ruimte's own print rules, so they win. */
+    /** Rules after Ruimte's own print rules, so they win. Not for a drawing or a diagram, which bring their own look. */
     css?: string;
     /** The title of the document. The file's name for a file. */
     title?: string;
+    /**
+     * For a `png` only: the width a document lays out at, in CSS pixels from 1 to 8192. A node's own width by default,
+     * else 800. A drawing or a diagram is as large as what it holds.
+     */
+    width?: number;
+    /** For a `png` only: image pixels per CSS pixel, from 0.5 to 4, whatever the screen's density. 2 by default. */
+    scale?: number;
 }
 
 export const host: {
@@ -553,13 +573,14 @@ export const host: {
     pickFile(options?: { extensions?: string[] }): Promise<Result<PickedFile | null>>;
     /**
      * Draws `target` out of view in this window, waits until it settled (pictures, fonts, diagrams and whatever the
-     * component marks `data-render-pending`) and answers the bytes of the PDF, writing nothing. A file outside the project,
-     * or one that names a picture outside it or on the web, answers `outside-project`; a file that is HTML or no text
-     * `unavailable`; what does not settle within 30 seconds, or does not print within 30 more, `timeout`, so a call takes
-     * at most about a minute; content that failed, such as a diagram that cannot be drawn or a component that throws,
-     * `failed`; and a document past 32 MiB `limit`, as does a render while this window already prints three, so render a
-     * batch one after another. Only the desktop app prints: in a browser it answers `unavailable`. Throws for a target or
-     * options of the wrong shape.
+     * component marks `data-render-pending`) and answers the bytes of the PDF, PNG or SVG, writing nothing. A file outside
+     * the project, or one that names a picture outside it or on the web, answers `outside-project`; a file that is HTML or
+     * no text `unavailable`; a node or view not in the open project `not-found`; what does not settle within 30 seconds,
+     * or does not print within 30 more, `timeout`, so a call takes at most about a minute; content that failed, such as a
+     * diagram that cannot be drawn or a component that throws, `failed`; and a document past 32 MiB or a PNG past 32
+     * million pixels `limit`, as does a render while this window already prints three, so render a batch one after
+     * another. Only the desktop app prints and captures a document: in a browser a PDF, and a PNG of anything but a
+     * drawing or a diagram, answer `unavailable`. Throws for a target or options of the wrong shape.
      */
     render<Props = {}>(target: RenderTarget<Props>, options: RenderOptions): Promise<Result<Uint8Array>>;
     openSettings(): void;

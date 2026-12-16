@@ -1,9 +1,13 @@
 import type { ActionRegistry } from '@ruimte/actions';
 import { provideClientActionLoader } from '@/action-port/client-action-loader';
+import { diagramExportKind } from '@/diagram/export-kind';
+import { drawingExportKind } from '@/drawing/export-kind';
 import { watchNewClients } from '@/machine-ui/new-clients';
 import { provideExtensionChat } from '@/nodes/extension-chat';
 import { PlanSync } from '@/plan/plans';
+import { exportKindRegistry } from '@/registry/export-kinds';
 import { provideRender } from '@/render-port/render-port';
+import { fileExportKind, noteExportKind } from '@/render/export-kinds';
 import { useDocument } from '@/state/document';
 import { watchNodeActivity } from '@/state/node-activity';
 import { watchPushAttention } from '@/state/push-attention';
@@ -41,9 +45,9 @@ function loadActions(): Promise<ActionRegistry<void>> {
 }
 
 /*
- * Installs the late hooks: the loader of the action registry, the chat body of an extension, the render stage, the
- * live link of a text draft and what every machine's link is watched for. Once per process, whoever calls it first: `main.tsx`,
- * the DOM harness and the unit preload all take this same wiring.
+ * Installs the late hooks: the loader of the action registry, the chat body of an extension, the render stage and what
+ * it renders of each kind, the live link of a text draft and what every machine's link is watched for. Once per process,
+ * whoever calls it first: `main.tsx`, the DOM harness and the unit preload all take this same wiring.
  */
 export function installClientHooks(): ClientHooks {
     if (installed !== null) {
@@ -51,8 +55,10 @@ export function installClientHooks(): ClientHooks {
     }
     provideClientActionLoader(loadActions);
     provideExtensionChat();
-    // The stage, the snapshot and its print stylesheet load with the first export rather than with the start screen.
+    // The stage, the snapshot and its print stylesheet load with the first export rather than with the start screen, and
+    // so does each kind's painter.
     provideRender(async (request) => (await import('@/render/export')).exportDocument(request));
+    exportKindRegistry.add(fileExportKind, noteExportKind, drawingExportKind, diagramExportKind);
     installCommands();
     installSettingsSections();
     installWindowDialogs();

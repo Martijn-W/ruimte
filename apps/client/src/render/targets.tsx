@@ -152,6 +152,14 @@ function TargetBody({ target }: { target: RenderTarget }) {
         return <HtmlTarget html={target.html} />;
     }
 
+    if (target.kind === 'markdown') {
+        return (
+            <DocumentImageContext.Provider value={drawStageImage}>
+                <MarkdownDocument path={target.path} text={target.text} />
+            </DocumentImageContext.Provider>
+        );
+    }
+
     return <ComponentTarget load={target.load} props={target.props ?? {}} />;
 }
 
