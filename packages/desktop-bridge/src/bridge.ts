@@ -259,8 +259,9 @@ export interface DesktopBridge {
     /* The same dialog for a file too large to hold in the page, written as it arrives. Without it the
        client saves only what fits in memory. */
     saveFileStream?: SaveFileStreamBridge;
-    /* Prints a whole static html document the page made (`format: 'pdf'`) in a hidden window without scripts
-       and answers the bytes, or why not. Without it a page has no PDF of its own content. */
+    /* Prints a whole static html document the page made to a PDF or a PNG, in a hidden window without
+       scripts, and answers the bytes, or why not. Without it a page has no PDF or PNG of its own content.
+       A shell from before PNGs answers a `png` request with `failed`. */
     renderDocument?(request: RenderDocumentRequest): Promise<RenderDocumentResult>;
     /* Opens a temporary image copy in the system viewer; older shells fall back to a download. */
     openImage?(suggestedName: string, bytes: Uint8Array, mime: string): Promise<void>;

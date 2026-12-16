@@ -1,12 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { DESKTOP_APP_SCHEME } from '@ruimte/contracts';
-import type { RenderDocumentRequest, RenderDocumentResult, RenderPage } from '@ruimte/desktop-bridge';
+import type { RenderDocumentRequest, RenderDocumentResult, RenderPage, RenderPngRequest } from '@ruimte/desktop-bridge';
 import { electron } from '../electron';
-import { createRenderJobs, parseRenderRequest, RenderFailure, type RenderJob } from '../render-jobs';
+import { createRenderJobs, parseRenderRequest, pngCapture, pngLayout, RenderFailure, type PngLayout, type RenderJob } from '../render-jobs';
 import { RENDER_PARTITION, renderJobUrl, renderRequestAllowed } from '../web-guards';
 import type { DesktopIpc } from './ipc';
 
-const { BrowserWindow, session } = electron;
+const { BrowserWindow, screen, session } = electron;
 
 /* An isolated world of the shell's own: the document's policy has no `script-src`, and no page policy reaches here. */
 const READY_WORLD = 1201;
@@ -26,22 +26,46 @@ const READY_CODE = `(async () => {
     return {
         images: images.length,
         brokenImages: images.filter((image, i) => image.naturalWidth === 0 || !decoded[i]).length,
-        brokenFonts: [...document.fonts].filter((face) => face.status === 'error').length
+        brokenFonts: [...document.fonts].filter((face) => face.status === 'error').length,
+        height: Math.max(document.documentElement.scrollHeight, document.body?.scrollHeight ?? 0)
     };
 })()`;
+
+/* Two frames after the window grew, so the capture has its new size; a timer, since a hidden window may get no frame. */
+const FRAMES_CODE = `new Promise((done) => {
+    let frames = 0;
+    const tick = () => (++frames >= 2 ? done(true) : requestAnimationFrame(tick));
+    requestAnimationFrame(tick);
+    setTimeout(() => done(false), 250);
+})`;
+
+/* How often a capture that came back smaller than the grown window is taken again before the job gives up. */
+const CAPTURE_ATTEMPTS = 3;
 
 interface Readiness {
     images: number;
     brokenImages: number;
     brokenFonts: number;
+    /* In CSS pixels, at the width the document laid out at. */
+    height: number;
 }
 
 function isReadiness(value: unknown): value is Readiness {
     if (typeof value !== 'object' || value === null) {
         return false;
     }
-    const { images, brokenImages, brokenFonts } = value as Record<string, unknown>;
-    return typeof images === 'number' && typeof brokenImages === 'number' && typeof brokenFonts === 'number';
+    const { images, brokenImages, brokenFonts, height } = value as Record<string, unknown>;
+    return typeof images === 'number' && typeof brokenImages === 'number' && typeof brokenFonts === 'number' && typeof height === 'number';
+}
+
+/* The window of a PNG opens on the primary display, so its density is known before the first frame; the capture checks it. */
+function pngStart(request: RenderPngRequest): { layout: PngLayout; deviceScale: number; area: Electron.Rectangle } {
+    const display = screen.getPrimaryDisplay();
+    const layout = pngLayout(request.width, 1, request.scale, display.scaleFactor);
+    if (!layout.ok) {
+        throw new RenderFailure(layout.code, layout.message);
+    }
+    return { layout: layout.value, deviceScale: display.scaleFactor, area: display.workArea };
 }
 
 function pdfOptions(page: RenderPage): Electron.PrintToPDFOptions {
@@ -131,10 +155,11 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
             }
         };
         current();
+        const request = job.request;
+        const png = request.format === 'png' ? pngStart(request) : null;
         const window = new BrowserWindow({
             show: false,
-            width: 794,
-            height: 1123,
+            ...(png === null ? { width: 794, height: 1123 } : { width: png.layout.windowWidth, height: 600, x: png.area.x, y: png.area.y }),
             useContentSize: true,
             enableLargerThanScreen: true,
             paintWhenInitiallyHidden: true,
@@ -150,7 +175,9 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
                 devTools: false,
                 disableDialogs: true,
                 navigateOnDragDrop: false,
-                backgroundThrottling: false
+                backgroundThrottling: false,
+                // The zoom of this window alone, never of the origin, since jobs of other scales share the session.
+                zoomFactor: png?.layout.zoom ?? 1
             }
         });
         const contents = window.webContents;
@@ -169,13 +196,14 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
         });
         // Held only to race against; a crash after the job ended has nobody left to tell.
         stopped.catch(() => undefined);
+        const step = <T>(work: Promise<T>): Promise<T> => Promise.race([work, stopped]);
         try {
-            await Promise.race([contents.loadURL(renderJobUrl(job.token)), stopped]);
+            await step(contents.loadURL(renderJobUrl(job.token)));
             if (!served.delete(job.token)) {
                 throw new RenderFailure('failed', 'the document was not served');
             }
             current();
-            const readiness: unknown = await Promise.race([contents.executeJavaScriptInIsolatedWorld(READY_WORLD, [{ code: READY_CODE }]), stopped]);
+            const readiness: unknown = await step(contents.executeJavaScriptInIsolatedWorld(READY_WORLD, [{ code: READY_CODE }]));
             if (!isReadiness(readiness)) {
                 throw new RenderFailure('failed', 'the document did not say whether it is ready');
             }
@@ -183,14 +211,61 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
                 throw new RenderFailure('failed', `${readiness.brokenImages} images and ${readiness.brokenFonts} fonts of the document did not load`);
             }
             current();
-            const pdf = await Promise.race([contents.printToPDF(pdfOptions(job.request.page)), stopped]);
+            if (request.format === 'pdf') {
+                const pdf = await step(contents.printToPDF(pdfOptions(request.page)));
+                current();
+                return new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength);
+            }
+            const bytes = await capture(window, request, png!.deviceScale, readiness.height, step);
             current();
-            return new Uint8Array(pdf.buffer, pdf.byteOffset, pdf.byteLength);
+            return bytes;
         } finally {
             served.delete(job.token);
             job.signal.removeEventListener('abort', close);
             close();
         }
+    }
+
+    /*
+     * Grows the window to the whole document, checked against the limits first, and captures it. A
+     * capture at another density than the display said is scaled to the asked size; one that came back
+     * shorter than the window is taken again, and refused once the window would not grow.
+     */
+    async function capture(
+        window: Electron.BrowserWindow,
+        request: RenderPngRequest,
+        deviceScale: number,
+        height: number,
+        step: <T>(work: Promise<T>) => Promise<T>
+    ): Promise<Uint8Array> {
+        const planned = pngLayout(request.width, height, request.scale, deviceScale);
+        if (!planned.ok) {
+            throw new RenderFailure(planned.code, planned.message);
+        }
+        const layout = planned.value;
+        const contents = window.webContents;
+        window.setContentSize(layout.windowWidth, layout.windowHeight);
+        let refusal: { code: 'limit' | 'failed' | 'timeout'; message: string } = { code: 'failed', message: 'nothing was captured' };
+        for (let attempt = 0; attempt < CAPTURE_ATTEMPTS; attempt++) {
+            await step(contents.executeJavaScriptInIsolatedWorld(READY_WORLD, [{ code: FRAMES_CODE }]));
+            const image = await step(contents.capturePage());
+            const checked = pngCapture(image.getSize(), layout);
+            if (!checked.ok) {
+                refusal = checked;
+                continue;
+            }
+            const result = checked.value.resize ? image.resize({ width: layout.width, height: layout.height, quality: 'best' }) : image;
+            const size = result.getSize();
+            if (size.width !== layout.width || size.height !== layout.height) {
+                throw new RenderFailure(
+                    'failed',
+                    `the image came out ${size.width} by ${size.height} pixels where ${layout.width} by ${layout.height} were asked`
+                );
+            }
+            const png = result.toPNG();
+            return new Uint8Array(png.buffer, png.byteOffset, png.byteLength);
+        }
+        throw new RenderFailure(refusal.code, refusal.message);
     }
 
     ipc.handle('render:document', async (event, value: unknown): Promise<RenderDocumentResult> => {
