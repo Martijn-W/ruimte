@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FakeWatch } from '@adecore/agents/testing';
-import { FS_WRITE_PIECE_BYTES, type FsListResult, type ServerFrame } from '@ruimte/contracts';
+import { BYTES_READ_MAX_BYTES, FS_WRITE_PIECE_BYTES, type FsListResult, type ServerFrame } from '@ruimte/contracts';
 import { MachineHome } from '../disk/machine-home.ts';
 import { Dispatcher } from '../dispatcher.ts';
 import { readServedFile } from '../fs/read.ts';
@@ -453,5 +453,217 @@ describe('a read for a client whose channel says how full it is', () => {
         await read('missing', join(home, 'scratch', 'gone.md'));
         expect(frames[1]).toMatchObject({ id: 'missing', ok: false, error: { code: 'not-found' } });
         expect(drains.size).toBe(0);
+    });
+});
+
+describe('bytes within a project', () => {
+    // Not UTF-8, so a byte upload that went through the text path would fail as `not-text`.
+    const BINARY = Uint8Array.from([0xff, 0xfe, 0x00, 0x80, 0xc3, 0x28, 0x0a]);
+    let project: string;
+
+    beforeEach(async () => {
+        project = join(root, 'project');
+        await mkdir(join(root, 'private'), { recursive: true });
+        await mkdir(join(project, '.git'), { recursive: true });
+        await mkdir(join(project, '.ruimte'), { recursive: true });
+        await writeFile(join(root, 'private', 'secret.bin'), BINARY);
+        await writeFile(join(project, 'image.bin'), BINARY);
+        await writeFile(join(project, 'empty.bin'), new Uint8Array());
+        await writeFile(join(project, '.git', 'config'), '[core]');
+        await writeFile(join(project, '.ruimte', 'project.json'), '{}');
+        await symlink(join(root, 'private', 'secret.bin'), join(project, 'secret.bin'));
+        await symlink(join(project, 'image.bin'), join(project, 'alias.bin'));
+    });
+
+    const readBytes = (path: string, extra: object = {}) =>
+        request('fs.readBytes', { path: join(project, path), within: project, offset: 0, length: 1024, ...extra });
+
+    function bytesOf(frame: ServerFrame): Uint8Array {
+        return Buffer.from((frame as { result: { data: string } }).result.data, 'base64');
+    }
+
+    async function upload(path: string, bytes: Uint8Array, options: { replace?: boolean; client?: string; before?: () => Promise<void> } = {}) {
+        const client = { id: options.client ?? 'paired' };
+        const started = await request('fs.writeBytesStart', {
+            path: join(project, path),
+            within: project,
+            size: bytes.byteLength,
+            ...(options.replace === undefined ? {} : { replace: options.replace })
+        });
+
+        if (!started.ok) {
+            return started;
+        }
+
+        const { uploadId } = (started as { result: { uploadId: string } }).result;
+
+        for (let offset = 0; offset < bytes.byteLength; offset += FS_WRITE_PIECE_BYTES) {
+            await request('fs.writePiece', { uploadId, offset, data: Buffer.from(bytes.subarray(offset, offset + FS_WRITE_PIECE_BYTES)).toString('base64') });
+        }
+
+        await options.before?.();
+
+        return askOnce(dispatcher, client, 'fs.writeCommit', { uploadId });
+    }
+
+    test('reads bytes that are no text as they are, and an empty file as nothing', async () => {
+        const read = await readBytes('image.bin');
+
+        expect(read).toMatchObject({ ok: true, result: { size: BINARY.byteLength, offset: 0, version: expect.any(String) } });
+        expect(bytesOf(read)).toEqual(Buffer.from(BINARY));
+        expect(await readBytes('empty.bin')).toMatchObject({ ok: true, result: { size: 0, data: '' } });
+    });
+
+    test('reads past a symlink that stays inside, and never one that leads out', async () => {
+        expect(bytesOf(await readBytes('alias.bin'))).toEqual(Buffer.from(BINARY));
+        expect(await readBytes('secret.bin')).toMatchObject({ ok: false, error: { code: 'outside-project' } });
+    });
+
+    test('keeps .git and .ruimte closed, and a folder that is not a file', async () => {
+        expect(await readBytes('.git/config')).toMatchObject({ ok: false, error: { code: 'git-state' } });
+        expect(await readBytes('.ruimte/project.json')).toMatchObject({ ok: false, error: { code: 'ruimte-state' } });
+        expect(await readBytes('.')).toMatchObject({ ok: false, error: { code: 'not-a-file' } });
+        expect(await readBytes('missing.bin')).toMatchObject({ ok: false, error: { code: 'not-found' } });
+    });
+
+    test('refuses a folder outside every project open here, and the machine home inside one', async () => {
+        const elsewhere = await realpath(await mkdtemp(join(tmpdir(), 'ruimte-fs-elsewhere-')));
+
+        try {
+            await writeFile(join(elsewhere, 'a.bin'), BINARY);
+            expect(await request('fs.readBytes', { path: join(elsewhere, 'a.bin'), within: elsewhere, offset: 0, length: 4 })).toMatchObject({
+                ok: false,
+                error: { code: 'outside-project' }
+            });
+            expect(await request('fs.writeBytesStart', { path: join(elsewhere, 'b.bin'), within: elsewhere, size: 1 })).toMatchObject({
+                ok: false,
+                error: { code: 'outside-project' }
+            });
+        } finally {
+            await rm(elsewhere, { recursive: true, force: true });
+        }
+
+        expect(await request('fs.readBytes', { path: join(home, 'local.key'), within: root, offset: 0, length: 4 })).toMatchObject(refused);
+        expect(await request('fs.writeBytesStart', { path: join(home, 'stolen.key'), within: root, size: 1 })).toMatchObject(refused);
+    });
+
+    test('refuses a piece of a file that changed since the first piece', async () => {
+        const first = (await readBytes('image.bin', { length: 2 })) as { result: { version: string } };
+
+        expect(await readBytes('image.bin', { offset: 2, length: 2, version: first.result.version })).toMatchObject({ ok: true });
+
+        await writeFile(join(project, 'image.bin'), Uint8Array.from([1, 2, 3, 4, 5, 6, 7, 8]));
+
+        expect(await readBytes('image.bin', { offset: 2, length: 2, version: first.result.version })).toMatchObject({
+            ok: false,
+            error: { code: 'conflict' }
+        });
+    });
+
+    test('refuses a file past what one read holds', async () => {
+        const large = join(project, 'large.bin');
+
+        await writeFile(large, '');
+        await truncate(large, BYTES_READ_MAX_BYTES + 1);
+
+        expect(await readBytes('large.bin')).toMatchObject({ ok: false, error: { code: 'too-large' } });
+    });
+
+    test('makes a new file of bytes that are no text, in folders it makes, and an empty one', async () => {
+        expect(await upload('out/deep/image.bin', BINARY)).toMatchObject({ ok: true, result: { size: BINARY.byteLength } });
+        expect(new Uint8Array(await readFile(join(project, 'out', 'deep', 'image.bin')))).toEqual(BINARY);
+        expect(await upload('nothing.bin', new Uint8Array())).toMatchObject({ ok: true, result: { size: 0 } });
+        expect((await stat(join(project, 'nothing.bin'))).size).toBe(0);
+    });
+
+    test('takes many pieces as one file', async () => {
+        const bytes = Uint8Array.from({ length: FS_WRITE_PIECE_BYTES * 3 + 17 }, (_, i) => (i * 31) % 256);
+
+        expect(await upload('pieces.bin', bytes)).toMatchObject({ ok: true, result: { size: bytes.byteLength } });
+        expect(new Uint8Array(await readFile(join(project, 'pieces.bin')))).toEqual(bytes);
+    });
+
+    test('makes only a new file unless asked to replace, and replaces a whole file in its place', async () => {
+        expect(await upload('image.bin', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'exists' } });
+        expect(new Uint8Array(await readFile(join(project, 'image.bin')))).toEqual(BINARY);
+
+        expect(await upload('image.bin', Uint8Array.from([1, 2, 3]), { replace: true })).toMatchObject({ ok: true, result: { size: 3 } });
+        expect(new Uint8Array(await readFile(join(project, 'image.bin')))).toEqual(Uint8Array.from([1, 2, 3]));
+        expect(await upload('fresh.bin', Uint8Array.from([4]), { replace: true })).toMatchObject({ ok: true });
+    });
+
+    test('refuses to replace a file that changed after the start, and leaves the change', async () => {
+        const changed = Uint8Array.from([9, 9, 9, 9, 9, 9, 9, 9, 9]);
+        const reply = await upload('image.bin', Uint8Array.from([1, 2, 3]), {
+            replace: true,
+            before: () => writeFile(join(project, 'image.bin'), changed)
+        });
+
+        expect(reply).toMatchObject({ ok: false, error: { code: 'conflict' } });
+        expect(new Uint8Array(await readFile(join(project, 'image.bin')))).toEqual(changed);
+    });
+
+    test('refuses a new file whose name was taken after the start, and leaves what took it', async () => {
+        const reply = await upload('race.bin', Uint8Array.from([1, 2, 3]), { before: () => writeFile(join(project, 'race.bin'), 'theirs') });
+
+        expect(reply).toMatchObject({ ok: false, error: { code: 'exists' } });
+        expect(await readFile(join(project, 'race.bin'), 'utf8')).toBe('theirs');
+    });
+
+    test('writes through no symlink, also one swapped in after the start', async () => {
+        expect(await upload('alias.bin', Uint8Array.from([1]), { replace: true })).toMatchObject({ ok: false, error: { code: 'not-a-file' } });
+
+        const reply = await upload('swap.bin', Uint8Array.from([1, 2]), {
+            before: () => symlink(join(root, 'private', 'secret.bin'), join(project, 'swap.bin'))
+        });
+
+        expect(reply).toMatchObject({ ok: false });
+        expect(new Uint8Array(await readFile(join(root, 'private', 'secret.bin')))).toEqual(BINARY);
+    });
+
+    test('keeps .git and .ruimte closed to a byte upload', async () => {
+        expect(await upload('.git/hooks/pre-commit', Uint8Array.from([1]))).toMatchObject({ ok: false, error: { code: 'git-state' } });
+        expect(await upload('.ruimte/project.json', Uint8Array.from([1]), { replace: true })).toMatchObject({ ok: false, error: { code: 'ruimte-state' } });
+    });
+
+    test('lets no other client commit an upload, and leaves nothing of one that is aborted', async () => {
+        expect(await upload('theirs.bin', BINARY, { client: 'stranger' })).toMatchObject({ ok: false, error: { code: 'upload-gone' } });
+
+        const started = (await request('fs.writeBytesStart', { path: join(project, 'aborted.bin'), within: project, size: 2 })) as {
+            result: { uploadId: string };
+        };
+
+        await request('fs.writePiece', { uploadId: started.result.uploadId, offset: 0, data: Buffer.from([1, 2]).toString('base64') });
+        expect(await request('fs.writeAbort', { uploadId: started.result.uploadId })).toMatchObject({ ok: true });
+        expect(await request('fs.writeCommit', { uploadId: started.result.uploadId })).toMatchObject({ ok: false, error: { code: 'upload-gone' } });
+
+        const left = await readdir(project);
+
+        expect(left.filter((name) => name.endsWith('.part') || name === 'aborted.bin' || name === 'theirs.bin')).toEqual([]);
+    });
+
+    test('ends the uploads of a client whose channel closed', async () => {
+        const own = new Dispatcher();
+        const area = fsArea({
+            watcher: folders,
+            boundaryOf: async () => ({ folders: [root], worktreesOf: async () => [], worktreesRoot: join(home, 'worktrees') }),
+            machineHome: new MachineHome(home),
+            language: NO_LANGUAGE_SERVERS,
+            timers: realTimers
+        });
+
+        area.handlers?.(own);
+
+        const started = (await askOnce(own, { id: 'leaving' }, 'fs.writeBytesStart', { path: join(project, 'left.bin'), within: project, size: 1 })) as {
+            result: { uploadId: string };
+        };
+
+        await askOnce(own, { id: 'leaving' }, 'fs.writePiece', { uploadId: started.result.uploadId, offset: 0, data: 'AQ==' });
+        area.closed?.('leaving');
+
+        expect(await askOnce(own, { id: 'leaving' }, 'fs.writeCommit', { uploadId: started.result.uploadId })).toMatchObject({
+            ok: false,
+            error: { code: 'upload-gone' }
+        });
     });
 });

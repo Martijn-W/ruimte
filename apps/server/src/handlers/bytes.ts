@@ -1,12 +1,8 @@
-import { promisify } from 'node:util';
-import { deflateRaw } from 'node:zlib';
-import { BYTES_COMPRESS_MIN_BYTES, encodeBytesReply, isCompressibleMime } from '@ruimte/contracts';
 import type { Area } from '../area.ts';
+import { pieceReply } from '../bytes/piece-reply.ts';
 import { readBytes, type ByteSources } from '../bytes/read-bytes.ts';
 import type { MachineHome } from '../disk/machine-home.ts';
-import { BinaryReply, type Dispatcher } from '../dispatcher.ts';
-
-const compressRaw = promisify(deflateRaw);
+import type { Dispatcher } from '../dispatcher.ts';
 
 export interface BytesDeps {
     sources: ByteSources;
@@ -25,21 +21,6 @@ function registerRequests(dispatcher: Dispatcher, { sources, machineHome }: Byte
 
         const { bytes, ...header } = await readBytes(sources, payload, client.id);
 
-        if (payload.binary === true && client.sendBinary) {
-            // A client on this machine gains nothing from fewer bytes, so deflating for it only costs CPU on both ends.
-            const overNetwork = (client.access?.reachability ?? 'loopback') !== 'loopback';
-
-            if (overNetwork && payload.acceptEncoding === 'deflate-raw' && bytes.byteLength >= BYTES_COMPRESS_MIN_BYTES && isCompressibleMime(header.mime)) {
-                const compressed = await compressRaw(bytes);
-
-                if (compressed.byteLength < bytes.byteLength) {
-                    return new BinaryReply((id) => encodeBytesReply(id, { ...header, encoding: 'deflate-raw' }, compressed));
-                }
-            }
-
-            return new BinaryReply((id) => encodeBytesReply(id, header, bytes));
-        }
-
-        return { ...header, data: Buffer.from(bytes).toString('base64') };
+        return pieceReply(payload, client, header, bytes);
     });
 }
