@@ -95,6 +95,7 @@ export const SECTIONS: readonly NavigationSection[] = [
                     { title: 'Add a node', href: '/docs/extensions/how-to/node' },
                     { title: 'Add a button', href: '/docs/extensions/how-to/button' },
                     { title: 'Add a command', href: '/docs/extensions/how-to/command' },
+                    { title: 'Export to PDF', href: '/docs/extensions/how-to/export-pdf' },
                     { title: 'Add a settings page', href: '/docs/extensions/how-to/settings' },
                     { title: 'Server and secrets', href: '/docs/extensions/how-to/server' },
                     { title: 'Give agents a tool', href: '/docs/extensions/how-to/agent-tool' },

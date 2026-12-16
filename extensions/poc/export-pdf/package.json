@@ -1,0 +1,20 @@
+{
+    "name": "@ruimte/extension-poc-export-pdf",
+    "private": true,
+    "version": "0.0.0",
+    "type": "module",
+    "scripts": {
+        "dev": "RUIMTE_HOME=$HOME/.ruimte-dev bun ../../../apps/server/src/main.ts extension dev --port 4211",
+        "test": "bun ../../../apps/server/src/main.ts extension test",
+        "pack": "bun ../../../apps/server/src/main.ts extension pack"
+    },
+    "dependencies": {
+        "@ruimte/extension": "workspace:*",
+        "react": "^19.3.1"
+    },
+    "devDependencies": {
+        "@happy-dom/global-registrator": "^21.0.4",
+        "@types/react": "^19.3.3",
+        "react-dom": "^19.3.1"
+    }
+}

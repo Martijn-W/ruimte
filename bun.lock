@@ -362,6 +362,19 @@
         "react-dom": "^19.3.1",
       },
     },
+    "extensions/poc/export-pdf": {
+      "name": "@ruimte/extension-poc-export-pdf",
+      "version": "0.0.0",
+      "dependencies": {
+        "@ruimte/extension": "workspace:*",
+        "react": "^19.3.1",
+      },
+      "devDependencies": {
+        "@happy-dom/global-registrator": "^21.0.4",
+        "@types/react": "^19.3.3",
+        "react-dom": "^19.3.1",
+      },
+    },
     "extensions/poc/frame": {
       "name": "@ruimte/extension-poc-frame",
       "version": "0.0.0",
@@ -1355,6 +1368,8 @@
     "@ruimte/extension-poc-chat": ["@ruimte/extension-poc-chat@workspace:extensions/poc/chat"],
 
     "@ruimte/extension-poc-contract": ["@ruimte/extension-poc-contract@workspace:extensions/poc/contract"],
+
+    "@ruimte/extension-poc-export-pdf": ["@ruimte/extension-poc-export-pdf@workspace:extensions/poc/export-pdf"],
 
     "@ruimte/extension-poc-frame": ["@ruimte/extension-poc-frame@workspace:extensions/poc/frame"],
 
