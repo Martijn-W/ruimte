@@ -31,7 +31,10 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 /* The contract runs in two processes: its suspend test waits out every turn of the host, and together they ran
    into the five seconds of a busy macOS runner. */
-const CONTRACT_RUNS: readonly (readonly string[])[] = [['test/client.dom.test.ts', 'test/server.test.ts'], ['test/suspend.dom.test.ts']];
+const CONTRACT_RUNS: readonly (readonly string[])[] = [
+    ['test/bytes.dom.test.ts', 'test/client.dom.test.ts', 'test/server.test.ts'],
+    ['test/suspend.dom.test.ts']
+];
 
 describe('ruimte extension test', () => {
     test('runs every test file of extensions/poc/contract in one of its runs', () => {
