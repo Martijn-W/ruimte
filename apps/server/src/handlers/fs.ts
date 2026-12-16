@@ -63,7 +63,8 @@ type UploadTarget = { kind: 'text'; path: string; expectedMtime: number } | { ki
 export function fsArea(deps: FsDeps): Area {
     const { watcher } = deps;
     const reads = new ReplyTurns(deps.timers);
-    const uploads = new Uploads<UploadTarget>(deps.timers);
+    // Text from the editor and bytes from an extension each have a budget of their own, so neither pushes out the other.
+    const uploads = new Uploads<UploadTarget>(deps.timers, (target) => target.kind);
 
     return {
         name: 'fs',

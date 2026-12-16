@@ -8,7 +8,7 @@ API version `1` is a preview. It goes to a small group of invited developers fir
 
 ## 1, preview, bytes of a project file (December 2026)
 
-- `files.readBytes` reads a file of the project folder as a `Uint8Array`, and `files.writeBytes` writes one, each up to 32 MiB. `writeBytes` makes only a new file unless you pass `replace: true`. They need `files.read` and `files.write`, the permissions you already have for text.
+- `files.readBytes` reads a file of the project folder as a `Uint8Array`, and `files.writeBytes` writes one, each up to 32 MiB. `writeBytes` makes only a new file unless you pass `replace: true`. They need `files.read` and `files.write`, the permissions you already have for text. A batch can start every write at once: Ruimte writes two at a time and the rest wait their turn.
 - In the test host, the answers `files.readBytes` and `files.writeBytes` stand in for the machine.
 - An extension needs no change.
 

@@ -108,6 +108,8 @@ const saved = await files.writeBytes('export/report-copy.pdf', bytes, {
 
 The file takes the new name only once every byte is there. A file that changes while it is read or written answers `refused` and stays as it was, and so do `.git` and `.ruimte`. A machine from before these two calls answers `unavailable`.
 
+A batch can start every `writeBytes` at once, for instance with `Promise.all`. Ruimte writes two at a time and the rest wait their turn.
+
 `git.status`, `git.diff` and `git.log` need `git.read`:
 
 ```ts

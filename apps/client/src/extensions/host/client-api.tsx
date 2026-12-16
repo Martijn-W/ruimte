@@ -443,6 +443,36 @@ function assertAnswers(link: Transport, request: 'fs.readBytes' | 'fs.writeBytes
     }
 }
 
+/*
+ * Byte uploads of this window that run at once, across its extensions; the rest wait their turn. A machine keeps four
+ * uploads and 64 MiB of bytes per client and pushes out the oldest past that, so two of at most 32 MiB never push out one
+ * another, however large a batch an extension starts.
+ */
+const BYTE_UPLOADS_AT_ONCE = 2;
+let byteUploadsRunning = 0;
+const byteUploadsWaiting: (() => void)[] = [];
+
+async function inTurnOfByteUploads<Value>(run: () => Promise<Value>): Promise<Value> {
+    if (byteUploadsRunning < BYTE_UPLOADS_AT_ONCE) {
+        byteUploadsRunning += 1;
+    } else {
+        // The one that ends hands its turn over, so the count stays as it is.
+        await new Promise<void>((resolve) => byteUploadsWaiting.push(resolve));
+    }
+
+    try {
+        return await run();
+    } finally {
+        const next = byteUploadsWaiting.shift();
+
+        if (next === undefined) {
+            byteUploadsRunning -= 1;
+        } else {
+            next();
+        }
+    }
+}
+
 /* A file past what one read or upload holds is `limit` to an extension, whichever end found it. */
 function overLimit(e: unknown): unknown {
     return e instanceof TransportError && e.code === 'too-large' ? new Refused('limit', e.message) : e;
@@ -1627,27 +1657,32 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                         assertLive();
                     };
 
-                    try {
-                        const { uploadId } = await scope.link.request('fs.writeBytesStart', {
-                            path: full,
-                            within,
-                            size: held.byteLength,
-                            ...(options?.replace === true ? { replace: true } : {})
-                        });
-
-                        await uploadPieces(scope.link, uploadId, held, between);
+                    return inTurnOfByteUploads(async () => {
+                        // A window that moved, or a load that went, while this waited its turn starts nothing.
+                        between();
 
                         try {
-                            between();
-                        } catch (e) {
-                            void fireAndForget('fs.writeAbort', scope.link.request('fs.writeAbort', { uploadId }));
-                            throw e;
-                        }
+                            const { uploadId } = await scope.link.request('fs.writeBytesStart', {
+                                path: full,
+                                within,
+                                size: held.byteLength,
+                                ...(options?.replace === true ? { replace: true } : {})
+                            });
 
-                        await scope.link.request('fs.writeCommit', { uploadId });
-                    } catch (e) {
-                        throw overLimit(e);
-                    }
+                            await uploadPieces(scope.link, uploadId, held, between);
+
+                            try {
+                                between();
+                            } catch (e) {
+                                void fireAndForget('fs.writeAbort', scope.link.request('fs.writeAbort', { uploadId }));
+                                throw e;
+                            }
+
+                            await scope.link.request('fs.writeCommit', { uploadId });
+                        } catch (e) {
+                            throw overLimit(e);
+                        }
+                    });
                 });
             },
             list: (folder: string) =>

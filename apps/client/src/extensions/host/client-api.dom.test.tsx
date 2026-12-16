@@ -1137,6 +1137,40 @@ describe('bytes of a project file', () => {
         ]);
     });
 
+    test('writes a batch two at a time, so no upload of the window pushes out another on the machine', async () => {
+        const machine = new FakeMachine();
+        const { api } = loaded({ 'files.write': 'Writes exports' });
+        const written: number[] = [];
+        let uploads = 0;
+        let open = 0;
+        let most = 0;
+
+        machine.answer('fs.writeBytesStart', async () => {
+            open += 1;
+            most = Math.max(most, open);
+            // Every write that may start does so before any commits, as when the machine is slow to answer.
+            await Promise.resolve();
+            await Promise.resolve();
+
+            return { uploadId: `upload-${++uploads}` };
+        });
+        machine.answer('fs.writePiece', () => ({}));
+        machine.answer('fs.writeCommit', () => {
+            open -= 1;
+            written.push(open);
+
+            return { size: 1, mtime: 1 };
+        });
+        disconnect = connectFakeMachine(machine);
+        useProject.setState({ current: PROJECT });
+
+        const results = await Promise.all(Array.from({ length: 6 }, (_, i) => api.files.writeBytes(`export/page-${i}.pdf`, Uint8Array.from([i]))));
+
+        expect(results.every((result) => result.ok)).toBe(true);
+        expect(written).toHaveLength(6);
+        expect(most).toBe(2);
+    });
+
     test('answers limit past 32 MiB before it asks the machine, refused for a file that is there, and throws on what is no bytes', async () => {
         const machine = new FakeMachine();
         const { api } = loaded({ 'files.write': 'Writes exports' });

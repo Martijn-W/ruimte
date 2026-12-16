@@ -550,6 +550,7 @@ export const files: {
      * Makes a new file of `bytes`, up to 32 MiB (`limit` past it), with the folders it needs. Needs `files.write`. A file
      * that is there answers `refused`, unless `replace` swaps it whole; one that changed while the bytes were on their way
      * still answers `refused` and stays as it was. Only a whole file takes the name. A machine from before it answers `unavailable`.
+     * Two writes of a window go at once and the rest wait their turn, so a batch may start them all together.
      */
     writeBytes(path: string, bytes: Uint8Array, options?: { replace?: boolean }): Promise<Result<void>>;
     list(folder: string): Promise<Result<FileEntry[]>>;
