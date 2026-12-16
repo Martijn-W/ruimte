@@ -6,6 +6,14 @@ export const metadata = { title: 'Changes to the API' };
 
 API version `1` is a preview. It goes to a small group of invited developers first, and it can still change before Ruimte offers extensions to everyone. Every change lands on this page, newest first, with what an extension has to do about it.
 
+## 1, preview, rendering nodes and views to PNG and SVG (December 2026)
+
+- `host.render` takes `{ node }` and `{ view }`, and `format: 'png'` and `'svg'` beside `'pdf'`. A file or a note renders to PDF and PNG, a drawing or a diagram to PNG and SVG, drawn whole whatever is selected. A node or view needs `context.read`, and a file node or view `files.read` as well; every other kind answers `unavailable`.
+- A PNG takes `width` and `scale`, 2 by default, and answers `limit` past 32 megapixels. A PNG of a drawing or a diagram, and every SVG, renders in a browser too.
+- `page` is for a PDF only, and `width` and `scale` for a PNG only: either one with another format throws.
+- In the test host, `answers.render` gets the node or view as you named it, after the host looked it up and asked its permissions.
+- An extension needs no change.
+
 ## 1, preview, copying more than text (December 2026)
 
 - `host.copy({ text, html, png })` puts more than one format of one thing on the clipboard as one entry, and answers a `Result`. Ruimte cleans the `html`, and adds its text where you gave no `text`. A picture over 32 megapixels answers `limit`. A window that cannot hold a format answers `unavailable`, and one the browser or system will not let write answers `refused`.
