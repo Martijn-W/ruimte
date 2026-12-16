@@ -159,7 +159,8 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
         const png = request.format === 'png' ? pngStart(request) : null;
         const window = new BrowserWindow({
             show: false,
-            ...(png === null ? { width: 794, height: 1123 } : { width: png.layout.windowWidth, height: 600, x: png.area.x, y: png.area.y }),
+            // A PNG's window starts one point high: the document's height is read as its scroll height, which is never less than the window.
+            ...(png === null ? { width: 794, height: 1123 } : { width: png.layout.windowWidth, height: 1, x: png.area.x, y: png.area.y }),
             useContentSize: true,
             enableLargerThanScreen: true,
             paintWhenInitiallyHidden: true,
@@ -176,7 +177,7 @@ export function installRender(ipc: DesktopIpc, wiring: RenderWiring): Render {
                 disableDialogs: true,
                 navigateOnDragDrop: false,
                 backgroundThrottling: false,
-                // The zoom of this window alone, never of the origin, since jobs of other scales share the session.
+                // Chromium keeps a zoom per host, and each job is a host of its own (`renderJobUrl`).
                 zoomFactor: png?.layout.zoom ?? 1
             }
         });

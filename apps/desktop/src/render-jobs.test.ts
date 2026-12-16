@@ -319,13 +319,21 @@ describe('the layout of a PNG', () => {
     test('refuses a document taller than one capture holds, rather than cutting it', () => {
         // 1000 by 16385 is 16 megapixels, under the limit, but a capture is 16384 device pixels high at most, whatever the display.
         expect(pngLayout(1000, 16384, 1, 2).ok).toBe(true);
-        expect(pngLayout(1000, 16385, 1, 2)).toMatchObject({ ok: false, code: 'limit' });
+        expect(pngLayout(1000, 16385, 1, 2)).toEqual({
+            ok: false,
+            code: 'limit',
+            message: 'the document is 16385 pixels high, higher than one capture of 16384 device pixels holds at scale 1'
+        });
         expect(pngLayout(400, 20_000, 1, 1)).toMatchObject({ ok: false, code: 'limit' });
         expect(RENDER_PNG_MAX_EDGE).toBe(16384);
     });
 
     test('refuses a width the capture cannot hold at the asked scale', () => {
-        expect(pngLayout(8192, 1, 4, 2)).toMatchObject({ ok: false, code: 'limit' });
+        expect(pngLayout(8192, 1, 4, 2)).toEqual({
+            ok: false,
+            code: 'limit',
+            message: 'a width of 8192 pixels at scale 4 is wider than one capture of 16384 device pixels'
+        });
     });
 });
 
