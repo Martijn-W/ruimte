@@ -103,4 +103,33 @@ export const VISUAL_HOST_HEADERS: Readonly<Record<string, string>> = {
     'cache-control': 'no-cache'
 };
 
+// On the desktop app's scheme, answered only on the render session (`apps/desktop/src/main/render.ts`), once per token.
+export const RENDER_HOST_PATH = '/__render/';
+
+/*
+ * A document printed in the hidden render window runs no script and reaches nothing: its snapshot embeds
+ * every image and font as a data URL and its styles inline. Without `script-src` the shell still reads
+ * whether the document is ready from an isolated world, which no page policy covers.
+ */
+export const RENDER_HOST_CSP_DIRECTIVES = {
+    'default-src': ["'none'"],
+    'style-src': ["'unsafe-inline'"],
+    'img-src': ['data:'],
+    'font-src': ['data:'],
+    'form-action': ["'none'"],
+    'base-uri': ["'none'"],
+    'frame-ancestors': ["'none'"]
+} satisfies CspDirectives;
+
+export const RENDER_HOST_CSP = directivesString(RENDER_HOST_CSP_DIRECTIVES);
+
+/* No-store: the document lives under its token once and never in a cache. */
+export const RENDER_HOST_HEADERS: Readonly<Record<string, string>> = {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': RENDER_HOST_CSP,
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'no-referrer',
+    'cache-control': 'no-store'
+};
+
 export { notFoundForMissingAsset, staticAssetsWorker, withHeaders, type AssetsEnv } from './static-assets.ts';

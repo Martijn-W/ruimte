@@ -1,5 +1,6 @@
 import type { NavigationVerdict } from '@adecore/shell';
-import { EXTENSION_FILES_PATH, VISUAL_HOST_PATH } from '@ruimte/csp';
+import { DESKTOP_APP_ORIGIN } from '@ruimte/contracts';
+import { EXTENSION_FILES_PATH, RENDER_HOST_PATH, VISUAL_HOST_PATH } from '@ruimte/csp';
 
 /*
  * What the shell lets a page do, as pure decisions, so `entry.ts` only wires them to Electron's events.
@@ -13,6 +14,25 @@ export const PREVIEW_PARTITION = 'preview';
 
 /* The in-memory partition of another machine's local servers (`main/machine-ports.ts`); no `persist:`, so nothing stays on disk. */
 export const MACHINE_PARTITION_PREFIX = 'ruimte-machine-';
+
+/*
+ * The in-memory partition of the hidden render window (`main/render.ts`): no `persist:`, the app scheme
+ * answers only a job's document there, and no `<webview>` may name it (`hardenGuestPreferences`).
+ */
+export const RENDER_PARTITION = 'ruimte-render';
+
+/*
+ * What the render window may load: its job's document on the app scheme and the data URLs inside it.
+ * Everything else, the client and the network included, is cancelled before it leaves.
+ */
+export function renderRequestAllowed(url: string): boolean {
+    if (/^data:/i.test(url)) {
+        return true;
+    }
+    const parsed = URL.parse(url);
+    // Node gives a custom scheme no origin, so the scheme and host are compared on their own.
+    return parsed !== null && `${parsed.protocol}//${parsed.host}` === DESKTOP_APP_ORIGIN && parsed.pathname.startsWith(RENDER_HOST_PATH);
+}
 
 /* The System Settings panes the app's page may open: the two grants computer use needs, and nothing a URL could smuggle beside them. */
 const SYSTEM_SETTINGS_PANES: ReadonlySet<string> = new Set([

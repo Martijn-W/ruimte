@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DESKTOP_APP_ORIGIN, VISUAL_HOST_PAGE } from '@ruimte/contracts';
-import { VISUAL_HOST_CSP, VISUAL_HOST_PATH } from '@ruimte/csp';
-import { answerAppRequest, createDesktopAppScheme, STORAGE_MOVE_PATH } from './app-scheme';
+import { RENDER_HOST_CSP, RENDER_HOST_PATH, VISUAL_HOST_CSP, VISUAL_HOST_PATH } from '@ruimte/csp';
+import { answerAppRequest, answerRenderRequest, createDesktopAppScheme, STORAGE_MOVE_PATH } from './app-scheme';
 
 let root: string;
 let scheme: ReturnType<typeof createDesktopAppScheme>;
@@ -124,5 +124,71 @@ describe('the shared app scheme in Ruimte', () => {
         expect(scheme.navigation('http://localhost:4212/projects/a')).toBe('allow');
         expect(scheme.navigation(`${DESKTOP_APP_ORIGIN}/`)).toBe('refuse');
         expect(await (await request(`${DESKTOP_APP_ORIGIN}${STORAGE_MOVE_PATH}`)).text()).toBe('<!doctype html><title>Ruimte</title>');
+    });
+});
+
+const TOKEN = 'Ab3_-xYz0123456789abcdef';
+
+/* A job store that hands out one document under one token, once, the way `render-jobs.ts` does. */
+function onceStore(token: string, html: string): { take: (token: string) => string | null; asked: string[] } {
+    let left: string | null = html;
+    const asked: string[] = [];
+    return {
+        asked,
+        take: (asking) => {
+            asked.push(asking);
+            if (asking !== token || left === null) {
+                return null;
+            }
+            const answer = left;
+            left = null;
+            return answer;
+        }
+    };
+}
+
+describe('the document of a render job on the app scheme', () => {
+    test('is served once under its token, under the render policy without scripts', async () => {
+        const store = onceStore(TOKEN, '<!doctype html><p>synthetic</p>');
+        const url = `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`;
+        const first = answerRenderRequest(scheme, new Request(url), store.take);
+        expect(first.status).toBe(200);
+        expect(await first.text()).toBe('<!doctype html><p>synthetic</p>');
+        expect(first.headers.get('content-type')).toBe('text/html; charset=utf-8');
+        expect(first.headers.get('content-security-policy')).toBe(RENDER_HOST_CSP);
+        expect(first.headers.get('content-security-policy')).not.toContain('script-src');
+        expect(first.headers.get('cache-control')).toBe('no-store');
+        expect(first.headers.get('x-content-type-options')).toBe('nosniff');
+        expect(answerRenderRequest(scheme, new Request(url), store.take).status).toBe(404);
+    });
+
+    test('answers nothing else on the render session: no client, no other origin, path, query or method, and no short token', async () => {
+        const store = onceStore(TOKEN, '<p>x</p>');
+        for (const url of [
+            `${DESKTOP_APP_ORIGIN}/`,
+            `${DESKTOP_APP_ORIGIN}/assets/app.js`,
+            `${DESKTOP_APP_ORIGIN}${VISUAL_HOST_PATH}`,
+            `app://elsewhere${RENDER_HOST_PATH}${TOKEN}`,
+            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}?again=1`,
+            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}/more`,
+            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}`,
+            `${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}short`
+        ]) {
+            expect(answerRenderRequest(scheme, new Request(url), store.take).status).toBe(404);
+        }
+        expect(
+            answerRenderRequest(scheme, new Request(`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`, { method: 'POST', body: 'x' }), store.take).status
+        ).toBe(404);
+        // Only a well-formed token reached the store, and it is still unspent.
+        expect(store.asked).toEqual([]);
+        expect(answerRenderRequest(scheme, new Request(`${DESKTOP_APP_ORIGIN}${RENDER_HOST_PATH}${TOKEN}`), store.take).status).toBe(200);
+    });
+
+    test('is never answered to the app page, not even as the client page a route without an extension would be', async () => {
+        for (const path of [`${RENDER_HOST_PATH}${TOKEN}`, RENDER_HOST_PATH, `${RENDER_HOST_PATH}x/y`]) {
+            const response = await request(`${DESKTOP_APP_ORIGIN}${path}`);
+            expect(response.status).toBe(404);
+            expect(await response.text()).not.toContain('<title>Ruimte</title>');
+        }
     });
 });

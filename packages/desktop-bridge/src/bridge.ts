@@ -9,6 +9,7 @@ import type { MenuSpec } from './menu.ts';
 import type { MicrophoneBridge } from './microphone.ts';
 import type { OpenedFile, OpenFileRequest } from './open-file.ts';
 import type { KeepAwakeRequest, SystemIdleState } from './power.ts';
+import type { RenderDocumentRequest, RenderDocumentResult } from './render.ts';
 import type { BackgroundServiceState } from './service.ts';
 import type { SpeechBridge } from './speech.ts';
 import type { AgentActivity, ReleaseNotesState, UpdateState, UpdateTrack } from './update.ts';
@@ -258,6 +259,9 @@ export interface DesktopBridge {
     /* The same dialog for a file too large to hold in the page, written as it arrives. Without it the
        client saves only what fits in memory. */
     saveFileStream?: SaveFileStreamBridge;
+    /* Prints a whole static html document the page made (`format: 'pdf'`) in a hidden window without scripts
+       and answers the bytes, or why not. Without it a page has no PDF of its own content. */
+    renderDocument?(request: RenderDocumentRequest): Promise<RenderDocumentResult>;
     /* Opens a temporary image copy in the system viewer; older shells fall back to a download. */
     openImage?(suggestedName: string, bytes: Uint8Array, mime: string): Promise<void>;
     /* A native save dialog that writes nothing itself. Without it a database offers no export. */

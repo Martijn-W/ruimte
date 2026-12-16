@@ -122,6 +122,7 @@ const bridge = {
     idleState: (thresholdSeconds) => invoke('power:idle-state', thresholdSeconds),
     setAgentActivity: (activity) => send('agents:activity', activity),
     saveFile: (suggestedName, bytes, mime) => invoke('dialog:save-file', suggestedName, bytes, mime),
+    renderDocument: (request) => invoke('render:document', request),
     saveFileStream: {
         begin: (suggestedName, mime) => invoke('save-stream:begin', suggestedName, mime),
         write: (id, bytes) => invoke('save-stream:write', id, bytes),
