@@ -869,7 +869,7 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         expect(grounds).toEqual({
             'plan-file': undefined,
             idea: notePaperFill(null),
-            'gray-note': notePaperFill('gray'),
+            'gray-note': notePaperFill('neutral'),
             'chart-note': notePaperFill(notePaperOf(NODES[3] as ProjectNode)),
             'sketch-node': undefined,
             shell: undefined
