@@ -1,5 +1,5 @@
-import { defineAction, defineOverlay } from '@ruimte/extension/client';
-import { isMarkdown } from './export';
+import { defineAction, defineOverlay, host } from '@ruimte/extension/client';
+import { copiesAsImage, copyAsImage, isMarkdown } from './export';
 import type { ExportParams } from './ExportDialog';
 
 const dialog = defineOverlay<ExportParams>({ id: 'export', title: 'Export to PDF', size: 'sm', component: () => import('./ExportDialog') });
@@ -17,5 +17,22 @@ defineAction({
         const path = 'file' in context ? context.file.path : (context.node.path ?? '');
 
         void dialog.open({ path, nodes: 'node' in context ? [{ id: context.node.id }] : [] });
+    }
+});
+
+// In the menu of every node Ruimte renders to PNG: a file, a note, a drawing or a diagram.
+defineAction({
+    id: 'copy-image',
+    title: 'Copy as image',
+    icon: 'image',
+    slots: {
+        nodeMenu: ({ node }) => copiesAsImage(node.kind)
+    },
+    run: async ({ node }) => {
+        const failed = await copyAsImage(node);
+
+        if (failed !== null) {
+            host.notify(failed, { tone: 'error' });
+        }
     }
 });

@@ -4,10 +4,11 @@
     "version": "0.1.0",
     "api": 1,
     "publisher": "Ruimte",
-    "description": "Exports a markdown file to PDF, in the theme and on the page a person picks.",
+    "description": "Exports a markdown file to PDF, in the theme and on the page a person picks, and copies a node as an image.",
     "color": "#b45309",
     "permissions": {
-        "files.read": "Reads the markdown file and the pictures it names to draw the PDF",
+        "context.read": "Reads the node it copies as an image",
+        "files.read": "Reads the markdown file and the pictures it names to draw the PDF or the image",
         "files.write": "Saves the PDF next to the markdown file when asked to"
     }
 }

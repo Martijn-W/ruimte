@@ -63,3 +63,28 @@ export function exportPdf(path: string, choice: ExportChoice, to: 'dialog' | 'be
         return saved.value === null ? { kind: 'cancelled' } : { kind: 'saved', path: saved.value };
     });
 }
+
+/* The kinds of node Ruimte renders to PNG, which "Copy as image" shows for. */
+const IMAGE_KINDS = ['file', 'note', 'drawing', 'diagram'];
+
+export function copiesAsImage(kind: string): boolean {
+    return IMAGE_KINDS.includes(kind);
+}
+
+/*
+ * Draws the node whole, in the window's theme at twice its size, and puts the PNG on the clipboard. Answers why when the
+ * render or the clipboard said no, such as a terminal or a browser that cannot capture a note.
+ */
+export function copyAsImage(node: { id: string; title: string }): Promise<string | null> {
+    return host.busy({ title: `Copying ${node.title}`, nodes: [{ id: node.id }] }, async (): Promise<string | null> => {
+        const png = await host.render({ node: { id: node.id } }, { format: 'png', scale: 2 });
+
+        if (!png.ok) {
+            return png.error.message;
+        }
+
+        const copied = await host.copy({ png: png.value });
+
+        return copied.ok ? null : copied.error.message;
+    });
+}

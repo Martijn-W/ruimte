@@ -167,6 +167,29 @@ The rich form answers a `Result`. It needs no permission, but the browser and th
 
 The desktop app copies all three formats. In a browser, it depends on what that browser's clipboard supports.
 
+### Copying a node as an image
+
+To copy a node as a picture, render it to PNG with `host.render` and copy the bytes. A node needs `context.read`, and a file node `files.read` as well:
+
+```ts
+const png = await host.render({ node: { id: node.id } }, { format: 'png', scale: 2 });
+
+if (png.ok) {
+    await host.copy({ png: png.value });
+}
+```
+
+Show the action only for a kind Ruimte renders: a file, a note, a drawing or a diagram. What works depends on where the extension runs:
+
+| What | Desktop app | Browser | Desktop app from before it |
+| --- | --- | --- | --- |
+| PDF of a file, a note, a component or HTML | yes | `unavailable` | `unavailable` |
+| PNG of a file, a note, a component or HTML | yes | `unavailable` | `unavailable` |
+| PNG or SVG of a drawing or a diagram | yes | yes | yes |
+| Copying a PNG with `host.copy` | yes | where the browser's clipboard takes images | yes |
+
+A browser may refuse to copy after a long render, since the click that asked for it is long past. Answer `refused` with a second button that copies the PNG you already have.
+
 `defineCanvasOverlay` draws over the whole canvas, under Ruimte's own controls. It lets clicks through; set `pointer-events: auto` on what should take them. No kind draws while a node is maximized.
 
 With `space: 'canvas'` the overlay draws in the canvas's own coordinates instead, over every node, and pans and zooms with them. A node's `bounds` are then where it stands:

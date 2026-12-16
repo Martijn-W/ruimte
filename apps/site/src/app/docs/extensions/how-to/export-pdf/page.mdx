@@ -111,6 +111,39 @@ export function exportPdf(path: string, theme: 'light' | 'dark', to: 'dialog' | 
 
 When the person cancels the save dialog, `saved.value` is `null`. That is their choice, so say nothing. A failed render tells you why: a diagram that cannot be drawn, a picture outside the project, or `unavailable` in a browser. Show that reason in the dialog, so the person can fix the file and try again.
 
+## Copy a node as an image
+
+The example also copies a node as a picture, from the menu of every node Ruimte renders to PNG: a file, a note, a drawing or a diagram. That reads the node, so the manifest asks `context.read` as well:
+
+```json
+"permissions": {
+    "context.read": "Reads the node it copies as an image",
+    "files.read": "Reads the markdown file and its pictures",
+    "files.write": "Saves the PDF next to the markdown file"
+}
+```
+
+```ts
+defineAction({
+    id: 'copy-image',
+    title: 'Copy as image',
+    icon: 'image',
+    slots: {
+        nodeMenu: ({ node }) => ['file', 'note', 'drawing', 'diagram'].includes(node.kind)
+    },
+    run: async ({ node }) => {
+        const png = await host.render({ node: { id: node.id } }, { format: 'png', scale: 2 });
+        const copied = png.ok ? await host.copy({ png: png.value }) : png;
+
+        if (!copied.ok) {
+            host.notify(copied.error.message, { tone: 'error' });
+        }
+    }
+});
+```
+
+A drawing or a diagram is drawn whole, whatever is selected in it, and copies in a browser too. A file or a note needs the desktop app to capture it, and answers `unavailable` in a browser.
+
 ## Test it
 
 In the test host, `answers.render` stands in for the print and `answers.saveFile` for the dialog:
