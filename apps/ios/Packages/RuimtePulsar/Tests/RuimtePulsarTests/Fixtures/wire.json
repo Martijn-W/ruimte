@@ -256,6 +256,7 @@
     "extension.agentStop",
     "extension.agentStream",
     "extension.call",
+    "extension.chatDocument",
     "extension.chatRead",
     "extension.clientFiles",
     "extension.contextRead",

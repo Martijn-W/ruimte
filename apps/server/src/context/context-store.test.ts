@@ -362,6 +362,58 @@ describe('a chat read with its usage', () => {
     });
 });
 
+describe('a chat as a person reads it in an export', () => {
+    const plan: Plan = {
+        id: 'plan-1',
+        rev: 2,
+        createdAt: '2026-09-16T13:40:00Z',
+        meta: { title: 'Ship it', kind: 'steps', checks: 'anyone' },
+        items: [
+            { type: 'step', id: 'build', title: 'Build', state: 'done', by: 'agent', at: '2026-09-16T13:41:00Z' },
+            { type: 'step', id: 'test', title: 'Test' }
+        ]
+    };
+    const info: ChatUsageInfo = {
+        provider: 'claude',
+        model: 'claude-opus-4-5',
+        selection: { model: 'opus', options: {} },
+        usage: { contextTokens: 50_000, contextWindow: 200_000, costUsd: 0.4, turns: 3, cacheTtlMs: 300_000, cacheExpiresAt: 1 }
+    };
+    const fenced: ChatItem[] = [
+        ...items,
+        {
+            kind: 'tool',
+            id: 't1',
+            createdAt: 1,
+            turnId: null,
+            parentToolUseId: null,
+            toolUseId: 't1',
+            name: 'Bash',
+            state: 'done',
+            input: { command: 'ls' },
+            output: 'one\ntwo\nthree'
+        }
+    ];
+    const store = storeWith({
+        sources: () => [],
+        chat: (id) => (id === 'chat' ? { items: fenced, info } : null),
+        chatPlans: async (id) => (id === 'chat' ? [plan] : [])
+    });
+
+    test('puts its plans first as task lists, one line per step, and leaves the usage line out', async () => {
+        const text = await store.chatDocument('chat', null);
+        expect(text).toStartWith('# Ship it\n\n- [x] Build\n- [ ] Test\n\n');
+        expect(text).toEndWith(renderTranscript(fenced));
+        expect(text).not.toContain('Usage');
+    });
+
+    test('with a tail reads the end of the thread alone, and opens a code block it cuts into again', async () => {
+        expect(await store.chatDocument('chat', 3)).toBe('```\ntwo\nthree\n```');
+        expect(await store.chatDocument('chat', 5)).toBe('```\none\ntwo\nthree\n```');
+        expect(await store.chatDocument('gone', null)).toBeNull();
+    });
+});
+
 describe('a subagent of a linked chat', () => {
     const subagentStore = storeWith({
         sources: () => [

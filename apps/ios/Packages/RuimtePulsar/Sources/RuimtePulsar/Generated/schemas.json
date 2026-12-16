@@ -46764,6 +46764,36 @@
       "result"
     ]
   },
+  "request.extension.chatDocument.payload": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "chatId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "tail": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2000
+      }
+    },
+    "required": [
+      "chatId"
+    ]
+  },
+  "request.extension.chatDocument.result": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "text"
+    ]
+  },
   "request.extension.chatRead.payload": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",

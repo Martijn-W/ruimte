@@ -76,10 +76,16 @@ export const noteExportKind: ExportKindDefinition = {
 };
 
 /*
- * A chat's whole thread as the machine keeps it, its plans first, never what a view of it has drawn: a thread on screen
- * holds only the turns in sight. A machine from before `extension.chatRead` reads only a chat on a canvas.
+ * A chat's whole thread as the machine keeps it, its plans first as task lists and without the usage line an agent reads
+ * (`extension.chatDocument`), never what a view of it has drawn: a thread on screen holds only the turns in sight. With
+ * `tail`, the last lines of the thread alone. A machine from before that request gives the text an agent reads, whole,
+ * and one from before `extension.chatRead` reads only a chat on a canvas.
  */
-export async function readChatTranscript(link: Pick<Transport, 'request' | 'connection'>, projectId: string, chatId: string): Promise<string> {
+export async function readChatTranscript(link: Pick<Transport, 'request' | 'connection'>, projectId: string, chatId: string, tail?: number): Promise<string> {
+    if (machineAnswers(link.connection, 'extension.chatDocument')) {
+        return (await link.request('extension.chatDocument', { chatId, ...(tail === undefined ? {} : { tail }) })).text;
+    }
+
     if (machineAnswers(link.connection, 'extension.chatRead')) {
         return (await link.request('extension.chatRead', { chatId })).text;
     }

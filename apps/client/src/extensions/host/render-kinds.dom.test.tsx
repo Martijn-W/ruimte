@@ -249,7 +249,8 @@ beforeEach(() => {
     machine.answer('diagram.open', () => ({ document: FLOW }));
     machine.answer('drawing.open', () => ({ document: { version: 1 as const, rev: 1, elements: [BOX, RING] } }));
     machine.answer('fs.readBytes', answerFile);
-    machine.answer('extension.chatRead', () => ({ text: THREAD }));
+    machine.answer('extension.chatRead', () => ({ text: `> Usage: claude opus, context 0 of 200000 tokens\n\n${THREAD}` }));
+    machine.answer('extension.chatDocument', ({ tail }) => ({ text: tail === undefined ? THREAD : THREAD.split('\n').slice(-tail).join('\n') }));
     disconnect = connectFakeMachine(machine);
     useProject.setState({ current: PROJECT });
     useDocument.setState({ views: VIEWS, activeViewId: 'board' });
@@ -770,8 +771,11 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         expect(boardHtml).toContain('Shell');
         expect(boardHtml).toContain('data-theme="dark"');
         expect(mixedHtml).toContain('The readme file.');
-        expect(mixedHtml).toContain('turn 1 of the thread.');
+        // A chat node shows the end of its thread, held to the bottom of its frame as on the canvas, and reads no more.
+        expect(machine.requests('extension.chatDocument')).toEqual([{ chatId: 'talk', tail: 47 }]);
         expect(mixedHtml).toContain('turn 300 of the thread.');
+        expect(mixedHtml).not.toContain('turn 1 of the thread.');
+        expect(mixedHtml).toMatch(/data-scene-node="talk"(?:(?!data-scene-node=).)*class="flex h-full flex-col justify-end/s);
     });
 
     test('draws a node it cannot draw as its frame, and the rest of the canvas around it', async () => {
@@ -800,7 +804,7 @@ describe('a render of a file or a note, which the desktop app captures', () => {
 
     test('draws a chat this machine keeps no thread of as its frame, and the rest of the canvas', async () => {
         const taken = camera();
-        machine.answer('extension.chatRead', () => {
+        machine.answer('extension.chatDocument', () => {
             throw new TransportError('unreadable', 'talk is there, but there is nothing to read in it right now');
         });
         const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
@@ -849,9 +853,39 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
 
         expect(await outsideAct(() => api.host.render({ node: { id: 'talk' } }, { format: 'pdf' }))).toEqual({ ok: true, value: PNG });
-        expect(machine.requests('extension.chatRead')).toEqual([{ chatId: 'talk' }]);
+        expect(machine.requests('extension.chatDocument')).toEqual([{ chatId: 'talk' }]);
+        expect(machine.requests('extension.chatRead')).toEqual([]);
         expect(taken[0]?.html).toContain('turn 1 of the thread.');
         expect(taken[0]?.html).toContain('turn 150 of the thread.');
+        expect(taken[0]?.html).toContain('turn 300 of the thread.');
+        // The line of model and context an agent reads first is no part of what a person reads.
+        expect(taken[0]?.html).not.toContain('Usage');
+    });
+
+    test('draws the plans of a chat as lists, a step on a line of its own', async () => {
+        const taken = camera();
+        const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
+
+        machine.answer('extension.chatDocument', () => ({ text: `# Ship it\n\n- [x] Build\n- [~] Test\n- [ ] Release\n\n${THREAD}` }));
+
+        expect(await outsideAct(() => api.host.render({ node: { id: 'talk' } }, { format: 'pdf' }))).toEqual({ ok: true, value: PNG });
+
+        const steps = /<ul[^>]*>(.*?)<\/ul>/s.exec(taken[0]?.html ?? '')?.[1] ?? '';
+
+        expect(steps.match(/<li/g)?.length).toBe(3);
+        expect(steps).toContain('Build');
+        expect(steps).toContain('[~] Test');
+    });
+
+    test('reads a chat on a machine from before chat documents as an agent reads it, whole', async () => {
+        const taken = camera();
+        const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
+
+        machine.answersOnly(['extension.chatRead', 'fs.readBytes', 'diagram.open', 'drawing.open']);
+
+        expect(await outsideAct(() => api.host.render({ node: { id: 'talk' } }, { format: 'pdf' }))).toEqual({ ok: true, value: PNG });
+        expect(machine.requests('extension.chatDocument')).toEqual([]);
+        expect(machine.requests('extension.chatRead')).toEqual([{ chatId: 'talk' }]);
         expect(taken[0]?.html).toContain('turn 300 of the thread.');
     });
 

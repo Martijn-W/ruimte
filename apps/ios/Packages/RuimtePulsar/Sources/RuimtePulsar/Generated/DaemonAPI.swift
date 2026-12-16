@@ -164,6 +164,7 @@ public enum WireRequest: String, CaseIterable, Sendable {
     case `extensionAgentStop` = "extension.agentStop"
     case `extensionAgentStream` = "extension.agentStream"
     case `extensionCall` = "extension.call"
+    case `extensionChatDocument` = "extension.chatDocument"
     case `extensionChatRead` = "extension.chatRead"
     case `extensionClientFiles` = "extension.clientFiles"
     case `extensionContextRead` = "extension.contextRead"

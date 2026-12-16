@@ -26,12 +26,12 @@ export type RenderTarget =
 
 /*
  * What a node of a scene holds below its title: a picture as a data URL, such as a drawing's SVG, a document drawn as its
- * own target, or nothing, for a kind that is drawn as its frame and title alone. `omitted` says why a node that has content
+ * own target, held to the bottom of the node with `end` as a chat node holds its last turns, or nothing, for a kind that is drawn as its frame and title alone. `omitted` says why a node that has content
  * is drawn as its frame anyway, known before the stage was asked.
  */
 export type SceneBody =
     | { kind: 'picture'; url: string }
-    | { kind: 'document'; target: Exclude<RenderTarget, SceneTarget> }
+    | { kind: 'document'; target: Exclude<RenderTarget, SceneTarget>; end?: true }
     | { kind: 'frame'; omitted?: ExtensionErrorCode };
 
 export interface SceneNodePart {

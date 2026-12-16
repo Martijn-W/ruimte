@@ -164,7 +164,7 @@ function SceneNodeBody({ body, title }: { body: SceneBody; title: string }) {
 
     if (body.kind === 'document') {
         return (
-            <div className="px-3 pb-3">
+            <div className={body.end === true ? 'flex h-full flex-col justify-end px-3 pb-3' : 'px-3 pb-3'}>
                 <TargetBody target={body.target} />
             </div>
         );

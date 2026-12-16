@@ -1,6 +1,6 @@
 import { CodedError } from '@adecore/agents';
 import { renderTranscript } from '@adecore/agents/context';
-import { renderPlanText } from '@adecore/plan';
+import { planToMarkdown, renderPlanText } from '@adecore/plan';
 import type { ChatItem, ContextSource, DeviceInfo, DiagramDocument, DrawingElement, Plan, ProjectCanvasView } from '@ruimte/contracts';
 import type { PageReading } from '../browser/drive.ts';
 import type { ContextReading } from '../context/agent-host.ts';
@@ -24,6 +24,17 @@ function lastLines(text: string, count: number | null): string {
     }
     const lines = text.split('\n');
     return lines.slice(Math.max(0, lines.length - count)).join('\n');
+}
+
+/*
+ * The last `count` lines of markdown. A cut inside a code block opens it again, or its closing fence would open a block
+ * that runs to the end.
+ */
+function lastMarkdownLines(text: string, count: number): string {
+    const lines = text.split('\n').slice(-count);
+    const fences = lines.filter((line) => line.trimStart().startsWith('```')).length;
+
+    return (fences % 2 === 0 ? lines : ['```', ...lines]).join('\n');
 }
 
 function asReading(text: string | null): ContextReading | null {
@@ -217,6 +228,24 @@ export class ContextStore {
         // Kept under a tail too: whether a child is near its window or about to lose its cache is a parent's cheap question.
         const usage = chatReadUsage(info, this.readers.now?.() ?? Date.now());
         return { text: `${chatUsageLine(usage)}\n\n${text}`, usage };
+    }
+
+    /*
+     * A chat as a person reads it in an export: its plans as task lists above its thread, without the usage line an agent
+     * reads first. With `tail`, the last lines of the thread alone, which is what a chat node on a canvas shows. Null when
+     * there is no such chat.
+     */
+    async chatDocument(chatId: string, tail: number | null): Promise<string | null> {
+        const chat = await this.readers.chat(chatId);
+        if (!chat) {
+            return null;
+        }
+        const thread = renderTranscript(chat.items);
+        if (tail !== null) {
+            return lastMarkdownLines(thread, tail);
+        }
+        const plans = (await this.readers.chatPlans?.(chatId).catch(() => [])) ?? [];
+        return [...plans.map((plan) => planToMarkdown(plan)), thread].join('\n\n');
     }
 
     /* A subagent is only ever reached through the chat it belongs to, so a link to that chat is what lets it be read. */

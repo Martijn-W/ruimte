@@ -513,14 +513,16 @@ export interface PickedFile {
  * the pictures their markdown names, a drawing or a diagram nothing more; a call short of any of them answers
  * `permission-denied` before anything is drawn. A file or a note renders to `pdf` and `png`, a drawing or a diagram to
  * `png` and `svg`, and a chat, a node or a view of its own, to `pdf` and `png` with `chats.read` and `files.read`: its
- * whole thread as the machine keeps it, with its plans first, never only what its view shows. Every other kind answers
+ * whole thread as the machine keeps it, with its plans first as lists of their steps, never only what its view shows,
+ * and without the line of model and context use an agent that reads the chat gets first. Every other kind answers
  * `unavailable`, naming it. A PNG of a file, a note or a chat wears the node's padding, and a PNG or a PDF of a note
  * lies on its own paper in the theme asked, the margins of each page too.
  *
  * A canvas `view` is every node on it, and `nodes` some nodes of one canvas, such as a selection, in its stacking order
  * and where they stand on it, with the lines between them, whatever part of it is in sight or selected. Either needs
  * `context.read` and what each node on it reads, so one file or note needs `files.read` and one chat `chats.read` and
- * `files.read`, asked before anything is drawn. A node of a kind that does not render, such as a terminal, is drawn as
+ * `files.read`, asked before anything is drawn. A chat on it shows the end of its thread, as much as its frame holds,
+ * as on the canvas. A node of a kind that does not render, such as a terminal, is drawn as
  * its frame and title alone and asks nothing, and so is a node it cannot draw, such as a PDF, a file outside the
  * project or gone, or a note with a picture on the web, with a line that says why, so the rest is drawn; a missing
  * permission, a limit or a timeout still fails the whole call. It renders to `png`, laid out at its own width in world units, and to `svg`

@@ -1,5 +1,6 @@
 import {
     absoluteOf,
+    EXTENSION_CHAT_DOCUMENT_MAX_TAIL,
     RENDER_PNG_MAX_WIDTH,
     renderVectorProblem,
     resolveStoredPath,
@@ -41,6 +42,16 @@ function drawsFile(path: string): boolean {
     const name = basenameOf(path);
 
     return !isHtmlName(name) && !UNDRAWN_EXTENSIONS.has(extensionOf(name));
+}
+
+/*
+ * How many lines of its thread a chat node shows at most: a line of markdown, a blank one between blocks too, never
+ * draws lower than this, so the tail holds what fits and the stage cuts the rest off above the last turn.
+ */
+const CHAT_LINE_HEIGHT = 12;
+
+function chatTail(node: ProjectNode): number {
+    return Math.min(EXTENSION_CHAT_DOCUMENT_MAX_TAIL, Math.max(1, Math.ceil(contentBox(node).height / CHAT_LINE_HEIGHT)));
 }
 
 /* The kinds whose content is a picture of their own, drawn by their own export. */
@@ -194,9 +205,10 @@ async function bodyOf(request: KindExportRequest, node: ProjectNode): Promise<Sc
 
     if (node.kind === 'chat') {
         try {
-            const text = await readChatTranscript(request.link, request.projectId, node.id);
+            // The end of the thread, as the chat node shows it on the canvas, never the whole of it for one frame.
+            const text = await readChatTranscript(request.link, request.projectId, node.id, chatTail(node));
 
-            return { kind: 'document', target: { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md') } };
+            return { kind: 'document', target: { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md') }, end: true };
         } catch (e) {
             // A chat this machine keeps no thread of, such as one that ran on another machine, is its frame like any node it cannot draw.
             const { code } = failureOf(e);

@@ -117,7 +117,7 @@ export function daemonAreas(input: AreaInput, later: AreaLater): Area[] {
         portsArea({ streams: ports.streams }),
         clientArea({ connected, auth: machine.auth, external: () => tunnels.credentials.active() }),
         maintenanceLifecycle(maintenance),
-        extensionsArea({ host: extensions.host, ...extensions.handlerDeps(), readChat: extensions.readChat }),
+        extensionsArea({ host: extensions.host, ...extensions.handlerDeps(), readChat: extensions.readChat, chatDocument: extensions.chatDocument }),
         voiceArea(voice),
         serverArea({ version: VERSION, home: runtime.config.home, model: input.machineModel }),
         authArea(authDeps(input, later)),
