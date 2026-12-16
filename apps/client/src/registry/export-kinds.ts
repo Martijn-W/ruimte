@@ -17,7 +17,11 @@ import { createRegistry } from './create-registry';
  * is the contract's (`RENDER_KINDS`); this list holds only how each is drawn.
  */
 
-export type ExportSubject = { from: 'node'; node: ProjectNode } | { from: 'view'; view: ProjectView };
+/* `nodes` is some nodes of one canvas `view`, such as a selection, in the order the canvas stacks them. */
+export type ExportSubject =
+    | { from: 'node'; node: ProjectNode }
+    | { from: 'view'; view: ProjectView }
+    | { from: 'nodes'; view: ProjectView; nodes: readonly ProjectNode[] };
 
 export interface KindExportRequest {
     subject: ExportSubject;
@@ -52,7 +56,20 @@ export const exportKindRegistry = createRegistry<ExportKindDefinition>('export k
 
 /* The view a drawing or diagram node mirrors, or the view itself, by the id its content is read under. */
 export function mirroredViewId(subject: ExportSubject): string | null {
+    if (subject.from === 'nodes') {
+        return null;
+    }
+
     return subject.from === 'view' ? subject.view.id : (subject.node.viewId ?? null);
+}
+
+/* The kind a subject renders as: a selection of nodes is drawn as the canvas it stands on. */
+export function subjectKind(subject: ExportSubject): string {
+    if (subject.from === 'nodes') {
+        return 'canvas';
+    }
+
+    return subject.from === 'node' ? subject.node.kind : subject.view.kind;
 }
 
 /* Throws `limit` for a PNG past the bounds of a picture Ruimte renders, a side or its area, before a canvas of it is made. */
@@ -77,6 +94,10 @@ export async function pictureBytes(picture: string | Blob | null, what: string):
 
 /* The stored path a file node or a file view shows, or null for a subject without one. */
 export function filePathOf(subject: ExportSubject): string | null {
+    if (subject.from === 'nodes') {
+        return null;
+    }
+
     if (subject.from === 'node') {
         return subject.node.path ?? null;
     }

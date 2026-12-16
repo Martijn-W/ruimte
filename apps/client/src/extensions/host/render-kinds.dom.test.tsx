@@ -3,6 +3,7 @@ import {
     NODE_ACCENT_COLORS,
     pngSize,
     type DiagramDocument,
+    type FsReadBytesPayload,
     type DrawingElement,
     type ExtensionManifest,
     type ProjectNode,
@@ -19,13 +20,14 @@ import { forgetExtension, registerExtension } from '@/extensions/host/runtime';
 import { provideRender } from '@/render-port/render-port';
 import { exportDocument } from '@/render/export';
 import { RenderStage } from '@/render/stage';
+import { defaultCanvases } from '@/state/canvas';
 import { useDocument } from '@/state/document';
 import { defaultDrawings } from '@/state/drawing';
 import { useProject } from '@/state/project';
 import { mount, type Mounted } from '../../../testing/dom';
 import { installDesktop, removeDesktop } from '../../../testing/dom-helpers';
 import { connectFakeMachine, FakeMachine } from '../../../testing/fake-machine';
-import { outsideAct, TurnClock } from '../../../testing/render-stage';
+import { fetchableBlobs, outsideAct, TurnClock } from '../../../testing/render-stage';
 
 const PROJECT: ProjectSummary = {
     projectId: 'project-a',
@@ -62,11 +64,58 @@ const NODES: ProjectNode[] = [
     { id: 'shell', kind: 'terminal', title: 'Shell', x: 600, y: 400, w: 400, h: 300 }
 ];
 
+/* A canvas of vectors alone, left of and above the origin, in a group, with lines between them. */
+const VECTOR_NODES: ProjectNode[] = [
+    { id: 'frame', kind: 'group', title: 'Frame', x: -900, y: -700, w: 1500, h: 1100 },
+    { id: 'left-sketch', kind: 'drawing', title: 'Left', x: -800, y: -600, w: 400, h: 300, viewId: 'sketch' },
+    { id: 'right-sketch', kind: 'drawing', title: 'Right', x: 100, y: -600, w: 400, h: 300, viewId: 'sketch' },
+    { id: 'flow-node', kind: 'diagram', title: 'Flow', x: -300, y: 0, w: 400, h: 300, viewId: 'flow' }
+];
+
+const VECTORS = {
+    kind: 'canvas',
+    id: 'vectors',
+    name: 'Vectors',
+    nodes: VECTOR_NODES,
+    edges: [
+        { id: 'left-right', from: 'left-sketch', to: 'right-sketch' },
+        { id: 'right-flow', from: 'right-sketch', to: 'flow-node' }
+    ],
+    texts: [],
+    layouts: []
+} as unknown as ProjectView;
+
+/* A canvas with a file and a chat, each of which reads under a permission of its own. */
+const MIXED_NODES: ProjectNode[] = [
+    { id: 'readme', kind: 'file', title: 'readme.md', x: 0, y: 0, w: 400, h: 300, path: 'readme.md' },
+    { id: 'talk', kind: 'chat', title: 'Talk', x: 500, y: 0, w: 400, h: 600 }
+];
+
 const VIEWS: ProjectView[] = [
     { kind: 'canvas', id: 'board', name: 'Board', nodes: NODES, edges: [] } as unknown as ProjectView,
     { kind: 'diagram', id: 'flow', name: 'Flow' },
-    { kind: 'drawing', id: 'sketch', name: 'Sketch' }
+    { kind: 'drawing', id: 'sketch', name: 'Sketch' },
+    VECTORS,
+    { kind: 'canvas', id: 'mixed', name: 'Mixed', nodes: MIXED_NODES, edges: [] } as unknown as ProjectView
 ];
+
+const FILES: Record<string, string> = { '/work/a/plan.md': '# Plan\n\nThe plan file.', '/work/a/readme.md': '# Readme\n\nThe readme file.' };
+
+function answerFile({ path, offset, length }: FsReadBytesPayload) {
+    const picture = path.endsWith('.png');
+    const bytes = picture ? pngOf(10, 10) : new TextEncoder().encode(FILES[path] ?? '');
+
+    return {
+        mime: picture ? 'image/png' : 'text/markdown',
+        size: bytes.byteLength,
+        version: 'v1',
+        offset,
+        data: base64Of(bytes.subarray(offset, offset + length))
+    };
+}
+
+/* A thread far longer than any view of it holds on screen. */
+const THREAD = Array.from({ length: 300 }, (_, index) => `## ${index % 2 === 0 ? 'User' : 'Assistant'}\n\nturn ${index + 1} of the thread.`).join('\n\n');
 
 /* Each theme's ground and ink as plain colors, so a picture says which theme it was read under. */
 const THEMES = `
@@ -165,6 +214,8 @@ beforeEach(() => {
     machine = new FakeMachine();
     machine.answer('diagram.open', () => ({ document: FLOW }));
     machine.answer('drawing.open', () => ({ document: { version: 1 as const, rev: 1, elements: [BOX, RING] } }));
+    machine.answer('fs.readBytes', answerFile);
+    machine.answer('extension.chatRead', () => ({ text: THREAD }));
     disconnect = connectFakeMachine(machine);
     useProject.setState({ current: PROJECT });
     useDocument.setState({ views: VIEWS, activeViewId: 'board' });
@@ -178,6 +229,7 @@ afterEach(() => {
     restoreCanvas();
     themes.remove();
     defaultDrawings.release('sketch');
+    defaultCanvases.release('vectors');
     forgetExtension('acme.render');
     removeDesktop();
     disconnect();
@@ -317,16 +369,162 @@ describe('the permissions of a render of a node or a view', () => {
         expect(
             await Promise.all([
                 api.host.render({ node: { id: 'shell' } }, { format: 'png' }),
-                api.host.render({ view: { id: 'board' } }, { format: 'png' }),
+                api.host.render({ view: { id: 'board' } }, { format: 'svg' }),
                 api.host.render({ view: { id: 'flow' } }, { format: 'pdf' }),
                 api.host.render({ node: { id: 'elsewhere' } }, { format: 'png' })
             ])
         ).toEqual([
             { ok: false, error: { code: 'unavailable', message: 'A terminal cannot be rendered' } },
-            { ok: false, error: { code: 'unavailable', message: 'A canvas cannot be rendered' } },
+            {
+                ok: false,
+                error: {
+                    code: 'unavailable',
+                    message: 'A canvas renders to svg only while every node on it is a drawing, a diagram or a group, and this one holds a file'
+                }
+            },
             { ok: false, error: { code: 'unavailable', message: 'A diagram cannot be rendered to pdf' } },
             { ok: false, error: { code: 'not-found', message: 'There is no node elsewhere in this project' } }
         ]);
+    });
+});
+
+/* The ids a node of the outer SVG of a canvas stands under, back to front. */
+function nodesIn(svg: string): string[] {
+    return [...svg.matchAll(/<g data-node="([^"]+)">/g)].map((match) => match[1]!);
+}
+
+function viewBoxOf(svg: string): number[] {
+    return (/viewBox="([^"]+)"/.exec(svg)?.[1] ?? '').split(' ').map(Number);
+}
+
+/* The routes in the group of lines under the nodes. */
+function linesIn(svg: string): number {
+    const group = /<g fill="none" stroke="[^"]*" stroke-width="2"[^>]*>(.*?)<\/g>/.exec(svg)?.[1] ?? '';
+
+    return group.match(/<path /g)?.length ?? 0;
+}
+
+async function svgOf(rendered: Promise<{ ok: true; value: Uint8Array } | { ok: false; error: { code: string; message: string } }>): Promise<string> {
+    const result = await rendered;
+
+    if (!result.ok) {
+        throw new Error(result.error.message);
+    }
+
+    return text.decode(result.value);
+}
+
+describe('a render of a canvas or some nodes of one', () => {
+    test('draws every node of a canvas back to front in world units, whatever its camera or selection', async () => {
+        const live = defaultCanvases.of('vectors');
+
+        live.getState().loadView(VECTORS as Parameters<ReturnType<typeof live.getState>['loadView']>[0], null);
+        live.setState({ selection: ['left-sketch'] });
+        live.getState().setCamera({ x: 40000, y: -25000, zoom: 3.5 });
+
+        const svg = await svgOf(loaded(READS).host.render({ view: { id: 'vectors' } }, { format: 'svg', theme: 'light' }));
+
+        expect(svg).toStartWith('<svg xmlns="http://www.w3.org/2000/svg"');
+        // The group spans -900..600 by -700..400; the box is that plus a margin of 32, nothing of the camera.
+        expect(viewBoxOf(svg)).toEqual([-932, -732, 1564, 1164]);
+        expect(nodesIn(svg)).toEqual(['frame', 'left-sketch', 'right-sketch', 'flow-node']);
+        expect(linesIn(svg)).toBe(2);
+        expect(svg).toContain('rgb(250, 250, 250)');
+    });
+
+    test('gives each drawing and diagram an svg of its own, with its own viewBox and ids no other picture shares', async () => {
+        const svg = await svgOf(loaded(READS).host.render({ view: { id: 'vectors' } }, { format: 'svg' }));
+        const nested = [...svg.matchAll(/<svg [^>]*>/g)].slice(1).map((match) => match[0]);
+        const ids = [...svg.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]!);
+
+        expect(nested).toHaveLength(3);
+        expect(nested.every((tag) => / viewBox="[^"]+"/.test(tag) && tag.includes('preserveAspectRatio'))).toBe(true);
+        expect(nested[0]).toContain('x="-792" y="-572" width="384" height="264"');
+        // The painters write no id today; whatever one writes later stays its own (`prefixSvgIds`).
+        expect(new Set(ids).size).toBe(ids.length);
+        expect(svg).toContain('Answer');
+    });
+
+    test('draws only the nodes named, in the order the canvas stacks them, with only the lines between them', async () => {
+        const svg = await svgOf(loaded(READS).host.render({ nodes: [{ id: 'flow-node' }, { id: 'right-sketch' }] }, { format: 'svg' }));
+
+        expect(nodesIn(svg)).toEqual(['right-sketch', 'flow-node']);
+        expect(linesIn(svg)).toBe(1);
+        expect(viewBoxOf(svg).slice(0, 2)).toEqual([-332, -632]);
+    });
+
+    test('draws the whole canvas for a view, whatever the person selected on it', async () => {
+        const live = defaultCanvases.of('vectors');
+
+        live.getState().loadView(VECTORS as Parameters<ReturnType<typeof live.getState>['loadView']>[0], null);
+        live.setState({ selection: ['right-sketch', 'flow-node'] });
+
+        const svg = await svgOf(loaded(READS).host.render({ view: { id: 'vectors' } }, { format: 'svg' }));
+
+        expect(nodesIn(svg)).toEqual(['frame', 'left-sketch', 'right-sketch', 'flow-node']);
+    });
+
+    test('draws a node as it stands on the canvas on screen, not as the document had it', async () => {
+        const live = defaultCanvases.of('vectors');
+
+        live.getState().loadView(VECTORS as Parameters<ReturnType<typeof live.getState>['loadView']>[0], null);
+        live.setState({ nodes: { ...live.getState().nodes, 'left-sketch': { ...live.getState().nodes['left-sketch']!, x: -2000 } } });
+
+        const svg = await svgOf(loaded(READS).host.render({ nodes: [{ id: 'left-sketch' }] }, { format: 'svg' }));
+
+        expect(viewBoxOf(svg).slice(0, 2)).toEqual([-2032, -632]);
+    });
+
+    test('answers unavailable for an SVG of a canvas that holds more than vectors, and for nodes of two canvases', async () => {
+        const api = loaded(READS);
+
+        expect(
+            await Promise.all([
+                api.host.render({ nodes: [{ id: 'left-sketch' }, { id: 'idea' }] }, { format: 'svg' }),
+                api.host.render({ nodes: [{ id: 'idea' }, { id: 'shell' }] }, { format: 'svg' }),
+                api.host.render({ nodes: [{ id: 'idea' }, { id: 'nowhere' }] }, { format: 'png' }),
+                api.host.render({ view: { id: 'vectors' } }, { format: 'pdf' })
+            ])
+        ).toEqual([
+            { ok: false, error: { code: 'unavailable', message: 'The nodes are not all on one canvas' } },
+            {
+                ok: false,
+                error: {
+                    code: 'unavailable',
+                    message: 'A canvas renders to svg only while every node on it is a drawing, a diagram or a group, and this one holds a note'
+                }
+            },
+            { ok: false, error: { code: 'not-found', message: 'There is no node nowhere in this project' } },
+            { ok: false, error: { code: 'unavailable', message: 'A canvas cannot be rendered to pdf' } }
+        ]);
+    });
+
+    test('asks what every node on it reads, and refuses the whole canvas before reading any of it', async () => {
+        const denied = (permission: string) =>
+            ({
+                ok: false,
+                error: { code: 'permission-denied', message: `Render did not ask for the permission ${permission} in its manifest` }
+            }) as const;
+        const reads = [
+            await loaded({ 'context.read': 'Reads the canvas' }).host.render({ view: { id: 'mixed' } }, { format: 'png' }),
+            (forgetExtension('acme.render'), await loaded(READS).host.render({ view: { id: 'mixed' } }, { format: 'png' })),
+            (forgetExtension('acme.render'), await loaded(READS).host.render({ nodes: [{ id: 'talk' }] }, { format: 'png' })),
+            // A thread is drawn as markdown and may name a picture of the project, so a chat asks files.read as a note does.
+            (forgetExtension('acme.render'),
+            await loaded({ 'context.read': 'Reads the canvas', 'chats.read': 'Reads chats' }).host.render({ node: { id: 'talk' } }, { format: 'pdf' })),
+            (forgetExtension('acme.render'), await loaded({ 'context.read': 'Reads the canvas' }).host.render({ nodes: [{ id: 'shell' }] }, { format: 'png' }))
+        ];
+
+        expect(reads).toEqual([
+            denied('files.read'),
+            denied('chats.read'),
+            denied('chats.read'),
+            denied('files.read'),
+            // A terminal is drawn as its frame alone, so it asks nothing; only the capture is missing here.
+            { ok: false, error: { code: 'unavailable', message: 'Rendering to PNG needs the desktop app' } }
+        ]);
+        expect(machine.requests('fs.readBytes')).toEqual([]);
+        expect(machine.requests('extension.chatRead')).toEqual([]);
     });
 });
 
@@ -442,6 +640,48 @@ describe('a render of a file or a note, which the desktop app captures', () => {
         });
         expect(await outsideAct(() => api.host.render({ node: { id: 'idea' } }, { format: 'pdf' }))).toEqual({ ok: true, value: PNG });
         expect(taken.map((request) => request.format)).toEqual(['pdf']);
+    });
+
+    test('captures a canvas of every kind at its own width in world units, each node drawn as Ruimte shows it', async () => {
+        const taken = camera();
+        const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
+        // The board's chart note draws a picture of the project, which the snapshot takes in as a data URL.
+        const restore = fetchableBlobs();
+        const board = await outsideAct(() => api.host.render({ view: { id: 'board' } }, { format: 'png', theme: 'dark' })).finally(restore);
+        const mixed = await outsideAct(() => api.host.render({ view: { id: 'mixed' } }, { format: 'png', scale: 1 }));
+
+        expect([board, mixed]).toEqual([
+            { ok: true, value: PNG },
+            { ok: true, value: PNG }
+        ]);
+        // The board spans 0..1360 by 0..700, the mixed canvas 0..900 by 0..600, each with a margin of 32.
+        expect(taken.map((request) => (request.format === 'png' ? { width: request.width, scale: request.scale } : request.format))).toEqual([
+            { width: 1424, scale: 2 },
+            { width: 964, scale: 1 }
+        ]);
+
+        const [boardHtml, mixedHtml] = taken.map((request) => request.html);
+
+        expect(boardHtml).toContain('The plan file.');
+        expect(boardHtml).toContain('Ship it.');
+        expect(boardHtml).toContain('data:image/svg+xml;base64,');
+        expect(boardHtml).toContain('data:image/png;base64,');
+        expect(boardHtml).toContain('Shell');
+        expect(boardHtml).toContain('data-theme="dark"');
+        expect(mixedHtml).toContain('The readme file.');
+        expect(mixedHtml).toContain('turn 1 of the thread.');
+        expect(mixedHtml).toContain('turn 300 of the thread.');
+    });
+
+    test('draws a chat as its whole thread, its first turn and its last, never only what a view of it shows', async () => {
+        const taken = camera();
+        const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
+
+        expect(await outsideAct(() => api.host.render({ node: { id: 'talk' } }, { format: 'pdf' }))).toEqual({ ok: true, value: PNG });
+        expect(machine.requests('extension.chatRead')).toEqual([{ chatId: 'talk' }]);
+        expect(taken[0]?.html).toContain('turn 1 of the thread.');
+        expect(taken[0]?.html).toContain('turn 150 of the thread.');
+        expect(taken[0]?.html).toContain('turn 300 of the thread.');
     });
 
     test('answers unavailable for a note in a browser, which cannot capture it', async () => {

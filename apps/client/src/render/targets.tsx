@@ -4,7 +4,7 @@ import { DocumentImageContext, type DocumentImageProps } from '@/files/document-
 import { MarkdownDocument } from '@/files/MarkdownDocument';
 import { FOREIGN_SCOPE_ATTRIBUTE, foreignHtmlFragment } from '@/foreign-html';
 import { basenameOf } from '@/paths/file-path';
-import type { RenderTarget } from '@/render-port/render-port';
+import type { RenderTarget, SceneBody, SceneNodePart, SceneTarget } from '@/render-port/render-port';
 import { drawsImageMime, extensionOf, isHtmlName, isMarkdownName } from '@/surface/panels/file-kind';
 import { StageImage } from './images';
 import { RENDER_ERROR, RENDER_ERROR_CODE, RENDER_PENDING } from './ready';
@@ -13,7 +13,8 @@ import { failureOf, readStageFile, StageSourcesContext, type Failure } from './s
 /*
  * What each target draws on the stage. A file is drawn as a document: markdown as the files panel reads it, code as a code
  * block and an image as itself, and any other kind of file is unavailable. A component of an extension draws inside a
- * boundary that turns a throw into a failure, and foreign HTML is drawn once it is cleaned.
+ * boundary that turns a throw into a failure, and foreign HTML is drawn once it is cleaned. A scene is a canvas: each node
+ * a frame with its title where it stands, back to front, over the lines between them.
  */
 
 function drawStageImage(props: DocumentImageProps) {
@@ -143,7 +144,74 @@ function HtmlTarget({ html }: { html: string }) {
     return <div ref={holder} {...{ [FOREIGN_SCOPE_ATTRIBUTE]: '' }} />;
 }
 
+function SceneNodeBody({ body, title }: { body: SceneBody; title: string }) {
+    if (body.kind === 'picture') {
+        return <img src={body.url} alt={title} decoding="sync" className="block h-full w-full object-contain" />;
+    }
+
+    if (body.kind === 'document') {
+        return (
+            <div className="px-3 pb-3">
+                <TargetBody target={body.target} />
+            </div>
+        );
+    }
+
+    return null;
+}
+
+function SceneNode({ part, scene }: { part: SceneNodePart; scene: SceneTarget }) {
+    const group = part.kind === 'group';
+    const place = { left: part.x - scene.x, top: part.y - scene.y, width: part.w, height: part.h };
+
+    return (
+        <div
+            data-scene-node={part.id}
+            style={place}
+            className={
+                group
+                    ? 'absolute flex flex-col overflow-hidden rounded-lg border border-dashed border-separator'
+                    : 'absolute flex flex-col overflow-hidden rounded-lg border border-separator bg-surface-raised'
+            }
+        >
+            <div className="flex h-7 shrink-0 items-center gap-1.5 px-3 text-xs">
+                <span className="min-w-0 truncate font-medium text-text">{part.title}</span>
+                <span className="shrink-0 text-text-muted">{part.kind}</span>
+            </div>
+            <div className="min-h-0 grow overflow-hidden">
+                <SceneNodeBody body={part.body} title={part.title} />
+            </div>
+        </div>
+    );
+}
+
+/* One world unit is one CSS pixel, so the box is as wide as the canvas it shows, whatever the camera. */
+function SceneTargetBody({ scene }: { scene: SceneTarget }) {
+    return (
+        <div data-scene="" className="relative overflow-hidden bg-canvas-bg" style={{ width: scene.width, height: scene.height }}>
+            <svg
+                className="absolute left-0 top-0"
+                width={scene.width}
+                height={scene.height}
+                viewBox={`${scene.x} ${scene.y} ${scene.width} ${scene.height}`}
+                aria-hidden
+            >
+                {scene.lines.map((line) => (
+                    <path key={line.id} d={line.d} fill="none" stroke="var(--edge-line)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                ))}
+            </svg>
+            {scene.nodes.map((part) => (
+                <SceneNode key={part.id} part={part} scene={scene} />
+            ))}
+        </div>
+    );
+}
+
 function TargetBody({ target }: { target: RenderTarget }) {
+    if (target.kind === 'scene') {
+        return <SceneTargetBody scene={target} />;
+    }
+
     if (target.kind === 'file') {
         return <FileTarget path={target.path} />;
     }

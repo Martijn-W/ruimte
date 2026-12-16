@@ -22,6 +22,7 @@ import {
     missingPermissionMessage,
     pickFileProblem,
     renderKindPermissions,
+    renderMemberPermissions,
     renderPermissions,
     renderProblem,
     renderUnavailable,
@@ -77,9 +78,10 @@ import { focusView } from '@/extensions/view-focus';
 import { sanitizeForeignHtml } from '@/foreign-html';
 import { basenameOf, isUnderFolder } from '@/paths/file-path';
 import { revealNode } from '@/project/views';
-import { exportKindRegistry, filePathOf, type ExportSubject, type KindExportRequest } from '@/registry/export-kinds';
+import { exportKindRegistry, filePathOf, subjectKind, type ExportSubject, type KindExportRequest } from '@/registry/export-kinds';
 import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type RenderTarget } from '@/render-port/render-port';
 import { canvasOfNode, focusedCanvas, useCanvas, useCanvasStore, type CanvasState } from '@/state/canvas';
+import { canvasMembers } from '@/state/canvas-members';
 import { currentEndpointId, useEndpointId } from '@/state/current-endpoint';
 import { useDocument } from '@/state/document';
 import { onDrawnChatShow } from '@/state/drawn-chat-shows';
@@ -385,6 +387,7 @@ type PublicRenderTarget<Props> =
     | { component: LazyComponent<Props>; props?: Props }
     | { html: string }
     | { node: { id: string } }
+    | { nodes: { id: string }[] }
     | { view: { id: string } };
 
 interface PublicRenderOptions {
@@ -427,9 +430,36 @@ function assertPrints(format: string): void {
 /* A PNG is twice as sharp as its layout unless the call says otherwise, so it still reads dropped into a document. */
 const RENDER_DEFAULT_SCALE = 2;
 
-/* The node or view a render names, in the project the call began in: a node on any canvas of it, never one elsewhere. */
-function renderedSubject(target: { node: { id: string } } | { view: { id: string } }): ExportSubject {
+/* Some nodes of one canvas, in the order it stacks them; a node of another canvas or of none fails the whole call. */
+function renderedSelection(ids: readonly string[]): ExportSubject {
     const { views } = useDocument.getState();
+    const wanted = new Set(ids);
+
+    for (const view of views) {
+        const nodes = nodesOfView(view).filter((node) => wanted.has(node.id));
+
+        if (nodes.length === wanted.size) {
+            return { from: 'nodes', view, nodes };
+        }
+    }
+
+    const known = new Set(views.flatMap((view) => nodesOfView(view).map((node) => node.id)));
+    const missing = ids.find((id) => !known.has(id));
+
+    if (missing !== undefined) {
+        throw new Refused('not-found', `There is no node ${missing} in this project`);
+    }
+
+    throw new Refused('unavailable', 'The nodes are not all on one canvas');
+}
+
+/* The node or view a render names, in the project the call began in: a node on any canvas of it, never one elsewhere. */
+function renderedSubject(target: { node: { id: string } } | { nodes: readonly { id: string }[] } | { view: { id: string } }): ExportSubject {
+    const { views } = useDocument.getState();
+
+    if ('nodes' in target) {
+        return renderedSelection(target.nodes.map((node) => node.id));
+    }
 
     if ('view' in target) {
         const view = views.find((candidate) => candidate.id === target.view.id);
@@ -457,10 +487,6 @@ function renderedSubject(target: { node: { id: string } } | { view: { id: string
     }
 
     throw new Refused('not-found', `There is no node ${target.node.id} in this project`);
-}
-
-function kindOfSubject(subject: ExportSubject): string {
-    return subject.from === 'node' ? subject.node.kind : subject.view.kind;
 }
 
 /* A component of an extension as the stage draws it: under its own name for the hooks, and with no boundary, so a throw fails the render. */
@@ -1748,11 +1774,18 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
                     }
 
                     const scope = callScope();
-                    const subject = 'node' in target || 'view' in target ? renderedSubject(target) : null;
-                    const kind = subject === null ? null : kindOfSubject(subject);
+                    const subject = 'node' in target || 'nodes' in target || 'view' in target ? renderedSubject(target) : null;
+                    const kind = subject === null ? null : subjectKind(subject);
 
                     // What the kind reads is asked too, every part of it before anything is drawn.
                     for (const permission of (kind === null ? null : renderKindPermissions(kind)) ?? []) {
+                        permit(permission);
+                    }
+
+                    // A canvas reads what each of its nodes reads, so one node the extension may not read fails it whole.
+                    for (const permission of subject === null || kind !== 'canvas'
+                        ? []
+                        : renderMemberPermissions(canvasMembers(subject).map((node) => node.kind))) {
                         permit(permission);
                     }
 

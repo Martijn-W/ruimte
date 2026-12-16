@@ -63,3 +63,33 @@ export function outsideAct<Value>(run: () => Promise<Value>): Promise<Value> {
         throw e;
     }
 }
+
+/*
+ * happy-dom fetches no `blob:` URL, which is how the snapshot reads a picture the stage drew from bytes. This lets
+ * `fetch` answer the blobs made meanwhile, until the function it answers puts both back.
+ */
+export function fetchableBlobs(): () => void {
+    const made = new Map<string, Blob>();
+    const create = URL.createObjectURL;
+    const fetcher = globalThis.fetch;
+
+    URL.createObjectURL = (blob: Blob | MediaSource) => {
+        const url = create.call(URL, blob);
+
+        if (blob instanceof Blob) {
+            made.set(url, blob);
+        }
+
+        return url;
+    };
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+        const blob = made.get(input instanceof Request ? input.url : String(input));
+
+        return blob === undefined ? fetcher(input, init) : Promise.resolve(new Response(blob));
+    }) as typeof fetch;
+
+    return () => {
+        URL.createObjectURL = create;
+        globalThis.fetch = fetcher;
+    };
+}

@@ -77,3 +77,22 @@ export function readFontStacks(scope?: Element): Record<DrawingFont, string> {
         mono: tokenValue('--font-mono', scope) || DEFAULT_FONT_STACKS.mono
     };
 }
+
+/* What a canvas is drawn in around its drawings: its ground, its lines and the frame, title and border of a node. */
+export interface CanvasColors {
+    ground: string;
+    line: string;
+    frame: string;
+    border: string;
+    text: string;
+    muted: string;
+}
+
+export function readCanvasColors(scope?: Element): CanvasColors {
+    const [ground, line, frame, border, text, muted] = resolveColors(
+        ['--canvas-bg', '--edge-line', '--surface-raised', '--separator', '--text', '--text-muted'],
+        scope
+    );
+
+    return { ground: ground!, line: line!, frame: frame!, border: border!, text: text!, muted: muted! };
+}

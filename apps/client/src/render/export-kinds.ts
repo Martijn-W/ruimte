@@ -3,17 +3,19 @@ import { notePaperFill } from '@/canvas-model/accents';
 import { basenameOf } from '@/paths/file-path';
 import { filePathOf, type ExportKindDefinition, type KindExportRequest } from '@/registry/export-kinds';
 import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type ImageFrame, type RenderTarget } from '@/render-port/render-port';
+import type { Transport } from '@/transport-api/transport';
+import { machineAnswers } from '@/transport/features';
 
 /*
- * The kinds drawn on the stage as a document: a file as it is saved and a note's markdown. Both go the way of a file an
- * extension renders, so a PDF or a PNG of a node is the same as one of its file, and both need the shell.
+ * The kinds drawn on the stage as a document: a file as it is saved, a note's markdown and a chat's thread. Each goes the
+ * way of a file an extension renders, so a PDF or a PNG of a node is the same as one of its file, and each needs the shell.
  */
 
 // A PNG keeps the padding the node draws its text in: a file's markdown (`px-4 py-3`, `MarkdownFile`), a note's (`px-3 py-2.5`, `NoteNode`).
 const FILE_PADDING = { x: 16, y: 12 };
 const NOTE_PADDING = { x: 12, y: 10 };
 
-async function staged(request: KindExportRequest, target: RenderTarget, title: string | undefined, frame: ImageFrame): Promise<Uint8Array> {
+export async function staged(request: KindExportRequest, target: RenderTarget, title: string | undefined, frame: ImageFrame): Promise<Uint8Array> {
     const print = request.print;
 
     if (print === null) {
@@ -68,5 +70,49 @@ export const noteExportKind: ExportKindDefinition = {
             padding: NOTE_PADDING,
             ground: notePaperFill(notePaperOf(node))
         });
+    }
+};
+
+/*
+ * A chat's whole thread as the machine keeps it, its plans first, never what a view of it has drawn: a thread on screen
+ * holds only the turns in sight. A machine from before `extension.chatRead` reads only a chat on a canvas.
+ */
+export async function readChatTranscript(link: Pick<Transport, 'request' | 'connection'>, projectId: string, chatId: string): Promise<string> {
+    if (machineAnswers(link.connection, 'extension.chatRead')) {
+        return (await link.request('extension.chatRead', { chatId })).text;
+    }
+
+    if (!machineAnswers(link.connection, 'extension.contextRead')) {
+        throw new RenderError('unavailable', 'This machine cannot read a chat for a render');
+    }
+
+    const { sources } = await link.request('extension.contextRead', { projectId, nodeIds: [chatId], kind: 'chat' });
+    const source = sources[0];
+
+    if (source?.kind !== 'chat') {
+        throw new RenderError('not-found', `There is no chat ${chatId} in this project`);
+    }
+
+    return source.text;
+}
+
+/* A chat node or a chat view of its own, drawn as the markdown of its thread. */
+export const chatExportKind: ExportKindDefinition = {
+    id: 'chat',
+    async export(request) {
+        const { subject } = request;
+
+        if (subject.from === 'nodes') {
+            throw new RenderError('unavailable', 'Some nodes render as a canvas, never as a chat');
+        }
+
+        const chatId = subject.from === 'node' ? subject.node.id : subject.view.id;
+        const title = subject.from === 'node' ? subject.node.title : subject.view.name;
+        const text = await readChatTranscript(request.link, request.projectId, chatId);
+
+        request.between();
+
+        // Its links count from the project folder, where the chat works.
+        return staged(request, { kind: 'markdown', text, path: absoluteOf(request.within, 'chat.md') }, title || undefined, { padding: FILE_PADDING });
     }
 };

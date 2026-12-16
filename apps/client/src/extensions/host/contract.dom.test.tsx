@@ -369,14 +369,15 @@ clientContract(async (permissions, seed = {}) => {
     });
     useDocument.setState({ activeViewId: SEED.view.id });
     document.documentElement.dataset.theme = 'dark';
+    const onCanvas = [
+        { id: SEED.node.id, kind: 'note', title: SEED.node.title, x: 0, y: 0, w: 320, h: 200 } as CanvasNode,
+        ...(seed.nodes ?? []).filter((node) => viewOf(node) === SEED.view.id).map(canvasNodeOf)
+    ];
+
     focusedCanvas().setState({
         viewId: SEED.view.id,
-        nodes: Object.fromEntries(
-            [
-                { id: SEED.node.id, kind: 'note', title: SEED.node.title, x: 0, y: 0, w: 320, h: 200 } as CanvasNode,
-                ...(seed.nodes ?? []).filter((node) => viewOf(node) === SEED.view.id).map(canvasNodeOf)
-            ].map((node) => [node.id, node])
-        ),
+        nodes: Object.fromEntries(onCanvas.map((node) => [node.id, node])),
+        order: onCanvas.map((node) => node.id),
         edges: [],
         selection: [],
         hidden: new Set((seed.nodes ?? []).flatMap((node) => (node.kind !== 'extension' && node.hidden === true ? [node.id] : []))),
