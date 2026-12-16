@@ -55,6 +55,8 @@ interface Staged {
     theme: string | undefined;
     images: { src: string | null; alt: string }[];
     diagrams: number;
+    // What a snapshot copies of the container itself: its own attributes, without what it holds.
+    root: string;
 }
 
 async function render(target: RenderTarget, request: Partial<StageRequest> = {}) {
@@ -69,7 +71,8 @@ async function render(target: RenderTarget, request: Partial<StageRequest> = {})
                 text: container.textContent ?? '',
                 theme: container.dataset.theme,
                 images: [...container.querySelectorAll('img')].map((image) => ({ src: image.getAttribute('src'), alt: image.alt })),
-                diagrams: container.querySelectorAll('[data-render-diagram] img').length
+                diagrams: container.querySelectorAll('[data-render-diagram] img').length,
+                root: (container.cloneNode(false) as HTMLElement).outerHTML
             })
         ).then(
             (value) => {
@@ -215,6 +218,18 @@ describe('the render stage', () => {
         expect(staged.value?.text).toBe('dark');
         expect(document.documentElement.dataset.theme).toBe('light');
         expect(useTheme.getState().resolved).toBe('light');
+    });
+
+    test('hands on a container a copy of which prints where the page is, not where the stage hides it', async () => {
+        files['/work/a/doc.md'] = markdown('# Title');
+
+        const staged = await render({ kind: 'file', path: '/work/a/doc.md' }, { width: 718 });
+
+        await until(() => staged.done);
+
+        expect(staged.error).toBeNull();
+        expect(staged.value?.root).toBe('<div data-theme="light" style="width: 718px;"></div>');
+        expect(stages()).toBe(0);
     });
 
     test('names what it still waits on when the deadline passes, and takes the stage down', async () => {

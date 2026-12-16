@@ -44,23 +44,31 @@ export function hangStage(): () => void {
     };
 }
 
-/* A place out of view that keeps its width, which no click, key or screen reader reaches. */
-function stageContainer(request: StageRequest): HTMLDivElement {
+/*
+ * A place out of view that keeps its width, which no click, key or screen reader reaches. What keeps it out of view sits
+ * on a host around the container, never on the container itself: a snapshot copies the container as it stands, and a
+ * copy that kept the stage's place far to the left would print as an empty page.
+ */
+function stageContainer(request: StageRequest): { host: HTMLDivElement; container: HTMLDivElement } {
+    const host = document.createElement('div');
     const container = document.createElement('div');
 
+    host.dataset.renderStage = '';
+    host.inert = true;
+    host.setAttribute('aria-hidden', 'true');
+    Object.assign(host.style, { position: 'fixed', left: '-100000px', top: '0', pointerEvents: 'none' });
+
     container.dataset.theme = request.theme;
-    container.dataset.renderStage = '';
-    container.inert = true;
-    container.setAttribute('aria-hidden', 'true');
-    Object.assign(container.style, { position: 'fixed', left: '-100000px', top: '0', width: `${request.width}px`, pointerEvents: 'none' });
+    container.style.width = `${request.width}px`;
 
     // Until the first commit of what it draws, so an empty container never reads as ready.
     const first = document.createElement('span');
 
     first.setAttribute(RENDER_PENDING, 'the first render');
     container.append(first);
+    host.append(container);
 
-    return container;
+    return { host, container };
 }
 
 export async function renderOnStage<Value>(request: StageRequest, take: (container: HTMLElement) => Value | Promise<Value>): Promise<Value> {
@@ -68,10 +76,10 @@ export async function renderOnStage<Value>(request: StageRequest, take: (contain
         throw new RenderError('unavailable', 'Rendering needs an open project in this window');
     }
 
-    const container = stageContainer(request);
+    const { host, container } = stageContainer(request);
     const job: Job = { id: nextId++, request, container, sources: { link: request.link, within: request.within } };
 
-    document.body.append(container);
+    document.body.append(host);
     setJobs([...jobs, job]);
 
     try {
@@ -80,6 +88,6 @@ export async function renderOnStage<Value>(request: StageRequest, take: (contain
         return await take(container);
     } finally {
         setJobs(jobs.filter((each) => each !== job));
-        container.remove();
+        host.remove();
     }
 }
