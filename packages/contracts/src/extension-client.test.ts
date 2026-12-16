@@ -14,10 +14,13 @@ import {
     extensionProjectPath,
     extensionWord,
     pickFileProblem,
+    RENDER_MAX_NODES,
     renderKindPermissions,
+    renderMemberPermissions,
     renderPermissions,
     renderUnavailable,
     renderProblem,
+    renderVectorProblem,
     SAVE_FILE_NAME_MAX_BYTES,
     saveFileProblem,
     wordsOver,
@@ -281,6 +284,33 @@ describe('what an extension renders', () => {
         expect(renderUnavailable('terminal', 'png')).toBe('A terminal cannot be rendered');
         expect(renderUnavailable(null, 'png')).toBeNull();
         expect(renderUnavailable(null, 'svg')).toBe('Only a drawing or a diagram renders to svg');
+        expect(renderKindPermissions('chat')).toEqual(['chats.read', 'files.read']);
+        expect(renderUnavailable('chat', 'pdf')).toBeNull();
+        expect(renderUnavailable('chat', 'svg')).toBe('A chat cannot be rendered to svg');
+        expect(renderUnavailable('canvas', 'svg')).toBeNull();
+        expect(renderUnavailable('canvas', 'pdf')).toBe('A canvas cannot be rendered to pdf');
+    });
+
+    test('takes some nodes of one canvas, each named once', () => {
+        const many = Array.from({ length: RENDER_MAX_NODES + 1 }, (_, index) => ({ id: `n${index}` }));
+
+        expect(renderProblem({ nodes: [{ id: 'a' }, { id: 'b' }] }, { format: 'svg' })).toBeNull();
+        expect(renderPermissions({ nodes: [{ id: 'a' }] })).toEqual(['context.read']);
+        expect(renderProblem({ nodes: [] }, { format: 'png' })).toContain('nodes is a list');
+        expect(renderProblem({ nodes: many }, { format: 'png' })).toContain('nodes is a list');
+        expect(renderProblem({ nodes: [{ id: '' }] }, { format: 'png' })).toContain('nodes is a list');
+        expect(renderProblem({ nodes: 'a' }, { format: 'png' })).toContain('nodes is a list');
+        expect(renderProblem({ nodes: [{ id: 'a' }, { id: 'a' }] }, { format: 'png' })).toBe('render: nodes names each node once');
+        expect(renderProblem({ nodes: [{ id: 'a' }], node: { id: 'a' } }, { format: 'png' })).toContain('target is one of');
+    });
+
+    test('asks for a canvas what each node on it reads, once, and holds an SVG to vectors', () => {
+        expect(renderMemberPermissions(['file', 'chat', 'file', 'note', 'terminal'])).toEqual(['files.read', 'chats.read']);
+        expect(renderMemberPermissions(['chat'])).toEqual(['chats.read', 'files.read']);
+        expect(renderMemberPermissions(['terminal', 'group', 'canvas', 'toString'])).toEqual([]);
+        expect(renderVectorProblem(['drawing', 'diagram', 'group'])).toBeNull();
+        expect(renderVectorProblem([])).toBeNull();
+        expect(renderVectorProblem(['drawing', 'note'])).toContain('this one holds a note');
     });
 });
 

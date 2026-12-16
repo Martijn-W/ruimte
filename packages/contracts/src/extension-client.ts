@@ -381,7 +381,9 @@ export const RENDER_MARGINS = ['default', 'none'] as const;
 export const RENDER_FORMATS = ['pdf', 'png', 'svg'] as const;
 export type ExtensionRenderFormat = (typeof RENDER_FORMATS)[number];
 const RENDER_THEMES = ['light', 'dark'];
-const RENDER_TARGET_KEYS = ['file', 'component', 'html', 'node', 'view'];
+const RENDER_TARGET_KEYS = ['file', 'component', 'html', 'node', 'nodes', 'view'];
+/* The most nodes one render of a selection names. */
+export const RENDER_MAX_NODES = 500;
 /*
  * The bounds of a PNG, for the client and the shell alike: its layout width in CSS pixels, its scale, and its longest
  * side in pixels of the result, beside `EXTENSION_IMAGE_MAX_PIXELS` for its area. Past the side or the area it is `limit`.
@@ -393,14 +395,22 @@ export const RENDER_PNG_MAX_EDGE = 16384;
 
 /*
  * What a node or a view of each kind renders to, and the permissions it asks beside `context.read`. Every other kind
- * answers `unavailable`. A file, a component or HTML handed in directly renders to `pdf` and `png`.
+ * answers `unavailable`. A file, a component or HTML handed in directly renders to `pdf` and `png`. A canvas, and a
+ * selection of nodes on one, also asks what each of its nodes reads (`renderMemberPermissions`); it renders to `svg`
+ * only while each of them is a vector (`RENDER_VECTOR_KINDS`).
  */
 export const RENDER_KINDS: Readonly<Record<string, { formats: readonly ExtensionRenderFormat[]; permissions: readonly string[] }>> = {
     file: { formats: ['pdf', 'png'], permissions: ['files.read'] },
     note: { formats: ['pdf', 'png'], permissions: ['files.read'] },
     drawing: { formats: ['png', 'svg'], permissions: [] },
-    diagram: { formats: ['png', 'svg'], permissions: [] }
+    diagram: { formats: ['png', 'svg'], permissions: [] },
+    // A thread is drawn as markdown, so a picture of the project it names is read as a note's is.
+    chat: { formats: ['pdf', 'png'], permissions: ['chats.read', 'files.read'] },
+    canvas: { formats: ['png', 'svg'], permissions: [] }
 };
+
+/* The nodes on a canvas an SVG of it can hold: what is drawn as vectors, and a group, which is only its frame. */
+export const RENDER_VECTOR_KINDS: readonly string[] = ['drawing', 'diagram', 'group'];
 const DIRECT_RENDER_FORMATS: readonly ExtensionRenderFormat[] = ['pdf', 'png'];
 
 function isRenderFormat(format: string): format is ExtensionRenderFormat {
@@ -427,7 +437,7 @@ export function renderProblem(target: unknown, options: unknown): string | null 
     const named = typeof target === 'object' && target !== null ? RENDER_TARGET_KEYS.filter((key) => key in target) : [];
 
     if (named.length !== 1) {
-        return 'render: target is one of { file }, { component }, { html }, { node } or { view }';
+        return 'render: target is one of { file }, { component }, { html }, { node }, { nodes } or { view }';
     }
 
     const { file, component, props, html, node, view } = target as Record<string, unknown>;
@@ -450,6 +460,23 @@ export function renderProblem(target: unknown, options: unknown): string | null 
 
     if (named[0] === 'html' && typeof html !== 'string') {
         return 'render: html must be a string';
+    }
+
+    if (named[0] === 'nodes') {
+        const refs = (target as { nodes?: unknown }).nodes;
+
+        if (
+            !Array.isArray(refs) ||
+            refs.length === 0 ||
+            refs.length > RENDER_MAX_NODES ||
+            refs.some((ref) => typeof ref !== 'object' || ref === null || typeof (ref as { id?: unknown }).id !== 'string' || (ref as { id: string }).id === '')
+        ) {
+            return `render: nodes is a list of 1 to ${RENDER_MAX_NODES} NodeRefs, { id }`;
+        }
+
+        if (new Set(refs.map((ref: { id: string }) => ref.id)).size !== refs.length) {
+            return 'render: nodes names each node once';
+        }
     }
 
     for (const [key, ref] of [
@@ -536,7 +563,22 @@ export function renderPermissions(target: object): readonly string[] {
         return ['files.read'];
     }
 
-    return 'node' in target || 'view' in target ? ['context.read'] : [];
+    return 'node' in target || 'nodes' in target || 'view' in target ? ['context.read'] : [];
+}
+
+/*
+ * What a canvas or a selection asks for the nodes on it, beside `context.read`: what each kind that renders reads, once.
+ * A node of a kind that does not render is drawn as its frame and title alone, so it reads nothing and asks nothing.
+ */
+export function renderMemberPermissions(kinds: readonly string[]): readonly string[] {
+    return [...new Set(kinds.flatMap((kind) => (kind !== 'canvas' && Object.hasOwn(RENDER_KINDS, kind) ? RENDER_KINDS[kind]!.permissions : [])))];
+}
+
+/* Why a canvas of nodes of these kinds does not render to SVG, or null when every one is a vector. */
+export function renderVectorProblem(kinds: readonly string[]): string | null {
+    const other = kinds.find((kind) => !RENDER_VECTOR_KINDS.includes(kind));
+
+    return other === undefined ? null : `A canvas renders to svg only while every node on it is a drawing, a diagram or a group, and this one holds a ${other}`;
 }
 
 /* What a node or a view of this kind asks beside `context.read`, or null for a kind that does not render. */
