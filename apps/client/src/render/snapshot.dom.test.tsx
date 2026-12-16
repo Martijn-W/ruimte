@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { loadsOf } from '../../testing/render-stage';
 import { SNAPSHOT_MAX_BYTES, SnapshotError, cspFor, snapshot, type SnapshotDeps, type SnapshotFontFace } from './snapshot';
 
 // Detached, so nothing in it loads in the test page; the snapshot reads only the container and what it is handed.
@@ -351,6 +352,77 @@ describe('the fonts of a snapshot', () => {
 
         expect(stylesOf(pdf)[0]).toContain('app://ruimte/fonts/inter-bold.woff2');
         expect(html).not.toContain('@font-face');
+    });
+});
+
+describe('a snapshot a person saves', () => {
+    const ORIGIN_SHEET = sheetOf(
+        'app://ruimte/assets/app.css',
+        '.hero { background-image: url(../img/hero.png); }',
+        '.mark { mask: url("/icons/mark.svg") no-repeat; }',
+        ".gradient { fill: url('#paint'); }",
+        "@font-face { font-family: Inter; font-style: normal; font-weight: 400; src: url('../fonts/inter-regular.woff2') format('woff2'), url('../fonts/inter-regular.woff') format('woff'); }"
+    );
+
+    function saved() {
+        return depsOf({
+            styleSheets: () => [ORIGIN_SHEET],
+            fonts: () => [{ family: 'Inter', style: 'normal', weight: '400', status: 'loaded' }],
+            baseUrl: 'http://localhost:5173/index.html'
+        });
+    }
+
+    const CONTENT = `
+        <p style="background: url(blob:http://localhost:5173/6f1c) no-repeat; color: red">Ground</p>
+        <img src="blob:http://localhost:5173/1a2b" alt="Chart">
+        <img src="http://localhost:4210/fs/file?path=%2Fwork%2Fa%2Fchart.png" alt="From the machine">
+        <svg><use href="/sprite.svg#check"></use><use href="#local"></use><rect fill="url(#paint)"></rect></svg>
+        <a href="https://example.com/report">The report</a>
+        <a href="#totals">Totals</a>
+        <span data-path="/work/a/notes.md">Notes</span>
+    `;
+
+    test('loads nothing when it is opened: pictures, fonts and styles all come along or go', async () => {
+        const html = await snapshot(containerOf(CONTENT), { format: 'html', theme: 'dark', privatePaths: ['/work/a'] }, saved());
+
+        expect(loadsOf(html)).toEqual([]);
+        expect(html).toContain('url("data:font/woff2;base64,AQID")');
+        expect(html).toContain("url('#paint')");
+        expect(html).toContain('href="#local"');
+        expect(html).toContain('color: red');
+    });
+
+    test('names no address of the client, the machine or a local path, and keeps a link a reader follows', async () => {
+        const html = await snapshot(containerOf(CONTENT), { format: 'html', theme: 'dark', privatePaths: ['/work/a'] }, saved());
+
+        for (const address of ['app://', 'localhost', 'blob:', '4210', '/work/a', '/icons/', '/img/', 'sprite.svg', 'inter-regular']) {
+            expect(html).not.toContain(address);
+        }
+        expect(html).toContain('href="https://example.com/report"');
+        expect(html).toContain('href="#totals"');
+    });
+
+    test('opens under a CSP that lets nothing run or load from anywhere', async () => {
+        const html = await snapshot(containerOf(CONTENT), { format: 'html', theme: 'light' }, saved());
+        const csp = parsed(html).querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? '';
+
+        expect(csp.split('; ')).toEqual([
+            "default-src 'none'",
+            'img-src data:',
+            'font-src data:',
+            "style-src 'unsafe-inline'",
+            "base-uri 'none'",
+            "form-action 'none'"
+        ]);
+        expect(html).not.toMatch(/<script|\son[a-z]+=|javascript:/i);
+    });
+
+    test('keeps the addresses a print needs, which only the render window loads, and the extension css as given', async () => {
+        const pdf = await snapshot(containerOf(CONTENT), { format: 'pdf', theme: 'light' }, saved());
+        const html = await snapshot(containerOf(CONTENT), { format: 'html', theme: 'light', css: '.logo { background: url(logo.png); }' }, saved());
+
+        expect(pdf).toContain('app://ruimte/img/hero.png');
+        expect(loadsOf(html)).toEqual(['logo.png']);
     });
 });
 

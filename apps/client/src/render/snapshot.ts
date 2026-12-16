@@ -117,6 +117,9 @@ export async function snapshot(container: HTMLElement, options: SnapshotOptions,
     embedCanvases(pairs, used, budget);
     await embedImages(pairs, used, budget);
     cleanOwnDom(copy, options.privatePaths ?? []);
+    if (options.format === 'html') {
+        keepOnlyCarried(copy);
+    }
 
     const appCss = options.appStyles === false ? '' : await collectCss(used, options.format, budget);
     const layout = pageLayout(options.page);
@@ -344,6 +347,37 @@ function cleanAttributes(element: Element, privatePaths: readonly string[]): voi
 }
 
 /*
+ * A saved file names nothing it does not carry: every URL a browser would load, in an attribute or an inline style, is a
+ * data URL or a place in the document, or it goes. Whatever else it named is an address of the page that made it, such
+ * as the client's origin, a `blob:` of it or the machine. A link stays, since nothing loads until a reader follows it.
+ */
+function keepOnlyCarried(root: HTMLElement): void {
+    for (const element of [root, ...root.querySelectorAll('*')]) {
+        for (const { name, value } of [...element.attributes]) {
+            const lower = name.toLowerCase();
+            if (lower === 'style') {
+                element.setAttribute(name, carriedUrls(value));
+            } else if (URL_ATTRIBUTES.includes(lower) && !(lower === 'href' && element.localName === 'a') && !isCarried(value)) {
+                element.removeAttribute(name);
+            }
+        }
+    }
+}
+
+function isCarried(url: string): boolean {
+    const trimmed = url.trim();
+    return trimmed === '' || trimmed.startsWith('data:') || trimmed.startsWith('#');
+}
+
+/*
+ * Every `url()` of CSS that is no data URL or fragment made an empty data URL, which loads nothing: what the CSP would
+ * block anyway, now without the address in the text. The declaration stays valid, so it falls back as a blocked load does.
+ */
+function carriedUrls(cssText: string): string {
+    return cssText.replace(CSS_URL, (whole, _quote: string, url: string) => (isCarried(url) ? whole : 'url("data:,")'));
+}
+
+/*
  * The client's own rules, as one text. A sheet from another origin keeps its rules to itself and is left out, an
  * imported sheet comes in place, and a relative URL becomes absolute against the sheet it came from. Of the fonts only
  * the loaded faces come along, as data URLs, since an absolute URL does not load in a print window under `bun dev`.
@@ -387,11 +421,8 @@ async function sheetText(
         }
 
         const text = absoluteUrls(rule.cssText, base);
-        if (text.startsWith('@font-face')) {
-            parts.push(await fontFaceText(text, deps, format, loaded, budget));
-        } else {
-            parts.push(text);
-        }
+        const kept = text.startsWith('@font-face') ? await fontFaceText(text, deps, format, loaded, budget) : text;
+        parts.push(format === 'html' ? carriedUrls(kept) : kept);
     }
     return parts.filter((part) => part !== '').join('\n');
 }

@@ -93,3 +93,33 @@ export function fetchableBlobs(): () => void {
         globalThis.fetch = fetcher;
     };
 }
+
+/*
+ * Every address a browser would load when it opens the document, in markup and in CSS: what is left once a document
+ * that carries everything it shows is opened offline. A link is followed only by a reader, so it loads nothing.
+ */
+export function loadsOf(html: string): string[] {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const loads: string[] = [];
+    const cssLoads = (css: string) => {
+        for (const match of css.matchAll(/url\(\s*(['"]?)(.*?)\1\s*\)|@import\s+(['"])(.*?)\3/g)) {
+            loads.push(match[2] ?? match[4] ?? '');
+        }
+    };
+    for (const style of doc.querySelectorAll('style')) {
+        cssLoads(style.textContent ?? '');
+    }
+    for (const element of doc.querySelectorAll('*')) {
+        for (const { name, value } of [...element.attributes]) {
+            const lower = name.toLowerCase();
+            if (lower === 'style') {
+                cssLoads(value);
+            } else if (lower === 'srcset') {
+                loads.push(...value.split(',').map((part) => part.trim().split(/\s+/)[0] ?? ''));
+            } else if (['src', 'href', 'xlink:href', 'poster', 'background', 'data', 'action', 'formaction'].includes(lower) && element.localName !== 'a') {
+                loads.push(value);
+            }
+        }
+    }
+    return loads.filter((url) => url !== '' && !url.startsWith('data:') && !url.startsWith('#'));
+}
