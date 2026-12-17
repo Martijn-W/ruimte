@@ -984,4 +984,62 @@ describe('a render of a file or a note, which the desktop app captures', () => {
             error: { code: 'unavailable', message: 'Rendering to PNG needs the desktop app' }
         });
     });
+
+    test('makes the HTML document of a note and of a chat in a browser, the note on its paper', async () => {
+        const api = loaded({ ...READS, 'chats.read': 'Reads chats' });
+
+        const note = await outsideAct(() => api.host.render({ node: { id: 'gray-note' } }, { format: 'html', theme: 'dark' }));
+        const chat = await outsideAct(() => api.host.render({ node: { id: 'talk' } }, { format: 'html' }));
+        const noteHtml = note.ok ? text.decode(note.value) : '';
+        const chatHtml = chat.ok ? text.decode(chat.value) : '';
+
+        expect(noteHtml).toStartWith('<!doctype html>');
+        expect(noteHtml).toContain('On gray paper.');
+        expect(noteHtml).toContain('html, body { background: rgb(40, 40, 40); }');
+        expect(noteHtml).not.toContain('/work/a');
+        expect(chatHtml).toContain('turn 1 of the thread.');
+        expect(chatHtml).toContain('turn 300 of the thread.');
+        expect(chatHtml).not.toContain('Usage');
+    });
+
+    test('answers unavailable for an HTML document of a drawing or a canvas, whose SVG is what they are', async () => {
+        const api = loaded(READS);
+
+        expect(await api.host.render({ node: { id: 'sketch-node' } }, { format: 'html' })).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'A drawing cannot be rendered to html' }
+        });
+        expect(await api.host.render({ view: { id: 'vectors' } }, { format: 'html' })).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'A canvas cannot be rendered to html' }
+        });
+    });
+
+    test('prints a note on its page through the dialog, and no canvas, nor anything in a browser', async () => {
+        const api = loaded(READS);
+
+        expect(await api.host.print({ node: { id: 'idea' } })).toEqual({
+            ok: false,
+            error: { code: 'unavailable', message: 'Printing needs the desktop app' }
+        });
+
+        const printed: { html: string }[] = [];
+
+        installDesktop({
+            printDocument: async (request) => {
+                printed.push(request);
+
+                return { ok: true };
+            }
+        });
+
+        expect(await outsideAct(() => api.host.print({ node: { id: 'gray-note' } }, { theme: 'dark', page: { size: 'A3' } }))).toEqual({
+            ok: true,
+            value: undefined
+        });
+        expect(await api.host.print({ view: { id: 'vectors' } })).toEqual({ ok: false, error: { code: 'unavailable', message: 'A canvas cannot be printed' } });
+        expect(printed).toHaveLength(1);
+        expect(printed[0]?.html).toContain('On gray paper.');
+        expect(printed[0]?.html).toContain('@page { background: rgb(40, 40, 40); }');
+    });
 });

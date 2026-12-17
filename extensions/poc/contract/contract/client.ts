@@ -1126,7 +1126,8 @@ export function clientContract(open: OpenClientWorld): void {
                 reading.api.host.render({ node: { id: SEED.node.id } }, { format: 'svg' }),
                 reading.api.host.render({ html: '<p>Hi</p>' }, { format: 'svg' }),
                 reading.api.host.render({ node: { id: 'gone' } }, { format: 'png' }),
-                reading.api.host.render({ html: '<p>Hi</p>' }, { format: 'jpeg' } as never)
+                reading.api.host.render({ html: '<p>Hi</p>' }, { format: 'jpeg' } as never),
+                reading.api.host.render({ view: { id: SEED.view.id } }, { format: 'html' })
             ]);
 
             expect(answers).toStrictEqual([
@@ -1135,7 +1136,8 @@ export function clientContract(open: OpenClientWorld): void {
                 { ok: false, error: { code: 'unavailable', message: 'A note cannot be rendered to svg' } },
                 { ok: false, error: { code: 'unavailable', message: 'Only a drawing or a diagram renders to svg' } },
                 { ok: false, error: { code: 'not-found', message: 'There is no node gone in this project' } },
-                { ok: false, error: { code: 'unavailable', message: 'This Ruimte cannot render to jpeg' } }
+                { ok: false, error: { code: 'unavailable', message: 'This Ruimte cannot render to jpeg' } },
+                { ok: false, error: { code: 'unavailable', message: 'A canvas cannot be rendered to html' } }
             ]);
             expect(await reading.api.host.render({ node: { id: SEED.node.id } }, { format: 'png', width: 320, scale: 1 })).toStrictEqual({
                 ok: true,
@@ -1265,6 +1267,26 @@ export function clientContract(open: OpenClientWorld): void {
             });
             expect(() => reading.api.host.print({} as never)).toThrow(TypeError);
             expect(() => reading.api.host.print({ html: '<p>Hi</p>' }, { theme: 'sepia' } as never)).toThrow(TypeError);
+
+            // A node or a view prints only where it renders to a PDF, and asks what it reads first.
+            expect(await reading.api.host.print({ node: { id: SEED.node.id } })).toStrictEqual({
+                ok: false,
+                error: { code: 'permission-denied', message: `${NAME} did not ask for the permission context.read in its manifest` }
+            });
+
+            const viewing = await open(
+                { 'context.read': 'Reads', 'files.read': 'Reads' },
+                { nodes: [{ id: 'shell-1', kind: 'terminal', title: 'Shell', text: '$ ls' }], printer: { pdf } }
+            );
+
+            expect(await viewing.api.host.print({ node: { id: 'shell-1' } })).toStrictEqual({
+                ok: false,
+                error: { code: 'unavailable', message: 'A terminal cannot be printed' }
+            });
+            expect(await viewing.api.host.print({ view: { id: SEED.view.id } })).toStrictEqual({
+                ok: false,
+                error: { code: 'unavailable', message: 'A canvas cannot be printed' }
+            });
         });
 
         test('answers timeout when the print does not settle in time, and hands no bytes on', async () => {
