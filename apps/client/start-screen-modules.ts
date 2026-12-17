@@ -476,6 +476,7 @@ export const START_SCREEN_MODULES: readonly string[] = [
     'transport/signaling.ts',
     'transport/startup-report.ts',
     'transport/status.ts',
+    'transport/upload-pieces.ts',
     'transport/wake.ts',
     'transport/webrtc-link.ts',
     'transport/websocket-transport.ts',
