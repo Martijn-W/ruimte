@@ -625,19 +625,20 @@ export const host: {
      * more, `timeout`, so a call takes at most about a minute; content that failed, such as a diagram that cannot be
      * drawn or a component that throws, `failed`; and a document past 32 MiB, or a PNG past 32 million pixels or longer
      * than 16384 pixels on a side (its width or height times `scale`), `limit`, as does a render while this window
-     * already prints three, so render a batch one after another. Only the desktop app prints and captures a document: in
-     * a browser, or a desktop app from before it, a PDF, and a PNG of anything but a drawing or a diagram, answer
-     * `unavailable`, as does a format this Ruimte does not know; `html` works in a browser too. Throws for a target or
-     * options of the wrong shape.
+     * already prints three, so render a batch one after another. A print whose dialog is open is not one of them: a
+     * render runs past it. Only the desktop app prints and captures a document: in a browser, or a desktop app from
+     * before it, a PDF, and a PNG of anything but a drawing or a diagram, answer `unavailable`, as does a format this
+     * Ruimte does not know; `html` works in a browser too. Throws for a target or options of the wrong shape.
      */
     render<Props = {}>(target: RenderTarget<Props>, options: RenderOptions): Promise<Result<Uint8Array>>;
     /**
      * Draws `target` as `host.render` does and hands the document to the system's print dialog, answering once the
      * person printed it or closed the dialog, which answers `refused`. The time the dialog is open does not count against
-     * the 30 seconds to print. Answers what `render` answers to a `pdf` otherwise, so a node or a view prints when it
-     * renders to a `pdf` (a file, a note, a chat) and any other kind answers `unavailable`; so does a browser, where there
-     * is no print dialog for a document of its own, and a desktop app from before it. Throws for a target or options of
-     * the wrong shape.
+     * the 30 seconds to print, and an open dialog holds up no `render`: renders of this window run and count as before
+     * while the person takes their time, and only another print waits until the dialog closed. Answers what `render`
+     * answers to a `pdf` otherwise, so a node or a view prints when it renders to a `pdf` (a file, a note, a chat) and
+     * any other kind answers `unavailable`; so does a browser, where there is no print dialog for a document of its own,
+     * and a desktop app from before it. Throws for a target or options of the wrong shape.
      */
     print<Props = {}>(target: RenderTarget<Props>, options?: PrintOptions): Promise<Result<void>>;
     openSettings(): void;

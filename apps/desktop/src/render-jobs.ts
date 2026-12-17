@@ -50,7 +50,10 @@ export interface RenderJob {
     readonly request: RenderJobRequest;
     /* Aborted when the job ended without `run`, so it closes its window and stops. */
     readonly signal: AbortSignal;
-    /* Stops the deadline for good, once the job waits on a person rather than on the window: the print dialog is up. */
+    /*
+     * Stops the deadline for good, once the job waits on a person rather than on the window: the print dialog is up. The
+     * job leaves the window's turn too, so a render behind it runs while the person takes their time.
+     */
     waitForPerson(): void;
 }
 
@@ -94,6 +97,8 @@ interface Entry {
 interface Queue {
     active: Entry | null;
     waiting: Entry[];
+    /* The print whose dialog is up. It holds no turn, and only another print waits on it, so a window has one dialog at a time. */
+    asking: Entry | null;
 }
 
 function failure(code: PrintErrorCode, message: string): RenderJobResult {
@@ -277,7 +282,7 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
     const queueOf = (owner: number): Queue => {
         let queue = queues.get(owner);
         if (queue === undefined) {
-            queue = { active: null, waiting: [] };
+            queue = { active: null, waiting: [], asking: null };
             queues.set(owner, queue);
         }
         return queue;
@@ -301,18 +306,30 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
         }
         if (queue.active === entry) {
             queue.active = null;
-            const next = queue.waiting.shift();
-            if (next !== undefined) {
-                start(queue, next);
-            }
+            startNext(queue);
+        } else if (queue.asking === entry) {
+            queue.asking = null;
+            startNext(queue);
         } else {
             queue.waiting = queue.waiting.filter((waiting) => waiting !== entry);
         }
-        if (queue.active === null && queue.waiting.length === 0) {
+        if (queue.active === null && queue.asking === null && queue.waiting.length === 0) {
             queues.delete(entry.owner);
         }
         if (queues.size === 0) {
             options.idle?.();
+        }
+    }
+
+    function mayStart(queue: Queue, request: RenderJobRequest): boolean {
+        return queue.active === null && (queue.asking === null || request.format !== 'print');
+    }
+
+    function startNext(queue: Queue): void {
+        const next = queue.waiting.find((waiting) => mayStart(queue, waiting.request));
+        if (next !== undefined) {
+            queue.waiting = queue.waiting.filter((waiting) => waiting !== next);
+            start(queue, next);
         }
     }
 
@@ -325,6 +342,12 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
         const waitForPerson = (): void => {
             entry.stopTimer?.();
             entry.stopTimer = null;
+            if (entry.settled || queue.active !== entry) {
+                return;
+            }
+            queue.active = null;
+            queue.asking = entry;
+            startNext(queue);
         };
         let running: Promise<Uint8Array>;
         try {
@@ -345,7 +368,7 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
         if (queue === undefined) {
             return [];
         }
-        return queue.active === null ? [...queue.waiting] : [...queue.waiting, queue.active];
+        return [...queue.waiting, ...(queue.asking === null ? [] : [queue.asking]), ...(queue.active === null ? [] : [queue.active])];
     }
 
     return {
@@ -355,7 +378,8 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
                 return Promise.resolve(failure('limit', `the document is ${size} bytes, more than ${maxBytes}`));
             }
             const queue = queueOf(owner);
-            if (queue.active !== null && queue.waiting.length >= maxWaiting) {
+            const startsNow = mayStart(queue, request);
+            if (!startsNow && queue.waiting.length >= maxWaiting) {
                 return Promise.resolve(failure('limit', `this window already prints ${1 + maxWaiting} documents`));
             }
             return new Promise<RenderJobResult>((resolve) => {
@@ -370,7 +394,7 @@ export function createRenderJobs(options: RenderJobsOptions): RenderJobs {
                     settled: false,
                     stopTimer: null
                 };
-                if (queue.active === null) {
+                if (startsNow) {
                     start(queue, entry);
                 } else {
                     queue.waiting.push(entry);

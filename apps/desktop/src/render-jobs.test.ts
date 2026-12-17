@@ -485,6 +485,58 @@ describe('a print to the system dialog', () => {
         expect(printResult(await print)).toEqual({ ok: true });
     });
 
+    test('lets renders of the window run while its dialog is up, and counts the dialog against no limit', async () => {
+        const { jobs, running } = harness();
+        const print = jobs.submit(1, 'local:p', printRequest());
+        const respond = dialogOf(running[0]!);
+        const renders = [request('<p>1</p>'), request('<p>2</p>'), request('<p>3</p>')].map((asked) => jobs.submit(1, 'local:p', asked));
+
+        expect(running).toHaveLength(2);
+        expect(jobs.take(running[1]!.job.token)).toBe('<p>1</p>');
+        expect(jobs.counts(1)).toEqual({ active: 1, waiting: 2 });
+        running[1]!.resolve(new Uint8Array([1]));
+        expect(await renders[0]).toEqual({ ok: true, bytes: new Uint8Array([1]) });
+        running[2]!.resolve(new Uint8Array([2]));
+        expect(await renders[1]).toEqual({ ok: true, bytes: new Uint8Array([2]) });
+        running[3]!.resolve(new Uint8Array([3]));
+        expect(await renders[2]).toEqual({ ok: true, bytes: new Uint8Array([3]) });
+
+        respond(true, '');
+        expect(printResult(await print)).toEqual({ ok: true });
+    });
+
+    test('keeps one dialog per window: a second print waits until the first is answered, with renders passing it', async () => {
+        const { jobs, running } = harness();
+        const first = jobs.submit(1, 'local:p', printRequest('<p>first</p>'));
+        const respond = dialogOf(running[0]!);
+        const second = jobs.submit(1, 'local:p', printRequest('<p>second</p>'));
+        const pdf = jobs.submit(1, 'local:p', request('<p>pdf</p>'));
+
+        expect(running.map((run) => run.job.request.html)).toEqual(['<p>first</p>', '<p>pdf</p>']);
+        running[1]!.resolve(new Uint8Array([1]));
+        await pdf;
+        expect(running).toHaveLength(2);
+
+        respond(false, 'Print job canceled');
+        expect(printResult(await first)).toMatchObject({ ok: false, code: 'refused' });
+        expect(running.map((run) => run.job.request.html)).toEqual(['<p>first</p>', '<p>pdf</p>', '<p>second</p>']);
+        running[2]!.resolve(new Uint8Array());
+        expect(printResult(await second)).toEqual({ ok: true });
+    });
+
+    test('ends the print whose dialog is up with the rest when the window closes, and is idle after', async () => {
+        const { jobs, running, idleCount } = harness();
+        const print = jobs.submit(1, 'local:p', printRequest());
+        dialogOf(running[0]!);
+        const pdf = jobs.submit(1, 'local:p', request());
+
+        jobs.cancelOwner(1, 'the window closed');
+        expect(printResult(await print)).toMatchObject({ ok: false, code: 'failed' });
+        expect(await pdf).toMatchObject({ ok: false, code: 'failed' });
+        expect(jobs.counts(1)).toEqual({ active: 0, waiting: 0 });
+        expect(idleCount()).toBe(1);
+    });
+
     test('takes a request from the preload only in the shape of the bridge', () => {
         expect(parsePrintRequest({ html: '<p>x</p>', page: PAGE })).toEqual({ html: '<p>x</p>', page: PAGE });
         for (const value of [null, { html: 1, page: PAGE }, { html: '<p>x</p>' }, { html: '<p>x</p>', page: { ...PAGE, size: 'B5' } }]) {
