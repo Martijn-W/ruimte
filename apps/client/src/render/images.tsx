@@ -1,33 +1,37 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { DocumentImageProps } from '@/files/document-image';
+import type { DocumentFileReader } from '@/render-port/render-port';
 import { drawsImageMime } from '@/surface/panels/file-kind';
 import { useMemberOmits } from './member-failure';
 import { RENDER_ERROR, RENDER_ERROR_CODE, RENDER_PENDING } from './ready';
-import { failureOf, readStageFile, useStageSources, type Failure } from './sources';
+import { failureOf, readStageFile, StageSourcesContext, type Failure } from './sources';
 
 type ImageState = { status: 'reading' } | { status: 'ready'; url: string } | ({ status: 'failed' } & Failure);
+
+/* Marks a picture an export leaves out on purpose, in its place. */
+const RENDER_PLACEHOLDER = 'data-render-placeholder';
 
 /*
  * An image a document names, as the stage draws it. A file of the project is read within it and shown from memory for as
  * long as the stage stands; an image written into the document as a data URL is drawn as it is. Anything else, a path
- * outside the project or an address on the web, is a failure: an export loads nothing from outside the project.
+ * outside the project or an address on the web, is a failure: an export loads nothing from outside the project. With
+ * `read`, an extension's `<FileDocument>` in a surface reads with its own reader, inside the project just the same.
  */
-/* Marks a picture an export leaves out on purpose, in its place. */
-const RENDER_PLACEHOLDER = 'data-render-placeholder';
-
-function useStageImage(src: string, path: string | null): ImageState {
-    const sources = useStageSources();
+function useStageImage(src: string, path: string | null, read: DocumentFileReader | undefined): ImageState {
+    const sources = useContext(StageSourcesContext);
     const [state, setState] = useState<ImageState>(() => immediateImage(src, path));
 
     useEffect(() => {
-        if (path === null) {
+        const reading = path === null ? null : read !== undefined ? read(path) : sources !== null ? readStageFile(sources, path) : null;
+
+        if (reading === null) {
             return;
         }
 
         let url: string | null = null;
         let live = true;
 
-        readStageFile(sources, path).then(
+        reading.then(
             ({ bytes, mime }) => {
                 if (!live) {
                     return;
@@ -52,7 +56,11 @@ function useStageImage(src: string, path: string | null): ImageState {
                 URL.revokeObjectURL(url);
             }
         };
-    }, [sources, path]);
+    }, [sources, read, path]);
+
+    if (read === undefined && sources === null) {
+        throw new Error('Something of the render stage is drawn outside it');
+    }
 
     return state;
 }
@@ -75,8 +83,18 @@ function immediateImage(src: string, path: string | null): ImageState {
  * Eager from its first render, and marked while it reads or once it failed, so the stage can tell the two apart. With
  * `foreign`, a picture on the web or outside the project is a placeholder that names it by its alt text, never a failure.
  */
-export function StageImage({ src, path, alt, title, width, height, style, foreign }: DocumentImageProps & { foreign?: 'placeholder' }) {
-    const state = useStageImage(src ?? '', path);
+export function StageImage({
+    src,
+    path,
+    alt,
+    title,
+    width,
+    height,
+    style,
+    foreign,
+    read
+}: DocumentImageProps & { foreign?: 'placeholder'; read?: DocumentFileReader }) {
+    const state = useStageImage(src ?? '', path, read);
     const props = { alt, title, width, height, style };
     const placeholder = foreign === 'placeholder' && state.status === 'failed' && state.code === 'outside-project';
     const omitted = useMemberOmits(state.status === 'failed' && !placeholder ? state : null);

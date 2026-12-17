@@ -11,6 +11,7 @@ API version `1` is a preview. It goes to a small group of invited developers fir
 - `FileDocument` in `@ruimte/extension/client` draws a file of the project as `host.render` draws a `{ file }`, in a surface or in a component you render. It needs `files.read`.
 - `ThemeScope` in `@ruimte/extension/ui` draws what is inside it in light or dark, whatever the window is in, code blocks and diagrams included.
 - `data-render-pending` is the attribute `host.render` and `host.print` wait on in a component of your own. It worked before; it is now documented under Styling.
+- In a surface, `FileDocument` loads pictures from inside the project only, with your `files.read`. A picture outside the project or on the web shows as a placeholder with its alt text.
 - In the test host, `FileDocument` draws the text `answers['files.readText']` gives for its path.
 - An extension needs no change.
 

@@ -1441,6 +1441,28 @@ describe('a render to PDF', () => {
         expect(caught).toEqual(['Probe did not ask for the permission files.read in its manifest']);
     });
 
+    test('draws the pictures of a file in a surface from inside the project alone, and a placeholder for the rest', async () => {
+        const machine = await projectWith({
+            '/work/a/notes/plan.md': '# Plan\n\n![shown](./pic.png)\n\n![far](/elders/x.png)\n\n![up](../pic.png)\n\n![web](https://example.com/x.png)\n',
+            '/work/a/notes/pic.png': new Uint8Array([137, 80, 78, 71])
+        });
+        const { api } = loaded({ 'files.read': 'Reads notes' });
+
+        mounted = mount();
+        await mounted.render(createElement(api.FileDocument, { path: 'notes/plan.md' }));
+        await until(() => mounted?.host.querySelector('img[alt="shown"][src^="blob:"]') !== null);
+        await until(() => mounted?.host.textContent?.includes('Image not included: web') === true);
+
+        expect(mounted.host.textContent).toContain('Image not included: far');
+        expect(mounted.host.textContent).toContain('Image not included: up');
+        expect(machine.requests('fs.readBytes').map(({ path, within }) => [path, within])).toEqual([
+            ['/work/a/notes/plan.md', '/work/a'],
+            ['/work/a/notes/pic.png', '/work/a']
+        ]);
+        expect(JSON.stringify(machine.sent)).not.toContain('elders');
+        expect(JSON.stringify(machine.sent)).not.toContain('../pic.png');
+    });
+
     test('in a browser, without the desktop app, makes an HTML document and answers unavailable for a PDF, a PNG and a print', async () => {
         await projectWith({ '/work/a/notes/plan.md': '# Plan\n\nAll quiet.\n' });
         removeDesktop();

@@ -334,7 +334,7 @@ const pdf = await host.render(
 );
 ```
 
-A render waits until the file and every picture and diagram in it are drawn, and answers what it fails with, such as `outside-project` for a picture outside the project. Without `files.read`, a render or print of it answers `permission-denied`, and in a panel it throws, as a hook without its permission does.
+A render waits until the file and every picture and diagram in it are drawn, and answers what it fails with, such as `outside-project` for a picture outside the project. In a panel, a view or a node, pictures load from inside the project only, with your `files.read`. A picture outside the project or on the web shows as a placeholder with its alt text. Without `files.read`, a render or print of it answers `permission-denied`, and in a panel it throws, as a hook without its permission does.
 
 ## Rendering to HTML
 

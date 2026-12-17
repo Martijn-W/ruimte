@@ -1,5 +1,5 @@
 import { CodeBlock } from '@adecore/agents-react/chat/ui';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { DocumentImageContext, type DocumentImageProps } from '@/files/document-image';
 import { MarkdownDocument } from '@/files/MarkdownDocument';
 import { basenameOf } from '@/paths/file-path';
@@ -18,6 +18,17 @@ import { failureOf, readStageFile, StageSourcesContext, type Failure } from './s
 
 function drawStageImage(props: DocumentImageProps) {
     return <StageImage {...props} />;
+}
+
+/*
+ * The pictures of a document an extension draws in a surface: read with its own reader, so inside the project and under
+ * its `files.read`, never with the person's reach across the machine. A picture outside the project or on the web is a
+ * placeholder that names it, so one such picture never fails the whole surface.
+ */
+function useSurfaceImages(read: DocumentFileReader): (props: DocumentImageProps) => ReactNode {
+    const [draw] = useState(() => (props: DocumentImageProps) => <StageImage {...props} read={read} foreign="placeholder" />);
+
+    return draw;
 }
 
 /* Why a part of the stage failed, which ends the render under its code; elsewhere, a line that says why. */
@@ -58,19 +69,12 @@ function textOf(bytes: Uint8Array): string | null {
     }
 }
 
-/*
- * Off the stage a picture comes from the machine as the files panel shows one, never as a blob of read bytes: only an
- * export reads its pictures itself. So an image file is drawn as a document that shows it.
- */
-function pictureDocument(name: string): string {
-    return `![${name.replace(/[[\]\\]/g, '\\$&')}](<./${name.replace(/[<>]/g, encodeURIComponent)}>)`;
-}
-
-function FileBody({ path, bytes, mime, staged }: { path: string; bytes: Uint8Array; mime: string; staged: boolean }) {
+function FileBody({ path, bytes, mime, read, staged }: { path: string; bytes: Uint8Array; mime: string; read: DocumentFileReader; staged: boolean }) {
     const name = basenameOf(path);
+    const surfaceImages = useSurfaceImages(read);
 
     if (drawsImageMime(mime)) {
-        return staged ? <FileImage bytes={bytes} mime={mime} name={name} /> : <MarkdownDocument path={path} text={pictureDocument(name)} />;
+        return <FileImage bytes={bytes} mime={mime} name={name} />;
     }
 
     const text = isHtmlName(name) ? null : textOf(bytes);
@@ -80,12 +84,10 @@ function FileBody({ path, bytes, mime, staged }: { path: string; bytes: Uint8Arr
     }
 
     if (isMarkdownName(name)) {
-        return staged ? (
-            <DocumentImageContext.Provider value={drawStageImage}>
+        return (
+            <DocumentImageContext.Provider value={staged ? drawStageImage : surfaceImages}>
                 <MarkdownDocument path={path} text={text} />
             </DocumentImageContext.Provider>
-        ) : (
-            <MarkdownDocument path={path} text={text} />
         );
     }
 
@@ -117,7 +119,7 @@ export function FileRead({ path, read, staged }: { path: string; read: DocumentF
         return <Pending what={`the file ${path}`} />;
     }
 
-    return <FileBody path={path} bytes={state.bytes} mime={state.mime} staged={staged} />;
+    return <FileBody path={path} bytes={state.bytes} mime={state.mime} read={read} staged={staged} />;
 }
 
 /*
