@@ -283,6 +283,7 @@ export const START_SCREEN_MODULES: readonly string[] = [
     'registry/project-settings-sections.ts',
     'registry/settings-sections.ts',
     'release-notes/dialog.ts',
+    'render-port/render-port.ts',
     'routines/command-table.ts',
     'routines/menu-facts.ts',
     'secrets/secrets.ts',
