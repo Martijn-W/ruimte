@@ -307,6 +307,35 @@ const png = await host.render({ node: { id: node.id } }, { format: 'png', theme:
 
 The render waits until fonts, pictures and diagrams are drawn. It answers `timeout` when that takes longer than 30 seconds, or when printing takes 30 seconds more, so a call ends within about a minute. It answers `failed` for content that broke, such as a diagram that cannot be drawn or a component that throws, `outside-project` for a file or picture outside the project or on the web, and `limit` for a document past 32 MiB, or a PNG past 32 million pixels or longer than 16384 pixels on a side, its width or height times `scale`. A window prints three documents at a time at most, and a render past that also answers `limit`, so render a batch one file after another. Only the desktop app prints a PDF and captures a PNG of a document. In a browser, or in a desktop app from before it, those answer `unavailable`, while a drawing or a diagram renders to PNG and SVG everywhere, and anything that renders to HTML does so everywhere too. A target or option of the wrong shape throws.
 
+## A file as a document
+
+`FileDocument` draws a file of the project the way `host.render` draws a `{ file }`: markdown with its frontmatter, pictures and diagrams, code as a code block, or a picture. It needs `files.read` and reads the file as it is saved. Use it in a panel, a view or a node, or in a component of your own that you render, next to what you add around it:
+
+```tsx
+import { FileDocument, host } from '@ruimte/extension/client';
+import { ThemeScope } from '@ruimte/extension/ui';
+
+function Report() {
+    return (
+        <ThemeScope theme="light">
+            <h1>Weekly report</h1>
+            <FileDocument path="notes/week.md" />
+        </ThemeScope>
+    );
+}
+
+const pdf = await host.render(
+    {
+        component: async () => ({ default: Report })
+    },
+    {
+        format: 'pdf'
+    }
+);
+```
+
+A render waits until the file and every picture and diagram in it are drawn, and answers what it fails with, such as `outside-project` for a picture outside the project. Without `files.read`, a render or print of it answers `permission-denied`, and in a panel it throws, as a hook without its permission does.
+
 ## Rendering to HTML
 
 With `format: 'html'`, `host.render` answers the document itself as UTF-8 bytes, ready to save as an `.html` file. It takes the same options as a PDF. A file, a note and a chat render to HTML, as nodes or views; a drawing, a diagram and a canvas answer `unavailable`, since their SVG is what they are. Fonts and pictures are inside the file as data URLs. Its Content Security Policy blocks every script and every load. It holds no address of Ruimte, of the machine or of a folder on this computer. So it opens offline, the same on any computer. A link in the content stays a link. Rendering to HTML needs no desktop app, so it works in a browser as well:

@@ -83,6 +83,7 @@ var EXTENSION_CLIENT_PERMISSIONS = {
   useSubagents: "agents.status",
   useUsageLimits: "usage.read",
   Chat: "agents.start",
+  FileDocument: "files.read",
   ...Object.fromEntries(Object.entries(EXTENSION_ACTIONS).map(([action, permission]) => [extensionActionCall(action), permission]))
 };
 var EXTENSION_FILE_MAX_BYTES = 32 * 1024 * 1024;

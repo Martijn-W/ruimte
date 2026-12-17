@@ -4,6 +4,7 @@ import { REQUEST_SCHEMAS, type ChatSubagentItem, type ExtensionManifest, type Pr
 import { contextSelection } from '@ruimte/contracts/extension-context';
 import type { DesktopBridge } from '@ruimte/desktop-bridge';
 import { act, createElement, type ComponentType, type ReactElement } from 'react';
+import { base64Of } from '@/base64';
 import { runAction } from '@/extensions/action-runs';
 import { clientApiFor, type LoadedExtension } from '@/extensions/host/client-api';
 import * as ui from '@/extensions/host/extension-ui';
@@ -287,6 +288,18 @@ clientContract(async (permissions, seed = {}) => {
             .filter((node) => contextSelection(of)(node.id, viewOf(node)) && (of.kind === undefined || node.kind === of.kind))
             .map((node) => ({ id: node.id, kind: node.kind, title: node.title, text: node.text }))
     }));
+    // The files of the seed, read whole inside the project as the stage and `<FileDocument>` read them.
+    answer('fs.readBytes', ({ path, offset }) => {
+        const relative = path.startsWith(`${SEED.project.folder}/`) ? path.slice(SEED.project.folder.length + 1) : null;
+
+        if (relative === null || seed.files === undefined || !Object.hasOwn(seed.files, relative)) {
+            throw new TransportError('not-found', `${path} is not there`);
+        }
+
+        const bytes = new TextEncoder().encode(seed.files[relative]);
+
+        return { mime: 'text/markdown', size: bytes.byteLength, version: 'v1', offset, data: base64Of(bytes.subarray(offset)) };
+    });
     answer('extension.chatRead', ({ chatId }) => {
         const text = chats.get(chatId);
 

@@ -186,3 +186,27 @@ export function renderExport<Result>(request: ExportRequest<Result>): Promise<Re
 
     return run(request);
 }
+
+/* The bytes of a file of the project and their kind, read for one extension under its own `files.read`. */
+export type DocumentFileReader = (path: string) => Promise<{ bytes: Uint8Array; mime: string }>;
+
+/*
+ * What an extension's `<FileDocument>` draws, bound to that extension: the file at `path`, read with `read` outside the
+ * stage and within the render's own project on it. `denied` is why the extension may not read it, null when it may.
+ */
+export interface FileDocumentProps {
+    path: string;
+    read: DocumentFileReader;
+    denied: string | null;
+}
+
+let fileDocument: ComponentType<FileDocumentProps> | null = null;
+
+/* Handed over from `wiring`, since the document view draws with the files and the render stage above this folder. */
+export function provideFileDocument(component: ComponentType<FileDocumentProps>): void {
+    fileDocument = component;
+}
+
+export function fileDocumentView(): ComponentType<FileDocumentProps> | null {
+    return fileDocument;
+}

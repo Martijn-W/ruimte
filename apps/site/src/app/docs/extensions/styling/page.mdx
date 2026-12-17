@@ -25,6 +25,24 @@ The module hands on everything `@adecore/ui` exports, and your editor completes 
 
 Two more modules come from Ruimte the same way. `@ruimte/extension/charts` has the charts of `@adecore/charts`, and `@ruimte/extension/agents-ui` the pieces of a chat from `@adecore/agents-react`: markdown, messages, tool rows and diffs. A pack leaves all three out, so an extension stays small, and they follow the ADE CORE version of the Ruimte that loads it. A name there can change between releases, and [Changes to the API](/docs/extensions/changelog) says when. For the types of `agents-ui`, add `@adecore/agents-react` at that version to your project's dev dependencies.
 
+## One side of the theme
+
+`ThemeScope` draws what is inside it in one side of the theme, light or dark, whatever the window is in. Ruimte's components, the color tokens, code blocks and diagrams inside it all follow that side. Use it for a part that always looks one way, or for a component you hand `host.render` that draws a dark cover on a light document:
+
+```tsx
+import { ThemeScope } from '@ruimte/extension/ui';
+
+export default function Cover() {
+    return (
+        <ThemeScope theme="dark">
+            <h1>Quarterly report</h1>
+        </ThemeScope>
+    );
+}
+```
+
+`ThemeScope` draws a `div` with `data-theme` on it, so your own CSS can follow the side as well.
+
 ## Color tokens
 
 Ruimte's colors are CSS variables on the page. Use them instead of fixed colors:
@@ -62,6 +80,18 @@ export default function Panel() {
 Your CSS shares the page with Ruimte. Start every class name with your extension's name, and never style Ruimte's own elements; their classes can change in any release. To change how Ruimte itself looks, write a [theme](/docs/extensions/themes).
 
 Ruimte's utility classes are not part of the API either.
+
+## Before a render
+
+`host.render` and `host.print` wait until what they draw has settled: its fonts, pictures, code blocks and diagrams. A component of your own may wait on more, such as data it still fetches. Put `data-render-pending` on an element while it waits, with what it waits on as the value, and take the attribute away once it is there. The render waits until no element has it, at most 30 seconds, and then answers `timeout` and names what was still pending:
+
+```tsx
+export default function Totals({ total }: { total: number | null }) {
+    return total === null ? <p data-render-pending="the totals">Loading</p> : <p>Total {total}</p>;
+}
+```
+
+The attribute does nothing outside a render, so the same component works in a panel too.
 
 ## Icons
 

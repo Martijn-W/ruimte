@@ -204,6 +204,16 @@ export function useChat(id: string): ChatSummary | null;
  * its thread and its composer, by the id `agents.start` answered without a `folder`.
  */
 export function Chat(props: { id: string }): ReactElement;
+/**
+ * Needs `files.read`. A file of the project drawn as Ruimte shows it in a document, the same as `host.render` draws a
+ * `{ file }`: markdown with its frontmatter, pictures and diagrams, code as a code block, or a picture; an HTML file or
+ * one that is no text says it cannot be drawn. It reads the file as it is saved, with this extension's own permission,
+ * wherever it stands: in a surface of the extension, or in a component it hands `host.render` or `host.print`, which
+ * wait until it and every picture and diagram in it are drawn and answer what it fails with, such as `outside-project`
+ * for a picture outside the project. Without `files.read` it throws in a surface, and a render or print with it answers
+ * `permission-denied`. Wrap it in `ThemeScope` of `@ruimte/extension/ui` to draw it in one side of the theme.
+ */
+export function FileDocument(props: { path: string }): ReactElement;
 
 /** What an agent may do without asking, from asking for everything to asking for nothing. */
 export type AgentMode = 'supervised' | 'auto-accept-edits' | 'auto' | 'full-access';

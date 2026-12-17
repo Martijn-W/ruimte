@@ -103,6 +103,8 @@ export interface WorldSeed {
      * it, so a test host answers this one instead.
      */
     htmlDocument?: string;
+    /* Text files of the project by their path inside it, as the machine holds them. */
+    files?: Record<string, string>;
     /* What the clipboard does with a rich copy: it takes it by default, refuses as a window without focus, or holds no such format. */
     clipboard?: 'refused' | 'unavailable';
 }
@@ -219,7 +221,7 @@ const CALLS: Readonly<Record<string, (api: typeof Client) => unknown>> = {
     'devices.tap': (api) => api.devices.tap({ node: REF, x: 1, y: 1 }),
     'devices.launch': (api) => api.devices.launch({ node: REF, app: 'app.ruimte' })
 };
-const HOOKS = new Set(['useAgents', 'useAgent', 'useSubagents', 'useUsageLimits', 'Chat']);
+const HOOKS = new Set(['useAgents', 'useAgent', 'useSubagents', 'useUsageLimits', 'Chat', 'FileDocument']);
 
 export function clientContract(open: OpenClientWorld): void {
     describe('the client contract', () => {
@@ -1222,6 +1224,25 @@ export function clientContract(open: OpenClientWorld): void {
                     { format: 'pdf', title: 'Summary' }
                 )
             ).toStrictEqual({ ok: true, value: pdf });
+        });
+
+        test('draws a file of the project in a component of its own, in one side of the theme, and renders that to PDF', async () => {
+            const pdf = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
+            const world = await open({ 'files.read': 'Reads notes' }, { printer: { pdf }, files: { 'notes.md': '# Notes\n\nShip on Friday.' } });
+            const { api, ui, createElement: h } = world;
+
+            function Report() {
+                return h(ui.ThemeScope, { theme: 'dark' }, h('h1', null, 'Weekly'), h(api.FileDocument, { path: 'notes.md' }));
+            }
+
+            const screen = await world.render(Report);
+
+            await screen.until(() => screen.text().includes('Ship on Friday.'));
+            expect(screen.text()).toContain('Weekly');
+            expect(await api.host.render({ component: async () => ({ default: Report as never }) }, { format: 'pdf', title: 'Weekly' })).toStrictEqual({
+                ok: true,
+                value: pdf
+            });
         });
 
         test('makes an HTML document that carries what it shows, also where no desktop app prints', async () => {

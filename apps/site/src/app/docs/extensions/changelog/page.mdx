@@ -6,6 +6,14 @@ export const metadata = { title: 'Changes to the API' };
 
 API version `1` is a preview. It goes to a small group of invited developers first, and it can still change before Ruimte offers extensions to everyone. Every change lands on this page, newest first, with what an extension has to do about it.
 
+## 1, preview, a file as a document and one side of the theme (December 2026)
+
+- `FileDocument` in `@ruimte/extension/client` draws a file of the project as `host.render` draws a `{ file }`, in a surface or in a component you render. It needs `files.read`.
+- `ThemeScope` in `@ruimte/extension/ui` draws what is inside it in light or dark, whatever the window is in, code blocks and diagrams included.
+- `data-render-pending` is the attribute `host.render` and `host.print` wait on in a component of your own. It worked before; it is now documented under Styling.
+- In the test host, `FileDocument` draws the text `answers['files.readText']` gives for its path.
+- An extension needs no change.
+
 ## 1, preview, rendering to HTML and printing (December 2026)
 
 - `host.render(target, { format: 'html' })` answers a self-contained HTML document: fonts and pictures inside it, no scripts, nothing it loads. It works in a browser too. A file, a note and a chat render to HTML; a drawing, a diagram and a canvas answer `unavailable`, since their SVG is what they are.

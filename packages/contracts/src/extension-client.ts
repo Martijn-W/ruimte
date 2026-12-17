@@ -75,6 +75,7 @@ export const EXTENSION_CLIENT_PERMISSIONS: Readonly<Record<string, string>> = {
     useUsageLimits: 'usage.read',
     // It opens the chat when it is not running, so it starts an agent as `agents.start` does.
     Chat: 'agents.start',
+    FileDocument: 'files.read',
     ...Object.fromEntries(Object.entries(EXTENSION_ACTIONS).map(([action, permission]) => [extensionActionCall(action), permission]))
 };
 

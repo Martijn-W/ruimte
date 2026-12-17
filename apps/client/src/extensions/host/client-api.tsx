@@ -80,7 +80,15 @@ import { sanitizeForeignHtml } from '@/foreign-html';
 import { basenameOf, isUnderFolder } from '@/paths/file-path';
 import { revealNode } from '@/project/views';
 import { exportKindRegistry, filePathOf, subjectKind, type ExportSubject, type KindExportRequest } from '@/registry/export-kinds';
-import { RENDER_IMAGE_WIDTH, RenderError, renderExport, type RenderTarget, type TakenDocument } from '@/render-port/render-port';
+import {
+    fileDocumentView,
+    RENDER_IMAGE_WIDTH,
+    RenderError,
+    renderExport,
+    type DocumentFileReader,
+    type RenderTarget,
+    type TakenDocument
+} from '@/render-port/render-port';
 import { canvasOfNode, focusedCanvas, useCanvas, useCanvasStore, type CanvasState } from '@/state/canvas';
 import { canvasMembers } from '@/state/canvas-members';
 import { currentEndpointId, useEndpointId } from '@/state/current-endpoint';
@@ -1064,6 +1072,26 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
             throw new Refused('permission-denied', missingPermissionMessage(extension.manifest.name, permission));
         }
     };
+    /*
+     * What a `<FileDocument>` reads in a surface: a file of the project under `files.read`, on the machine and in the
+     * project in front, failing under the code an extension reads.
+     */
+    const readDocumentFile: DocumentFileReader = async (path) => {
+        try {
+            permit('files.read');
+
+            const scope = callScope();
+            const read = readInProject(path);
+
+            assertAnswers(scope.link, 'fs.readBytes');
+
+            const { bytes, mime } = await readFileWithin(scope.link, read, { maxBytes: EXTENSION_FILE_MAX_BYTES, between: () => assertScope(scope) });
+
+            return { bytes, mime };
+        } catch (e) {
+            throw e instanceof Refused ? new RenderError(e.code, e.message) : e;
+        }
+    };
     // A call is named by its path in the API, which `EXTENSION_CLIENT_PERMISSIONS` gives the permission of, asked first.
     const permitCall = (what: string): void => {
         const permission = extensionCallPermission(what);
@@ -1817,6 +1845,23 @@ export function clientApiFor(extension: LoadedExtension, live: () => boolean = (
             hookPermission(useExtension(), 'Chat');
 
             return <ExtensionChat {...props} />;
+        },
+        // Bound to this extension, wherever it is drawn: its reader and its permissions, never those of the surface around it.
+        FileDocument({ path }: { path: string }) {
+            const View = fileDocumentView();
+
+            if (View === null) {
+                throw new Error('This window draws no file document');
+            }
+
+            const denied = hasPermission(extension, 'files.read') ? null : missingPermissionMessage(extension.manifest.name, 'files.read');
+
+            // The view loads with the first document; until then a render waits on it, as on what it reads.
+            return (
+                <Suspense fallback={<span data-render-pending="the file document" />}>
+                    <View path={path} read={readDocumentFile} denied={denied} />
+                </Suspense>
+            );
         },
         useChat(chatId: string) {
             const endpointId = useEndpointId();

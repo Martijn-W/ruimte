@@ -653,6 +653,39 @@ export function clientApi(host: TestHost) {
                 typeof PublicClient.Chat
             >;
         },
+        /*
+         * A file as a test reads it: the text `files.readText` answers for its path, in an article named after it, marked
+         * `data-render-pending` until it is there, or why it could not be read. Ruimte draws the document; a test reads its text.
+         */
+        FileDocument({ path }: { path: string }) {
+            host.hookPermission('FileDocument');
+
+            const module = react();
+            const [read, setRead] = module.useState<{ text: string } | null>(null);
+
+            module.useEffect(() => {
+                let live = true;
+                const settle = (text: string) => live && setRead({ text });
+
+                Promise.resolve()
+                    .then(() => {
+                        host.inProject(path);
+
+                        return host.scripted<string>('files.readText', [path]);
+                    })
+                    .then(settle, (e: unknown) => settle(e instanceof Error ? e.message : String(e)));
+
+                return () => {
+                    live = false;
+                };
+            }, [path]);
+
+            return module.createElement(
+                'article',
+                { 'aria-label': path, ...(read === null ? { 'data-render-pending': `the file ${path}` } : {}) },
+                read?.text ?? ''
+            ) as ReturnType<typeof PublicClient.FileDocument>;
+        },
         // Only a node of the canvas the surface is on, the one in front unless it draws a node: any other reads as unknown.
         useNode: (id: string) => {
             useHost(host);

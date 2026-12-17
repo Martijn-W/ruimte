@@ -1,13 +1,28 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import type { ExtensionManifest } from '@ruimte/contracts';
+import type { ExtensionManifest, ProjectSummary } from '@ruimte/contracts';
 import i18next from 'i18next';
+import { Component, createElement, type ReactNode } from 'react';
+import { base64Of } from '@/base64';
 import { defineBuiltIn } from '@/extensions/built-ins';
 import { settingsGroupsWith } from '@/settings/sections';
 import { startSharedStorage } from '@/shared-storage';
 import { useContributions } from '@/state/extension-registry';
-import { until } from '../../testing/dom';
+import { useProject } from '@/state/project';
+import { mount, until } from '../../testing/dom';
+import { connectFakeMachine, FakeMachine } from '../../testing/fake-machine';
 
 const DISABLED_KEY = 'ruimte.builtIns.disabled';
+const PROJECT: ProjectSummary = {
+    projectId: 'project-a',
+    name: 'A',
+    color: '#000',
+    folder: '/work/a',
+    lastOpenedAt: 0,
+    closedAt: null,
+    available: true,
+    icon: { kind: 'initial', value: 'A' },
+    nameSource: 'chosen'
+};
 const BUILT_IN_API = new URL('./host/built-in-api.ts', import.meta.url).pathname;
 const address = window.location.href;
 const takeOuts: (() => void)[] = [];
@@ -17,6 +32,23 @@ afterEach(() => {
     window.history.replaceState(null, '', address);
     localStorage.removeItem(DISABLED_KEY);
 });
+
+/* Keeps what a child threw, as the boundary of a surface would show it. */
+class Caught extends Component<{ caught: string[]; children?: ReactNode }, { failed: boolean }> {
+    override state = { failed: false };
+
+    static getDerivedStateFromError() {
+        return { failed: true };
+    }
+
+    override componentDidCatch(error: unknown) {
+        this.props.caught.push(error instanceof Error ? error.message : String(error));
+    }
+
+    override render() {
+        return this.state.failed ? null : this.props.children;
+    }
+}
 
 function manifest(id: string, permissions: Record<string, string> = {}): ExtensionManifest {
     return { id, name: id, version: '1.0.0', api: 1, permissions };
@@ -83,6 +115,39 @@ describe('a built-in', () => {
         const installed = clientApiFor({ manifest: manifest('acme.names'), base: '/', disposers: [], settings: null });
 
         expect(Object.keys(await apiOf('acme.names')).sort()).toEqual(Object.keys(installed).sort());
+    });
+
+    test('draws a file of the project with FileDocument under the files.read of its own manifest', async () => {
+        const machine = new FakeMachine();
+
+        machine.answer('fs.readBytes', ({ path, offset }) => {
+            const bytes = new TextEncoder().encode(path === '/work/a/notes.md' ? '# Notes\n\nShip on Friday.' : '');
+
+            return { mime: 'text/markdown', size: bytes.byteLength, version: 'v1', offset, data: base64Of(bytes.subarray(offset)) };
+        });
+        takeOuts.push(connectFakeMachine(machine), () => useProject.setState({ current: null }));
+        useProject.setState({ current: PROJECT });
+        counted('acme.reader', { 'files.read': 'Reads notes' });
+        counted('acme.blind');
+        await until(() => commandOf('acme.reader') && commandOf('acme.blind'));
+
+        const reader = await apiOf('acme.reader');
+        const blind = await apiOf('acme.blind');
+        const caught: string[] = [];
+        const page = mount();
+
+        await page.render(
+            createElement(
+                'div',
+                null,
+                createElement(reader.FileDocument, { path: 'notes.md' }),
+                createElement(Caught, { caught }, createElement(blind.FileDocument, { path: 'notes.md' }))
+            )
+        );
+        await until(() => page.host.textContent?.includes('Ship on Friday.') && caught.length > 0);
+        expect(caught).toEqual(['acme.blind did not ask for the permission files.read in its manifest']);
+        expect(machine.requests('fs.readBytes').map((request) => request.path)).toEqual(['/work/a/notes.md']);
+        await page.unmount();
     });
 
     test('gets a section of its own in the settings, where an installed extension keeps its page under Extensions', async () => {

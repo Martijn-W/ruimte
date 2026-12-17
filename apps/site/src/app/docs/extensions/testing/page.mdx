@@ -92,6 +92,8 @@ const host = await createTestHost({
 });
 ```
 
+`FileDocument` draws the text `answers['files.readText']` gives for its path, in an `article` named after the path, as it is: Ruimte draws the document, a test reads its text. It needs `files.read` and throws without it, as in Ruimte.
+
 `answers.print` is the person at the print dialog of `host.print`. Return to print, or throw `refusal('refused', message)` for a dialog they closed. The test host asks the same permissions as for `render` first, and a node or view of a kind that does not render to PDF answers `unavailable`. Without it, `print` answers `unavailable`, as in a browser:
 
 ```ts

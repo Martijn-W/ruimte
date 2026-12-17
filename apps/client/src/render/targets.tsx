@@ -1,18 +1,14 @@
-import { CodeBlock } from '@adecore/agents-react/chat/ui';
 import type { ProjectText } from '@ruimte/contracts';
-import { Component, lazy, Suspense, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { accentColor, lineStroke } from '@/canvas-model/accents';
 import { DocumentImageContext, type DocumentImageProps } from '@/files/document-image';
 import { MarkdownDocument } from '@/files/MarkdownDocument';
 import { FOREIGN_SCOPE_ATTRIBUTE, foreignHtmlFragment } from '@/foreign-html';
-import { basenameOf } from '@/paths/file-path';
 import type { RenderTarget, SceneBody, SceneNodePart, SceneTarget } from '@/render-port/render-port';
-import { drawsImageMime, extensionOf, isHtmlName, isMarkdownName } from '@/surface/panels/file-kind';
+import { Failed, FileRead, Pending } from './document';
 import { StageImage } from './images';
 import { MemberBoundary, Omitted } from './member';
-import { useMemberOmits } from './member-failure';
-import { RENDER_ERROR, RENDER_ERROR_CODE, RENDER_PENDING } from './ready';
-import { failureOf, readStageFile, StageSourcesContext, type Failure } from './sources';
+import { failureOf, readStageFile, useStageSources, type Failure } from './sources';
 
 /*
  * What each target draws on the stage. A file is drawn as a document: markdown as the files panel reads it, code as a code
@@ -30,20 +26,6 @@ function drawForeignAsPlaceholder(props: DocumentImageProps) {
     return <StageImage {...props} foreign="placeholder" />;
 }
 
-function Failed({ failure }: { failure: Failure }) {
-    const omitted = useMemberOmits(failure);
-
-    if (omitted) {
-        return null;
-    }
-
-    return <div {...{ [RENDER_ERROR]: failure.message, [RENDER_ERROR_CODE]: failure.code }} />;
-}
-
-function Pending({ what }: { what: string }) {
-    return <span {...{ [RENDER_PENDING]: what }} />;
-}
-
 /* A throw of what it holds, or of a lazy import that failed, as a failure the stage reads. */
 class StageBoundary extends Component<{ children: ReactNode }, { failure: Failure | null }> {
     override state: { failure: Failure | null } = { failure: null };
@@ -57,80 +39,12 @@ class StageBoundary extends Component<{ children: ReactNode }, { failure: Failur
     }
 }
 
-type FileState = { status: 'reading' } | { status: 'read'; bytes: Uint8Array; mime: string } | ({ status: 'failed' } & Failure);
-
-function FileImage({ bytes, mime, name }: { bytes: Uint8Array; mime: string; name: string }) {
-    const [url] = useState(() => URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mime })));
-
-    useEffect(() => () => URL.revokeObjectURL(url), [url]);
-
-    return <img src={url} alt={name} decoding="sync" className="block max-w-full" />;
-}
-
-/* Text that is UTF-8, or null for bytes that are not, which no code block can show. */
-function textOf(bytes: Uint8Array): string | null {
-    try {
-        return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    } catch {
-        return null;
-    }
-}
-
-function FileDocument({ path, bytes, mime }: { path: string; bytes: Uint8Array; mime: string }) {
-    const name = basenameOf(path);
-
-    if (drawsImageMime(mime)) {
-        return <FileImage bytes={bytes} mime={mime} name={name} />;
-    }
-
-    const text = isHtmlName(name) ? null : textOf(bytes);
-
-    if (text === null) {
-        return <Failed failure={{ code: 'unavailable', message: `${name} is no document, code or image that can be rendered` }} />;
-    }
-
-    if (isMarkdownName(name)) {
-        return (
-            <DocumentImageContext.Provider value={drawStageImage}>
-                <MarkdownDocument path={path} text={text} />
-            </DocumentImageContext.Provider>
-        );
-    }
-
-    return <CodeBlock code={text.replace(/\n$/, '')} lang={extensionOf(name) || 'text'} />;
-}
-
-/* The file as the machine holds it now, so an edit not saved yet is not drawn. */
+/* The file as the machine holds it now, within the project the render began in. */
 function FileTarget({ path }: { path: string }) {
-    const sources = useContext(StageSourcesContext);
-    const [state, setState] = useState<FileState>({ status: 'reading' });
+    const sources = useStageSources();
+    const [read] = useState(() => (file: string) => readStageFile(sources, file));
 
-    useEffect(() => {
-        if (sources === null) {
-            return;
-        }
-
-        let live = true;
-
-        readStageFile(sources, path).then(
-            ({ bytes, mime }) => live && setState({ status: 'read', bytes, mime }),
-            (e: unknown) => live && setState({ status: 'failed', ...failureOf(e) })
-        );
-
-        return () => {
-            live = false;
-        };
-    }, [sources, path]);
-
-    if (state.status === 'failed') {
-        return <Failed failure={state} />;
-    }
-
-    if (state.status === 'reading') {
-        return <Pending what={`the file ${path}`} />;
-    }
-
-    return <FileDocument path={path} bytes={state.bytes} mime={state.mime} />;
+    return <FileRead path={path} read={read} staged />;
 }
 
 function ComponentTarget({ load, props }: { load: () => Promise<{ default: ComponentType<object> }>; props: object }) {

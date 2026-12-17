@@ -49,6 +49,17 @@ function dialogOf(printer: NonNullable<WorldSeed['printer']>): () => void {
     };
 }
 
+/* The text of each file of the seed, and `not-found` for any other, as the machine answers a read. */
+function filesOf(files: Record<string, string>): (path: string) => string {
+    return (path) => {
+        if (!Object.hasOwn(files, path)) {
+            throw refusal('not-found', `${path} is not there`);
+        }
+
+        return files[path]!;
+    };
+}
+
 function agentOf(agent: SeedAgent): Pick<TestNode, 'agent' | 'subagents'> {
     const waits = agent.doing !== 'turn';
 
@@ -93,6 +104,7 @@ clientContract(async (permissions, seed = {}) => {
             ...(seed.dialogs === undefined ? {} : { saveFile: seed.dialogs.save, pickFile: seed.dialogs.pick }),
             ...(seed.printer === undefined && seed.htmlDocument === undefined ? {} : { render: printerOf(seed.printer, seed.htmlDocument) }),
             ...(seed.printer === undefined ? {} : { print: dialogOf(seed.printer) }),
+            ...(seed.files === undefined ? {} : { 'files.readText': filesOf(seed.files) }),
             ...(seed.clipboard === undefined
                 ? {}
                 : {
