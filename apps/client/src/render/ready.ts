@@ -156,8 +156,11 @@ export function pageClock(): ReadyClock {
 export const RENDER_PENDING = 'data-render-pending';
 export const RENDER_ERROR = 'data-render-error';
 export const RENDER_ERROR_CODE = 'data-render-error-code';
-/* A diagram the stage wraps, so it can tell a diagram that failed from one that is still drawing. */
-export const RENDER_DIAGRAM = 'data-render-diagram';
+/*
+ * What a diagram of ADE CORE says of itself on its outer element: `pending` until its source and font are laid out,
+ * `ready` once its picture is there and `failed` when it could not be laid out and shows its source instead.
+ */
+export const DIAGRAM_STATE = 'data-diagram-state';
 
 function describe(element: Element): string {
     const pending = element.getAttribute(RENDER_PENDING);
@@ -166,7 +169,7 @@ function describe(element: Element): string {
         return pending;
     }
 
-    return element.closest(`[${RENDER_DIAGRAM}]`) !== null ? 'a diagram' : `a busy ${element.tagName.toLowerCase()}`;
+    return element.closest(`[${DIAGRAM_STATE}]`) !== null ? 'a diagram' : `a busy ${element.tagName.toLowerCase()}`;
 }
 
 function failureOf(element: Element): ReadyFailure {
@@ -178,25 +181,6 @@ function failureOf(element: Element): ReadyFailure {
     };
 }
 
-/*
- * A diagram wrapped by the stage: drawing while it says it is busy, drawn once it holds its picture, and failed when it
- * holds neither, which is how a diagram that could not be laid out shows its source. `data-diagram-state`, where the
- * diagram says it itself, goes before that reading.
- */
-function diagramState(wrapper: Element): 'pending' | 'ready' | 'failed' {
-    const said = wrapper.querySelector('[data-diagram-state]')?.getAttribute('data-diagram-state');
-
-    if (said === 'pending' || said === 'ready' || said === 'failed') {
-        return said;
-    }
-
-    if (wrapper.querySelector('[aria-busy="true"]') !== null) {
-        return 'pending';
-    }
-
-    return wrapper.querySelector('img') !== null ? 'ready' : 'failed';
-}
-
 /* What the container holds now, as the loop reads it. */
 export function inspectContainer(container: HTMLElement): ReadyInspection {
     const failed = container.querySelector(`[${RENDER_ERROR}]`);
@@ -205,9 +189,7 @@ export function inspectContainer(container: HTMLElement): ReadyInspection {
         return { failure: failureOf(failed), pending: [], decode: [] };
     }
 
-    const diagrams = [...container.querySelectorAll(`[${RENDER_DIAGRAM}]`)];
-
-    if (diagrams.some((diagram) => diagramState(diagram) === 'failed')) {
+    if (container.querySelector(`[${DIAGRAM_STATE}="failed"]`) !== null) {
         return { failure: { code: 'failed', message: 'A diagram could not be drawn' }, pending: [], decode: [] };
     }
 
@@ -219,8 +201,7 @@ export function inspectContainer(container: HTMLElement): ReadyInspection {
     }
 
     const pending = [
-        ...[...container.querySelectorAll(`[${RENDER_PENDING}], [aria-busy="true"]`)].map(describe),
-        ...diagrams.filter((diagram) => diagramState(diagram) === 'pending' && diagram.querySelector('[aria-busy="true"]') === null).map(() => 'a diagram'),
+        ...[...container.querySelectorAll(`[${RENDER_PENDING}], [aria-busy="true"], [${DIAGRAM_STATE}="pending"]`)].map(describe),
         // A code block holds its place invisibly until its highlighter is there.
         ...[...container.querySelectorAll('.chat-code pre[aria-hidden="true"]')].map(() => 'a code block'),
         ...images.filter((image) => !image.complete).map((image) => `the image ${image.alt || image.getAttribute('src')?.slice(0, 64)}`)

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { useChatHost } from '@adecore/agents-react';
+import { useThemeScope } from '@adecore/ui';
 import type { FsReadBytesPayload } from '@ruimte/contracts';
 import { act } from 'react';
 import { RenderError, type StageRequest, type RenderTarget } from '@/render-port/render-port';
@@ -73,7 +74,7 @@ async function render(target: RenderTarget, request: Partial<StageRequest> = {})
                 text: container.textContent ?? '',
                 theme: container.dataset.theme,
                 images: [...container.querySelectorAll('img')].map((image) => ({ src: image.getAttribute('src'), alt: image.alt })),
-                diagrams: container.querySelectorAll('[data-render-diagram] img').length,
+                diagrams: container.querySelectorAll('[data-diagram-state] img').length,
                 root: (container.cloneNode(false) as HTMLElement).outerHTML,
                 page: {
                     background: getComputedStyle(document.body).backgroundColor,
@@ -213,8 +214,11 @@ describe('the render stage', () => {
     test('draws in the theme asked for, code and all, while the window keeps its own', async () => {
         useTheme.getState().setTheme('light');
 
+        // The side code and diagrams of ADE CORE draw in: the nearest `ThemeScope` before the window's own.
         function CodeMode() {
-            return <span>{useChatHost().code.useMode()}</span>;
+            const window = useChatHost().code.useMode();
+
+            return <span>{useThemeScope() ?? window}</span>;
         }
 
         const staged = await render({ kind: 'component', load: async () => ({ default: CodeMode }) }, { theme: 'dark' });
