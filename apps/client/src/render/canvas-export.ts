@@ -13,7 +13,7 @@ import { base64Of } from '@/base64';
 import { accentColor, notePaperFill } from '@/canvas-model/accents';
 import { inTheme, readCanvasColors, readFontStacks, type CanvasColors } from '@/canvas-model/drawing-palette';
 import { basenameOf } from '@/paths/file-path';
-import { assertImageFits, exportKindRegistry, type ExportKindDefinition, type KindExportRequest } from '@/registry/export-kinds';
+import { assertImageFits, exportKindRegistry, type KindExportRequest } from '@/registry/export-kinds';
 import { RenderError, renderExport, type SceneBody, type SceneMark, type SceneNodePart } from '@/render-port/render-port';
 import { canvasEdges, canvasMarks, canvasMembers } from '@/state/canvas-members';
 import { textRect } from '@/state/edge-lines';
@@ -284,38 +284,36 @@ async function scenePng(request: KindExportRequest, scene: Scene): Promise<Uint8
     });
 }
 
-export const canvasExportKind: ExportKindDefinition = {
-    id: 'canvas',
-    async export(request) {
-        const { subject } = request;
-        const nodes = canvasMembers(subject);
+/* What `canvasExportKind` runs, loaded with the first canvas an extension renders, so the start screen never holds it. */
+export async function exportCanvas(request: KindExportRequest): Promise<Uint8Array> {
+    const { subject } = request;
+    const nodes = canvasMembers(subject);
 
-        if (subject.from === 'node') {
-            throw new RenderError('unavailable', 'A node renders as its own kind, never as a canvas');
-        }
-
-        const marks = canvasMarks(subject);
-
-        if (nodes.length === 0 && marks.texts.length === 0 && marks.lines.length === 0) {
-            throw new RenderError('failed', 'The canvas is empty');
-        }
-
-        const scene = sceneOf(nodes, canvasEdges(subject.view), marks);
-
-        if (request.format === 'svg') {
-            const problem = renderVectorProblem(nodes.map((node) => node.kind));
-
-            if (problem !== null) {
-                throw new RenderError('unavailable', problem);
-            }
-
-            return new TextEncoder().encode(await sceneSvg(request, scene));
-        }
-
-        if (request.format !== 'png') {
-            throw new RenderError('unavailable', `A canvas cannot be rendered to ${request.format}`);
-        }
-
-        return scenePng(request, scene);
+    if (subject.from === 'node') {
+        throw new RenderError('unavailable', 'A node renders as its own kind, never as a canvas');
     }
-};
+
+    const marks = canvasMarks(subject);
+
+    if (nodes.length === 0 && marks.texts.length === 0 && marks.lines.length === 0) {
+        throw new RenderError('failed', 'The canvas is empty');
+    }
+
+    const scene = sceneOf(nodes, canvasEdges(subject.view), marks);
+
+    if (request.format === 'svg') {
+        const problem = renderVectorProblem(nodes.map((node) => node.kind));
+
+        if (problem !== null) {
+            throw new RenderError('unavailable', problem);
+        }
+
+        return new TextEncoder().encode(await sceneSvg(request, scene));
+    }
+
+    if (request.format !== 'png') {
+        throw new RenderError('unavailable', `A canvas cannot be rendered to ${request.format}`);
+    }
+
+    return scenePng(request, scene);
+}

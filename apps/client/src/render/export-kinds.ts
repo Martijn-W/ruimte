@@ -126,3 +126,14 @@ export const chatExportKind: ExportKindDefinition = {
         });
     }
 };
+
+/*
+ * A canvas view, or some nodes of one, drawn whole (`canvas-export.ts`). Only this stands in the start screen's chunks:
+ * the scene, its lines and its reads come with the first canvas rendered, as the stage does.
+ */
+export const canvasExportKind: ExportKindDefinition = {
+    id: 'canvas',
+    async export(request) {
+        return (await import('./canvas-export')).exportCanvas(request);
+    }
+};
